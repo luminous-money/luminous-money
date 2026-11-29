@@ -84,10 +84,11 @@ export function Budgets({ book }: { book: string }) {
     budget: BudgetLine["budget"],
     spent: BudgetLine["spent"],
     detail: string,
-    label: string
+    label: string,
+    target?: BudgetLine["target"]
   ) => (
     <>
-      <BudgetBar kind={kind} budget={budget} spent={spent} label={label} />
+      <BudgetBar kind={kind} budget={budget} spent={spent} target={target} label={label} />
       <span className="small muted budget-detail">{detail}</span>
     </>
   );
@@ -130,7 +131,8 @@ export function Budgets({ book }: { book: string }) {
                   days: daysLeft(line, on),
                   unconfirmed: line.unconfirmed,
                 }),
-                `${account}'s budget`
+                `${account}'s budget`,
+                line.target
               )}
             {line?.problems.map((p) => (
               <span key={p} className="small warning budget-detail">

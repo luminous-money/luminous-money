@@ -604,6 +604,20 @@ like any milestone, it's planned with Kael when it starts. What it takes in, gat
   themselves are built ([the loans plan](../.archived/loans/PLAN.md)).
 - **Budget funds,** for *why* money is spent (open question 1): how one fills each period,
   where its money comes from, how it's shown beside M11's budgets, and what counts as spent.
+  **Kael, 2026-11-28:** "the difference between budgets and funds really is murky, and until we
+  really hammer that out we're going to continue to struggle with this." His case: a $1,000 a
+  month Baby budget, $400 of which is saved each month to a Baby Future Expenses fund for
+  preschool later, as one line of a monthly savings transfer that carries other funds' deposits
+  too. Claude proposed letting a fund count as spending (the outflows lens, as escrow does), and
+  Kael turned it down: the $400 saved isn't an expense, it may go to any number of things (not
+  just preschool), and what's spent mustn't be hidden from reports. (Hiding what a counted
+  account pays for is fine *within a lens*: Outflows hides the bills escrow paid, Expenses
+  hides the payments into escrow, and each is expected.) What he wants is a target short of the
+  whole budget, with the rest saved; since the books don't move money, "save the rest" is a
+  schedule you set up, or someday a reminder or report of what to transfer. For now, a budget's
+  **target** (built 2026-11-28: a marker on the bar) is enough. Budgets spanning several expense
+  accounts (baby spending outside `Expenses:Baby`) are a separate problem (M99's tag-filtered
+  budgets).
 - **Funds against tags** (open question 3): both now say *why*; Kael found the difference hazy.
 - **Divided accounts** (M15): funds cover the reason they were built. Keep them for money a
   bank itself keeps apart, convert their parts to funds, or retire them (step 1 left them

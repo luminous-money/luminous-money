@@ -9,6 +9,9 @@
 
   The date is also where its periods count from. A top-level account is a string (`"Expenses"`):
   Beancount's account token needs two parts. An amount of 0 ends the budget.
+- **A target** (`target: 600.00 USD`, optional, on a spending limit) is a marker on the bar:
+  where it turns amber, short of the whole budget. It's only shown: what's left is still the
+  budget less what's spent, and nothing else reads it.
 - **Periods** are every N days, weeks, months or years from the start, as schedules' are (M3):
   months on the start's day, clamped to short months.
 - **The rule:** no budget is higher, per year, than one on an account above it. Every write is
@@ -34,6 +37,7 @@ from . import engine, investments, models, outflows
 from .service import Ledger, NotFound
 
 TYPE = "budget"
+TARGET_KEY = "target"
 CENT = Decimal("0.01")
 # Fava's period words, as (unit, how many of it).
 WORDS = {
@@ -63,6 +67,7 @@ class Version:
     every: int
     unit: str
     updated_at: str
+    target: Decimal | None = None
 
     @property
     def per_year(self) -> Decimal:
@@ -77,11 +82,15 @@ class Version:
             every=self.every,
             unit=self.unit,
             updated_at=self.updated_at,
+            target=models.Amount(number=engine.decimal_text(self.target), currency=self.currency)
+            if self.target is not None
+            else None,
         )
 
 
-def _parsed(text: str) -> tuple[str, str, int, Decimal, str] | None:
-    """A budget directive's account, unit, count, amount and currency; None for anything else."""
+def _parsed(text: str) -> tuple[str, str, int, Decimal, str, Decimal | None] | None:
+    """A budget directive's account, unit, count, amount, currency and target; None for anything
+    else. A target in another currency isn't read."""
     entries, errors, _ = parser.parse_string(text)
     if errors or len(entries) != 1 or not isinstance(entries[0], data.Custom) or entries[0].type != TYPE:
         return None
@@ -94,7 +103,10 @@ def _parsed(text: str) -> tuple[str, str, int, Decimal, str] | None:
         return None
     unit, count = WORDS[values[1].value]
     every = entry.meta.get("every", 1)
-    return account, unit, count * int(every), values[2].value.number, values[2].value.currency
+    amount = values[2].value
+    target = entry.meta.get(TARGET_KEY)
+    target = target.number if hasattr(target, "number") and target.currency == amount.currency else None
+    return account, unit, count * int(every), amount.number, amount.currency, target
 
 
 def versions(ledger: Ledger, book_id: str) -> list[Version]:
@@ -103,20 +115,25 @@ def versions(ledger: Ledger, book_id: str) -> list[Version]:
     for row in ledger.store.find(book_id, kind="custom", limit=None):
         parsed = row.text and _parsed(row.text)
         if parsed:
-            account, unit, every, amount, currency = parsed
+            account, unit, every, amount, currency, target = parsed
             found.append(
-                Version(row.id, account, datetime.date.fromisoformat(row.date), amount, currency, every, unit, row.updated_at)
+                Version(
+                    row.id, account, datetime.date.fromisoformat(row.date), amount, currency, every, unit, row.updated_at, target
+                )
             )
     return sorted(found, key=lambda v: (v.account, v.start))
 
 
-def _text(account: str, start: datetime.date, amount: Decimal, currency: str, every: int, unit: str) -> str:
+def _text(
+    account: str, start: datetime.date, amount: Decimal, currency: str, every: int, unit: str, target: Decimal | None
+) -> str:
     word, count = UNIT_WORDS[unit], every
     if unit == "month" and every % 3 == 0:
         word, count = "quarterly", every // 3
     name = account if ":" in account else f'"{account}"'
     text = f'{start.isoformat()} custom "{TYPE}" {name} "{word}" {engine.decimal_text(amount)} {currency}\n'
-    return text + (f"  every: {count}\n" if count > 1 else "")
+    text += f"  every: {count}\n" if count > 1 else ""
+    return text + (f"  {TARGET_KEY}: {engine.decimal_text(target)} {currency}\n" if target is not None else "")
 
 
 def in_force(history: list[Version], on: datetime.date) -> Version | None:
@@ -174,6 +191,12 @@ def put(ledger: Ledger, book_id: str, account: str, b: models.BudgetIn) -> model
     amount = Decimal(b.amount)
     if amount < 0:
         raise BudgetRefused("a budget is 0 or more")
+    target = Decimal(b.target) if b.target is not None and amount > 0 else None
+    if target is not None:
+        if accounts[account].type != "expense":
+            raise BudgetRefused("a target is for a spending budget")
+        if not 0 < target <= amount:
+            raise BudgetRefused("a target is more than 0 and no more than the budget")
     everything = versions(ledger, book_id)
     mine = [v for v in everything if v.account == account]
     there = next((v for v in mine if v.start == b.start), None)
@@ -184,9 +207,11 @@ def put(ledger: Ledger, book_id: str, account: str, b: models.BudgetIn) -> model
         if there is not None:
             ledger.delete(book_id, there.id, expected=there.updated_at)
         return None
-    candidate = Version(there.id if there else "", account, b.start, amount, currency, b.every, b.unit, "")
+    candidate = Version(there.id if there else "", account, b.start, amount, currency, b.every, b.unit, "", target)
     _check(account, candidate, everything)
-    directive = engine.parse_one(_text(account, b.start, amount, currency, b.every, b.unit), there.id if there else None)
+    directive = engine.parse_one(
+        _text(account, b.start, amount, currency, b.every, b.unit, target), there.id if there else None
+    )
     ledger._put(book_id, directive, there.updated_at if there else None)
     written = next(v for v in versions(ledger, book_id) if v.id == directive.id)
     return written.model()
@@ -300,6 +325,8 @@ def status(ledger: Ledger, book_id: str, on: datetime.date, basis: Literal["peri
     for name, v in sorted(current.items()):
         span = span_of(v)
         budget = amount_of(v)
+        # Restated as its budget is (per month, with `basis="month"`).
+        target = v.target * budget / v.amount if v.target is not None else None
         total, unconfirmed, others = flow(name, span)
         # The nearest budgeted accounts down each branch: those with no budgeted account between.
         nearest = [
@@ -324,6 +351,7 @@ def status(ledger: Ledger, book_id: str, on: datetime.date, basis: Literal["peri
                 period_start=span[0],
                 period_end=span[1],
                 budget=money(budget),
+                target=money(target) if target is not None else None,
                 spent=money(total),
                 unconfirmed=money(unconfirmed),
                 left=money(budget - total),

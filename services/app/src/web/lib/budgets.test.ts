@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { daysLeft, defaultStart, per, standing, thisPeriod } from "./budgets.js";
+import { daysLeft, defaultStart, per, standing, targetShare, thisPeriod } from "./budgets.js";
 
 describe("a new budget's default start", () => {
   const thursday = "2026-10-15";
@@ -35,4 +35,13 @@ it("tells limits from goals", () => {
   expect(standing("limit", "400", "401").standing).toBe("over");
   expect(standing("goal", "5000", "5000").standing).toBe("reached");
   expect(standing("limit", "400", "-20").share).toBe(0); // refunds beyond what was spent
+});
+
+it("turns a limit amber at its target, when it has one", () => {
+  expect(standing("limit", "1000", "599", "600").standing).toBe("under");
+  expect(standing("limit", "1000", "600", "600").standing).toBe("near");
+  expect(standing("limit", "1000", "1001", "600").standing).toBe("over");
+  expect(standing("limit", "1000", "899", null).standing).toBe("under"); // 90% without one
+  expect(targetShare("1000", "600")).toBe(0.6);
+  expect(targetShare("1000", null)).toBeNull();
 });

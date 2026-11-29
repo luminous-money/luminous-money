@@ -7,11 +7,12 @@ import {
   per,
   PERIODS,
   standing,
+  targetShare,
   thisPeriod,
   UNITS,
   type Period,
 } from "../lib/budgets.js";
-import { formatMoney, isDecimal, isNegative, isZero, negate } from "../lib/decimal.js";
+import { add, formatMoney, isDecimal, isNegative, isZero, negate } from "../lib/decimal.js";
 import { today } from "../lib/format.js";
 import type { BudgetLine } from "../lib/ledger.js";
 import { displayName } from "../lib/accounts.js";
@@ -27,19 +28,23 @@ import {
 type Amount = { number: string; currency: string };
 const money = (a: Amount) => formatMoney(a.number, a.currency);
 
-/** The filled line: how much of a budget has gone (a limit) or come in (a goal). */
+/** The filled line: how much of a budget has gone (a limit) or come in (a goal). A limit's
+ * target is a tick along it, where it turns amber. */
 export function BudgetBar({
   kind,
   budget,
   spent,
+  target,
   label,
 }: {
   kind: BudgetLine["kind"];
   budget: Amount;
   spent: Amount;
+  target?: Amount | null;
   label: string;
 }) {
-  const { share, standing: state } = standing(kind, budget.number, spent.number);
+  const { share, standing: state } = standing(kind, budget.number, spent.number, target?.number);
+  const tick = target ? targetShare(budget.number, target.number) : null;
   return (
     <span
       className={`budget-bar ${kind} ${state}`}
@@ -48,9 +53,16 @@ export function BudgetBar({
       aria-valuemin={0}
       aria-valuemax={Math.max(Number(budget.number), 0)}
       aria-valuenow={Math.max(Number(spent.number), 0)}
-      aria-valuetext={`${money(spent)} of ${money(budget)}`}
+      aria-valuetext={`${money(spent)} of ${money(budget)}${target ? `, target ${money(target)}` : ""}`}
     >
-      <span style={{ width: `${Math.min(share, 1) * 100}%` }} />
+      <span className="budget-fill" style={{ width: `${Math.min(share, 1) * 100}%` }} />
+      {target && tick !== null && (
+        <span
+          className="budget-tick"
+          style={{ left: `${tick * 100}%` }}
+          title={`Target ${money(target)}`}
+        />
+      )}
     </span>
   );
 }
@@ -92,6 +104,7 @@ export function BudgetGlance({ line, name }: { line: BudgetLine; name: string })
         kind={line.kind}
         budget={line.budget}
         spent={line.spent}
+        target={line.target}
         label={`${name}'s budget`}
       />
       <p className="small muted">
@@ -144,6 +157,7 @@ export function BudgetsCard({ book }: { book: string }) {
                   kind={line.kind}
                   budget={line.budget}
                   spent={line.spent}
+                  target={line.target}
                   label={`${name}'s budget`}
                 />
                 <span className="small muted">
@@ -170,6 +184,7 @@ export function BudgetsCard({ book }: { book: string }) {
  * with weeks starting on the book's day). Saving in the same period replaces that change.
  * Remove ends it from this period; earlier periods keep theirs. `line` is the budget in force,
  * measured over its own period. A new budget is starred for whoever set it, as a new fund is.
+ * A spending budget can have a target: a marker on its bar, no more than the amount.
  */
 export function BudgetForm({
   book,
@@ -183,10 +198,13 @@ export function BudgetForm({
   onDone?: () => void;
 }) {
   const settings = useBookSettings(book);
+  const tree = useAccountTree(book);
   const set = useSetBudget(book, account);
   const star = useSetBudgetStar(book);
   const version = line?.version;
   const [amount, setAmount] = useState(version?.amount.number ?? "");
+  const [target, setTarget] = useState(version?.target?.number ?? "");
+  const spending = tree.data?.find((a) => a.name === account)?.type === "expense";
   const [period, setPeriod] = useState<Period>(
     version ? { every: version.every, unit: version.unit } : { every: 1, unit: "month" }
   );
@@ -199,13 +217,23 @@ export function BudgetForm({
       ? line.period_start
       : defaultStart(period, today(), settings.data?.week_start ?? 1);
   const from = start ?? suggested;
+  // A target is more than 0 and no more than the amount; empty is none.
+  const targetProblem =
+    !spending || target === ""
+      ? null
+      : !isDecimal(target) || isNegative(target) || isZero(target)
+        ? "A target is an amount more than 0."
+        : isDecimal(amount) && isNegative(add(amount, negate(target)))
+          ? "A target is no more than the budget."
+          : null;
   const valid =
     isDecimal(amount) &&
     !isNegative(amount) &&
     !isZero(amount) &&
     Number.isInteger(period.every) &&
-    period.every >= 1;
-  const write = (body: { start: string; amount: string } & Period) =>
+    period.every >= 1 &&
+    !targetProblem;
+  const write = (body: { start: string; amount: string; target?: string | null } & Period) =>
     set
       .mutateAsync({
         ...body,
@@ -224,7 +252,13 @@ export function BudgetForm({
       aria-label={`Budget for ${account}`}
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid) void write({ start: from, amount, ...period });
+        if (valid)
+          void write({
+            start: from,
+            amount,
+            target: spending && target ? target : null,
+            ...period,
+          });
       }}
     >
       <label>
@@ -237,6 +271,23 @@ export function BudgetForm({
           placeholder="0.00"
         />
       </label>
+      {spending && (
+        <label>
+          Target {per(period)} (optional)
+          <input
+            inputMode="decimal"
+            value={target}
+            onChange={(e) => setTarget(e.target.value.trim())}
+            aria-label="Target"
+            placeholder="None"
+          />
+          <span className="small muted">
+            A marker on the bar, where it turns amber: what you aim to spend, short of the whole
+            budget. It's only shown; what's left still counts against the amount.
+          </span>
+          {targetProblem && <span className="small error">{targetProblem}</span>}
+        </label>
+      )}
       <label>
         Period
         <select

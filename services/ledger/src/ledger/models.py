@@ -577,6 +577,12 @@ class BudgetIn(Strict):
     amount: DecimalStr = Field(description="Per period, in the operating currency. 0 ends the budget from `start`.")
     every: int = Field(1, ge=1, le=1000)
     unit: BudgetUnit
+    target: DecimalStr | None = Field(
+        None,
+        description="Optional, on a spending budget: a marker on its bar, short of the whole amount (more than 0, "
+        "no more than `amount`), where the bar turns amber. Only shown; what's left is still against `amount`. "
+        "Left out, the version has none.",
+    )
     updated_at: str | None = Field(
         None, description="When a version starts on `start` already: the `updated_at` read (409 when stale)."
     )
@@ -592,6 +598,7 @@ class Budget(Api):
     every: int
     unit: BudgetUnit
     updated_at: str
+    target: Amount | None = Field(None, description="Its marker, if set: per period, as `amount` is.")
 
 
 class BudgetOther(Api):
@@ -610,6 +617,7 @@ class BudgetLine(Api):
     period_start: datetime.date
     period_end: datetime.date = Field(description="The day after the period's last.")
     budget: Amount = Field(description="Per period, or per month with `basis=month`.")
+    target: Amount | None = Field(None, description="The version's target, restated as `budget` is; None without one.")
     spent: Amount = Field(
         description="The account's flow over the period, its subtree and unconfirmed transactions included, as "
         "it reads: spent, earned, put in or paid down."

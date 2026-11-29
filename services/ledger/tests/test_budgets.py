@@ -54,12 +54,12 @@ def book(ledger):
     return ledger
 
 
-def budget(ledger, account, amount, unit="month", every=1, start=OCT, updated_at=None):
+def budget(ledger, account, amount, unit="month", every=1, start=OCT, updated_at=None, target=None):
     return budgets.put(
         ledger,
         BOOK,
         account,
-        models.BudgetIn(start=start, amount=amount, unit=unit, every=every, updated_at=updated_at),
+        models.BudgetIn(start=start, amount=amount, unit=unit, every=every, updated_at=updated_at, target=target),
     )
 
 
@@ -183,6 +183,34 @@ def test_per_month_restates_every_budget_and_home_sums_the_highest_expense_ones(
     assert monthly["Expenses:Food"].period_start == OCT
     summary = budgets.status(book, BOOK, ON, "period").summary
     assert (summary.budget.number, summary.spent.number) == ("2434.82", "2104.50")  # income isn't in it
+
+
+def test_a_target_is_a_marker_kept_on_the_version_and_restated_as_its_budget_is(book):
+    budget(book, "Expenses:Food", "100", unit="week", target="60")
+    budget(book, "Expenses:Fun", "50")
+
+    assert re.search(r'2026-10-01 custom "budget" Expenses:Food "weekly" 100 USD\n(  \w+: .*\n)*  target: 60 USD', book.export(BOOK))
+    food = lines(book)["Expenses:Food"]
+    assert (food.version.target.number, food.target.number, food.left.number) == ("60", "60.00", "100.00")
+    assert lines(book, basis="month")["Expenses:Food"].target.number == "260.89"  # 60 × 365.25 / 7 / 12
+    assert lines(book)["Expenses:Fun"].target is None  # without one, as before
+
+    # It's the version's: changing the budget without it clears it.
+    budget(book, "Expenses:Food", "120", unit="week", updated_at=food.version.updated_at)
+    assert lines(book)["Expenses:Food"].target is None
+
+
+def test_a_target_is_for_spending_and_within_the_budget(book):
+    with pytest.raises(budgets.BudgetRefused, match="no more than the budget"):
+        budget(book, "Expenses:Food", "100", target="101")
+    with pytest.raises(budgets.BudgetRefused, match="no more than the budget"):
+        budget(book, "Expenses:Food", "100", target="0")
+    with pytest.raises(budgets.BudgetRefused, match="spending budget"):
+        budget(book, "Income:Salary", "5000", target="4000")
+    budget(book, "Expenses:Food", "100", target="100")
+    # Renaming the account carries it.
+    chart.rename(book, BOOK, "Expenses:Food", "Expenses:Eating")
+    assert lines(book)["Expenses:Eating"].target.number == "100.00"
 
 
 def test_archived_accounts_budgets_rest_and_deleted_accounts_budgets_go(book):

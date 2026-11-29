@@ -180,3 +180,52 @@ test("a transaction excluded from budgets still counts, but not against them", a
   await page.getByRole("article").getByRole("checkbox", { name: "Exclude from budget" }).check();
   await expect.poll(async () => (await stored(book, data!.id)).meta?.budget).toBe(false);
 });
+
+test("a spending budget's target is a tick on its bar, where it turns amber", async ({ page }) => {
+  const { book, spend } = await withGroceries(page, "500.00");
+  await page.goto(`/ui/books/${book}/budgets`);
+  await page.getByRole("button", { name: "+ Add" }).click();
+  await page.getByRole("button", { name: /Budget for/ }).click();
+  await page.getByRole("combobox", { name: "Budget for" }).fill("Groceries");
+  await page.getByRole("option", { name: GROCERIES }).click();
+  await page.getByRole("textbox", { name: "Amount" }).fill("1000");
+  await page.getByRole("textbox", { name: "Target" }).fill("1200");
+  await expect(page.getByText("A target is no more than the budget.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  await page.getByRole("textbox", { name: "Target" }).fill("600");
+  await page.getByRole("button", { name: "Save" }).click();
+
+  const bar = page.getByRole("meter", { name: `${GROCERIES}'s budget` });
+  await expect(bar).toHaveAttribute("aria-valuetext", "$500.00 of $1,000.00, target $600.00");
+  await expect(bar).not.toHaveClass(/near/);
+  await expect(bar.locator(".budget-tick")).toHaveAttribute("style", /left: 60%/);
+  // What's left is still against the whole budget.
+  await expect(page.getByRole("region", { name: "Expenses" })).toContainText("$500.00 left");
+
+  await spend("100.00");
+  await page.reload();
+  await expect(bar).toHaveClass(/near/);
+
+  // Cleared, it's as before: amber only past 90%.
+  await page.getByRole("button", { name: `Change the budget for ${GROCERIES}` }).click();
+  await page.getByRole("textbox", { name: "Target" }).fill("");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(bar).toHaveAttribute("aria-valuetext", "$600.00 of $1,000.00");
+  await expect(bar).not.toHaveClass(/near/);
+  await expect(bar.locator(".budget-tick")).toHaveCount(0);
+});
+
+test("an income budget has no target", async ({ page }) => {
+  const { session, book } = await setUpUser(page);
+  await session.ledger.POST("/api/ledger/v1/books/{book_id}/accounts", {
+    params: { path: { book_id: book.id } },
+    body: { name: "Income:Salary", kind: "leaf" },
+  });
+  await page.goto(`/ui/books/${book.id}/budgets`);
+  await page.getByRole("button", { name: "+ Add" }).click();
+  await page.getByRole("button", { name: /Budget for/ }).click();
+  await page.getByRole("combobox", { name: "Budget for" }).fill("Salary");
+  await page.getByRole("option", { name: "Income:Salary" }).click();
+  await expect(page.getByRole("textbox", { name: "Amount" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Target" })).toHaveCount(0);
+});

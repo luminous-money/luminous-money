@@ -1677,6 +1677,8 @@ export interface components {
        * Format: date
        */
       start: string;
+      /** @description Its marker, if set: per period, as `amount` is. */
+      target?: components["schemas"]["Amount"] | null;
       /**
        * Unit
        * @enum {string}
@@ -1703,6 +1705,11 @@ export interface components {
        * @description Its first period's first day, where its periods count from. The account's version starting then is replaced.
        */
       start: string;
+      /**
+       * Target
+       * @description Optional, on a spending budget: a marker on its bar, short of the whole amount (more than 0, no more than `amount`), where the bar turns amber. Only shown; what's left is still against `amount`. Left out, the version has none.
+       */
+      target?: string | null;
       /**
        * Unit
        * @enum {string}
@@ -1752,6 +1759,8 @@ export interface components {
       problems: string[];
       /** @description The account's flow over the period, its subtree and unconfirmed transactions included, as it reads: spent, earned, put in or paid down. */
       spent: components["schemas"]["Amount"];
+      /** @description The version's target, restated as `budget` is; None without one. */
+      target?: components["schemas"]["Amount"] | null;
       /** Type */
       type: ("asset" | "liability" | "equity" | "income" | "expense") | null;
       /** @description The part of `spent` not yet confirmed. */

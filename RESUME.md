@@ -1,8 +1,39 @@
 Where We Left Off
 ==================================================================================================
 
-_Updated 2026-11-25._ Keep this current: every finalized change set updates it (see
+_Updated 2026-11-28._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
+
+## Latest (2026-11-28): a budget's target, and budgets against funds
+
+Kael's case: a $1,000 a month Baby budget (`Expenses:Baby`), $400 of which goes each month to a
+Baby Future Expenses fund (preschool later), as one line of a monthly checking-to-savings
+transfer that carries other funds' deposits too. Claude proposed letting a fund count as
+spending (the outflows lens, as escrow does); Kael turned it down. The $400 isn't an expense,
+it may go to any number of things, and spending mustn't be hidden from reports (within a lens
+it's fine: Outflows hides what escrow paid, Expenses hides what went into escrow). Kael: the
+difference between budgets and funds is murky, and it needs hammering out. Funds B's plan
+("Budget funds") has his words. For now: **a target on a budget.**
+
+- **What it is:** an optional amount on a spending budget's version, more than 0 and no more
+  than the budget (`target: 600.00 USD` on the `custom "budget"`, restated per month as the
+  budget is). It's a tick on the bar and where the bar turns amber (90% without one). Only
+  shown: what's left is still against the whole budget. Without one, budgets are exactly as
+  before. Only limits (expense accounts) take one; the ledger refuses it on others.
+- **Where:** the ledger's `budgets.py` (`Version.target`, `put`'s checks, status's
+  `BudgetLine.target`), `models.py` (`BudgetIn.target`, `Budget.target`), the client
+  regenerated; the PWA's `lib/budgets.ts` (`targetShare`, `standing` with a target),
+  `components/Budget.tsx` (`BudgetBar`'s tick, `BudgetForm`'s Target field with what it's
+  for), the Budgets page, home's card and an account's glance; `.budget-fill` and
+  `.budget-tick` in styles.css; the MCP budgets skill.
+- **Tests:** the ledger (written and read, restated per month, cleared by a version without it,
+  refused over the budget, at 0 or on income, carried by a rename), `lib/budgets.test.ts`, and
+  `m11.spec.ts` (the tick, amber at the target, cleared; no Target on an income budget).
+  `pnpm test` and `pnpm e2e` pass (163 in the browser).
+- **Not released yet.** Kael sets the Baby budget's target ($600) once it is.
+
+**Next:** release and upgrade Emmer if Kael wants it; then budgets against funds, with Kael
+(Funds B's "Budget funds"), and the order in docs/PLAN.md's Ahead.
 
 ## Latest (2026-11-25, later): a photo shared to the installed app is a receipt, `v1.10.0`
 

@@ -1002,6 +1002,17 @@
             "title": "Start",
             "type": "string"
           },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its marker, if set: per period, as `amount` is."
+          },
           "unit": {
             "enum": [
               "day",
@@ -1050,6 +1061,19 @@
             "format": "date",
             "title": "Start",
             "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional, on a spending budget: a marker on its bar, short of the whole amount (more than 0, no more than `amount`), where the bar turns amber. Only shown; what's left is still against `amount`. Left out, the version has none.",
+            "title": "Target"
           },
           "unit": {
             "enum": [
@@ -1145,6 +1169,17 @@
           "spent": {
             "$ref": "#/components/schemas/Amount",
             "description": "The account's flow over the period, its subtree and unconfirmed transactions included, as it reads: spent, earned, put in or paid down."
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version's target, restated as `budget` is; None without one."
           },
           "type": {
             "anyOf": [

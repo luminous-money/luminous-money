@@ -809,6 +809,15 @@ bring in (a **goal**, for income, assets such as savings, and liabilities being 
   currency counts; other currencies are listed. Since Loans' step 2, read as **outflows** when
   any account counts as spending ("Outflows" below): a loan's principal and escrow count under
   the expense accounts they count as, and what escrow pays isn't counted again.
+- **A target** (Kael, 2026-11-28): a spending budget can have one, `target: 600.00 USD` on its
+  version (more than 0, no more than the amount; per period, restated as the budget is). It's
+  a marker only: a tick on the bar, and where the bar turns amber (90% without one). What's
+  left is still the budget less what's spent, and nothing else reads it, so a budget without
+  one is exactly as before. It's what a budget with savings carved out of it needs (the Baby
+  budget's $1,000, $600 to spend and $400 saved), without calling the saving an expense: Kael
+  turned down a fund that counts as spending (Funds B's plan, "Budget funds"). Only limits
+  have one: a goal's bar has no amber to move. It's part of the version, so setting the budget
+  again without it clears it.
 - **Excluded transactions:** `budget: FALSE` on a transaction (a roof, once in twenty years)
   keeps it out of budgets while it's categorized and counts everywhere else, reports included.
   The ledger derives a `budgeted` column from it, so budget sums stay one indexed query.

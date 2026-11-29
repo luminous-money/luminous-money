@@ -65,17 +65,29 @@ export function daysLeft(line: Pick<BudgetLine, "period_end">, today: string): n
 export type Standing = "under" | "near" | "over" | "reached";
 
 /**
- * How it's going: a limit is near past 90% and over past 100%; a goal is reached at 100%. The
- * share is for drawing only (how full the bar is), so floating point is fine here.
+ * Where a limit's target sits along its bar (0 to 1), if it has one. A target is only a marker:
+ * where the bar turns amber, short of the whole budget.
+ */
+export function targetShare(budget: string, target?: string | null): number | null {
+  const b = Number(budget);
+  return target && b > 0 ? Math.min(Number(target) / b, 1) : null;
+}
+
+/**
+ * How it's going: a limit is near past its target (90% without one) and over past 100%; a goal
+ * is reached at 100%. The share is for drawing only (how full the bar is), so floating point is
+ * fine here.
  */
 export function standing(
   kind: BudgetLine["kind"],
   budget: string,
-  spent: string
+  spent: string,
+  target?: string | null
 ): { share: number; standing: Standing } {
   const b = Number(budget);
   const s = Number(spent);
   const share = b > 0 ? Math.max(s, 0) / b : s > 0 ? Infinity : 0;
   if (kind === "goal") return { share, standing: share >= 1 ? "reached" : "under" };
-  return { share, standing: share > 1 ? "over" : share >= 0.9 ? "near" : "under" };
+  const near = targetShare(budget, target) ?? 0.9;
+  return { share, standing: share > 1 ? "over" : share >= near ? "near" : "under" };
 }

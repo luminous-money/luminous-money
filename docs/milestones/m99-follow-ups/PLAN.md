@@ -163,7 +163,10 @@ Mobile usability is [M20](../m20-design-polish/PLAN.md)'s.
 - **Statements:** an income statement and a balance sheet (M12's answer 7: not yet). Reports'
   Expenses switch shows expenses as booked, not a whole income statement.
 - **Budgets:** alerts, more than one set of budgets per book, past periods (M11, "Out of
-  scope").
+  scope"). A budget spanning several expense accounts (Kael, 2026-11-28: most baby spending is
+  under `Expenses:Baby`, not all of it), perhaps by tag (above); and, for a budget's target,
+  saying what to move to savings each period (what's left under the target), if a schedule
+  isn't enough.
 
 ### Accounts, books and reconciliation
 

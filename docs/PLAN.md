@@ -487,3 +487,8 @@ Smaller improvements picked up between milestones. Those still open are in
       the decisions): the manifest's share target, the service worker keeping the file, and
       Capture receipt opening with it and a Book choice. Android only, installed from Chrome,
       Edge or Samsung Internet (not Brave).
+- [x] **A budget's target** (Kael, 2026-11-28; design.md's "Budgets (M11)"): a spending budget
+      can have an optional target, a marker short of the whole amount (the Baby budget's $1,000
+      with $600 to spend and the rest to save). It's a tick on the bar and where the bar turns
+      amber; without one, budgets are as before. It came out of the budgets-and-funds question,
+      which is still open ([Funds B](milestones/funds-b/PLAN.md#the-rest-of-b), "Budget funds").

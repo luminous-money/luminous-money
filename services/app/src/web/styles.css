@@ -2367,37 +2367,48 @@ button.chart-more {
 }
 
 /* Budgets (M11): a filled line per budget. A limit fills toward its end (amber near it, red
-   past it); a goal fills toward being reached (green once it is). */
+   past it); a goal fills toward being reached (green once it is). A limit's target is a tick
+   standing a little proud of the bar, where it turns amber. */
 
 .budget-bar {
+  position: relative;
   display: block;
   height: 0.5rem;
   border-radius: 999px;
   background: var(--line);
-  overflow: hidden;
 }
 
-.budget-bar > span {
+.budget-fill {
   display: block;
   height: 100%;
   border-radius: inherit;
   background: var(--accent);
 }
 
-.budget-bar.near > span {
+.budget-bar.near > .budget-fill {
   background: #d9a441;
 }
 
-.budget-bar.over > span {
+.budget-bar.over > .budget-fill {
   background: var(--bad);
 }
 
-.budget-bar.goal > span {
+.budget-bar.goal > .budget-fill {
   background: color-mix(in srgb, var(--good) 55%, var(--line));
 }
 
-.budget-bar.goal.reached > span {
+.budget-bar.goal.reached > .budget-fill {
   background: var(--good);
+}
+
+.budget-tick {
+  position: absolute;
+  top: -0.2rem;
+  bottom: -0.2rem;
+  width: 2px;
+  border-radius: 1px;
+  transform: translateX(-50%);
+  background: var(--ink);
 }
 
 .budget-row {
