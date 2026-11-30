@@ -622,9 +622,25 @@ def plan_trade(ledger, book_id: str, account: str, t: models.TradeIn) -> models.
     if fees:
         postings.append(models.Posting(account=FEES, units=cash(fees)))
 
-    transaction = models.TransactionIn(date=t.date, flag="*", narration=narration, postings=postings, funds=t.funds or None)
+    postings = _trade_funds(t, postings, {cash_account, holding})
+    transaction = models.TransactionIn(date=t.date, flag="*", narration=narration, postings=postings)
     opens = sorted({p.account for p in postings} - {a.name for a in tree.values() if not a.implicit})
     return models.TradePreview(transaction=transaction, lots=drawn, opens=opens)
+
+
+def _trade_funds(t: models.TradeIn, postings: list[models.Posting], sides: set[str]) -> list[models.Posting]:
+    """A trade's funds on its splits: what goes out (a buy's cash, a sale's shares) is its From
+    fund's, what comes in its To fund's (the From fund's when it has none). A dividend's cash and
+    what it reinvests are its To fund's."""
+    to = t.to_fund or t.from_fund
+    out = []
+    for p in postings:
+        fund = None
+        if p.account in sides and p.units:
+            going = Decimal(p.units.number) < 0
+            fund = to if t.kind == "dividend" or not going else t.from_fund
+        out.append(p.model_copy(update={"fund": fund}) if fund else p)
+    return out
 
 
 def _drawn(n, cost, currency, acquired, price, sold, label=None) -> models.DrawnLot:
@@ -650,10 +666,10 @@ def trade(ledger, book_id: str, account: str, t: models.TradeIn) -> engine.Direc
         for d in ledger._account_directives(book_id, name, "leaf", None, currencies=commodity):
             opened.setdefault(engine.opened(d.text), d)  # two gains accounts share a parent
     directives = list(opened.values())
-    from . import fundlines  # fundlines reads prices from here
+    from . import fundbook  # fundbook reads prices from here
 
     header = ledger._header(book_id)
-    transaction = fundlines.checked(ledger.store, book_id, header, plan.transaction)
+    transaction = fundbook.checked(ledger, book_id, plan.transaction)
     directive = engine.transaction_directive(transaction)
     ledger._guard(book_id, header, [(None, directive.text)])
     _, problems = SCOPED.entries(ledger, book_id, holding, [d.text for d in directives] + [directive.text])

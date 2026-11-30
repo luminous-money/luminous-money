@@ -474,8 +474,9 @@ describe("Loans", () => {
     assert.ok(Math.abs(outflows - 1839.35) < 0.01, `${outflows} vs ${booked}`);
     assert.ok(booked > 600 && booked < 1600, `${booked}`); // interest and the tax bill
 
-    // Budgets count outflows too.
-    const budget = await ledger("/budgets/Expenses:Housing", "PUT", {
+    // Budgets count outflows too: a Housing budget owning Expenses:Housing pays for all of it.
+    assert.equal((await ledger("/funds", "POST", { name: "Housing", kind: "budget" })).status, 201);
+    const budget = await ledger("/funds/Housing/budget", "PUT", {
       start: monthFrom(0),
       amount: "2500",
       unit: "month",
@@ -483,12 +484,15 @@ describe("Loans", () => {
       updated_at: null,
     });
     assert.equal(budget.status, 200, await budget.clone().text());
+    const link = await ledger("/fund-accounts", "POST", {
+      account: "Expenses:Housing",
+      fund: "Housing",
+      date: "2016-01-01",
+    });
+    assert.equal(link.status, 201, await link.clone().text());
     const status = (await (await ledger(`/budgets/status?on=${monthFrom(0)}`)).json()) as {
-      lines: { account: string; spent: { number: string } }[];
+      lines: { fund: string; spent: { number: string } }[];
     };
-    assert.equal(
-      status.lines.find((l) => l.account === "Expenses:Housing")?.spent.number,
-      "1839.35"
-    );
+    assert.equal(status.lines.find((l) => l.fund === "Housing")?.spent.number, "1839.35");
   });
 });

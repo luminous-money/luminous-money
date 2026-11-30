@@ -50,7 +50,7 @@ function Figure({ account }: { account: TreeAccount }) {
  * Accounts as a tree, balances rolled up through the nodes: the whole chart (a section per
  * top-level account), or the accounts under one (`under`: an account's page). Tapping a node
  * opens or closes it (remembered per device, the chart's and an account's page alike), and its ›
- * opens its page (a divided account's, its ledger); tapping a leaf opens its ledger. `query`
+ * opens its page; tapping a leaf opens its ledger. `query`
  * narrows it to matches and their parents; archived accounts only when `archived`.
  */
 export function ChartTree({
@@ -110,7 +110,6 @@ export function ChartTree({
         </span>
       )}
       {linked.has(a.name) && <span className="pill">linked</span>}
-      {a.divided && <span className="pill">divided</span>}
       {a.close && <span className="pill stale">archived</span>}
       {a.protected && !ROOTS.includes(a.name) && <span className="pill">system</span>}
     </span>
@@ -143,8 +142,7 @@ export function ChartTree({
             </button>
             {depth > 0 ? (
               <Link
-                // A divided account is one real account (M15): its ledger, as a leaf's.
-                href={a.kind === "node" && !a.divided ? `${href}/edit` : href}
+                href={a.kind === "node" ? `${href}/edit` : href}
                 className="chart-open"
                 aria-label={`Open ${a.name}`}
               >

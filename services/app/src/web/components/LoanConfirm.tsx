@@ -2,6 +2,7 @@ import { cents, money, tableStarts } from "../../shared/loans.js";
 import { formatFullDay, formatMonth } from "../lib/format.js";
 import {
   accountsOf,
+  goalsOf,
   billsOf,
   borrowedOn,
   clean,
@@ -98,6 +99,7 @@ export function LoanConfirm({
   if (!table) return null;
   const a = accountsOf(draft);
   const paying = payingOf(draft, ctx.paying);
+  const goals = goalsOf({ ...draft, goals: true }, ctx.today);
   const history = historyOf(draft, table, ctx.today, ctx.owesAlready);
   const next = nextPayment(draft, table, history, ctx.today);
   const bills = billsOf(draft, ctx.currency);
@@ -328,6 +330,25 @@ export function LoanConfirm({
           </>
         )}
       </section>
+
+      {goals.length > 0 && (
+        <section className="card setup-card" aria-label="Goals">
+          <Heading title="Goals" go={go} />
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={draft.goals}
+              onChange={(e) => set({ goals: e.target.checked })}
+            />
+            Give {goals.map((g) => g.name).join(" and ") || "its accounts"} a goal of their own
+          </label>
+          <p className="small muted">
+            {goals.map((g) => `${g.name} owns ${g.accounts.join(" and ")}`).join("; ")}. A goal is
+            what its accounts are worth (Home can be underwater), so their money isn&apos;t mistaken
+            for Unallocated&apos;s; muted, they&apos;re kept out of the way.
+          </p>
+        </section>
+      )}
 
       <section className="card setup-card" aria-label="When you confirm">
         <Heading title="When you confirm" go={go} />

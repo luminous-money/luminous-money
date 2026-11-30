@@ -14,9 +14,10 @@ export type BulkChange =
   /** Tags off every split (`remove`), then on what the money was for (`add`). A tag in neither
    * is left as it is on each one. */
   | { op: "tags"; add: string[]; remove: string[] }
-  /** Give all of each one to `fund`, or clear their funds (Unallocated). One whose amounts don't
-   * read is skipped. */
-  | { op: "fund"; fund: string };
+  /** Name `fund` (a budget, a goal or Unallocated) on each one's expense and income splits, or a
+   * transfer's receiving side, in place of what its splits named; null clears every split's.
+   * One it can't be named on is skipped. */
+  | { op: "fund"; fund: string | null };
 
 export type BulkEdit = BulkChange & {
   /** The selection, each with the version read: one that's changed since refuses all of it. */

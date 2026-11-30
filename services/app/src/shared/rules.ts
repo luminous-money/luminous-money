@@ -5,7 +5,7 @@
  */
 
 export type RuleConditions = {
-  /** The account imported into (a divided account: any of its parts). */
+  /** The account imported into. */
   account: string | null;
   /** The description's payee key equals this (see payees.ts). */
   key: string | null;
@@ -25,13 +25,10 @@ export type CategoryRule = {
   account: string;
   /** A clean payee to give, if any. */
   payee: string | null;
-  /** For transactions imported into a divided account (M15): the part their own side lands in,
-   * instead of its main part ("Interest, lands in Padding"). One of `conditions.account`'s. */
-  part: string | null;
   /** Stage matching transactions confirmed, skipping review. */
   auto_confirm: boolean;
-  /** A fund they're taken from (money out) or put toward (money in, a transfer), all of it
-   * (Funds A). */
+  /** A fund named on their category's split: what pays for it (spending), or what gets it
+   * (money in, a transfer's receiving side). */
   fund: string | null;
   /** How many transactions it has categorized. */
   applied: number;
@@ -42,7 +39,7 @@ export type CategoryRule = {
 export type CategoryRuleIn = Pick<
   CategoryRule,
   "name" | "conditions" | "account" | "payee" | "auto_confirm"
-> & { part?: string | null; fund?: string | null };
+> & { fund?: string | null };
 
 export type CategoryRulePatch = Partial<CategoryRuleIn> & { updated_at: string };
 

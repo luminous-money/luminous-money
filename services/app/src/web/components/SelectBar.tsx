@@ -1,6 +1,9 @@
 import { useState } from "react";
 
 import { UNALLOCATED } from "../../shared/funds.js";
+
+/** Fund…'s choice to clear the funds splits name, back to what their accounts belong to. */
+export const CLEAR_FUND = "\u0000clear";
 import { usePopover } from "../lib/popover.js";
 import { AccountPicker, type AccountCreation } from "./AccountPicker.js";
 import { TagChecklist, type TagChange, type TagChoice } from "./Tags.js";
@@ -27,8 +30,8 @@ export type BulkAction = {
       pickFund?: undefined;
       run: (change: TagChange) => void;
     }
-  /** One that needs a fund first ("Fund…", Funds A): the bar shows a select of Unallocated and
-   * the funds. Unallocated is run as UNALLOCATED. */
+  /** One that needs a fund first ("Fund…"): the bar shows a select of the funds, Unallocated, and
+   * clearing what their splits name (run as CLEAR_FUND). */
   | {
       pickFund: { funds: { name: string; label: string }[] };
       pick?: undefined;
@@ -134,7 +137,8 @@ export function SelectBar({
             <option value="" disabled>
               Choose a fund…
             </option>
-            <option value={UNALLOCATED}>Unallocated (no fund)</option>
+            <option value={CLEAR_FUND}>By their accounts (clear what they name)</option>
+            <option value={UNALLOCATED}>{UNALLOCATED}</option>
             {picking.pickFund.funds.map((f) => (
               <option key={f.name} value={f.name}>
                 {f.label}

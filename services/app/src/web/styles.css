@@ -3190,71 +3190,6 @@ main a.largest-row,
   margin: 0;
 }
 
-/* Divided accounts (M15): the parts of one real account. */
-
-.part {
-  display: grid;
-  gap: 0.25rem;
-}
-
-.divide-part {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: 0.5rem;
-}
-
-details.divide summary {
-  cursor: pointer;
-  color: var(--accent);
-  font-weight: 600;
-  min-height: 2.75rem;
-  display: flex;
-  align-items: center;
-}
-
-.move-money {
-  margin-top: 0.75rem;
-}
-
-.part-choice select {
-  width: auto;
-  font-size: 1rem;
-}
-
-.parts-line {
-  display: grid;
-  gap: 0.25rem;
-  margin-top: 0.5rem;
-}
-
-.stacked-bar {
-  display: flex;
-  height: 0.5rem;
-  border-radius: 999px;
-  overflow: hidden;
-  background: var(--line);
-}
-
-.stacked-bar .segment {
-  height: 100%;
-}
-
-.stacked-bar .s0 {
-  background: var(--accent);
-}
-
-.stacked-bar .s1 {
-  background: var(--accent-soft);
-}
-
-.stacked-bar .s2 {
-  background: #d9a441;
-}
-
-.stacked-bar .s3 {
-  background: #8e5bc9;
-}
-
 /* Receipts and attachments (M16). Capture receipt: the camera (or the photo) on top, the form
    in a drawer below, opened and closed by its handle. */
 
@@ -3794,6 +3729,111 @@ select.fund-pick {
 
 .archived-funds ul {
   margin-bottom: 0;
+}
+
+.muted-funds summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.muted-funds ul {
+  margin: 0.6rem 0 0;
+}
+
+.muted-funds li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+/* Where Unallocated sits: the accounts no fund owns, less what funds set aside there. */
+.pooled {
+  margin-top: 0.5rem;
+}
+
+.pooled summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.pooled li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.15rem 0;
+}
+
+/* Budgets (Budgets and goals): a card each, and this month against the monthly total. */
+.budget-list {
+  gap: 0.6rem;
+}
+
+.budget-card,
+.budget-total {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.budget-card-top {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.budget-card-top .budget-name,
+.budget-card-top .section-title {
+  flex: 1;
+  margin: 0;
+}
+
+.budget-total .budget-form {
+  margin-top: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--line);
+}
+
+/* A transaction's Funds section: a read-out of what its splits do. */
+.funds-readout {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.funds-effects {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.funds-effects li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.2rem 0;
+  border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+}
+
+.funds-effects li:first-child {
+  border-top: 0;
+}
+
+.fund-accounts {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+
+.fund-accounts ul {
+  margin: 0;
+}
+
+.split-fund select {
+  width: 100%;
+}
+
+.trade-funds {
+  display: grid;
+  gap: 0.4rem;
 }
 
 /* A fund's page */

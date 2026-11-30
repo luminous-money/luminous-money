@@ -63,11 +63,11 @@ async function setUp() {
 describe("M12: reports", () => {
   before(stackIsUp);
 
-  it("measures this month's spending against the budget and a simulated month", async () => {
+  it("measures this month's spending against the monthly total and a simulated month", async () => {
     const { report, ledger } = await setUp();
-    await ledger(`/budgets/Expenses`, {
+    await ledger(`/spending-total`, {
       method: "PUT",
-      body: JSON.stringify({ start: "2026-10-01", amount: "3000", unit: "month" }),
+      body: JSON.stringify({ start: "2026-10-01", amount: "3000" }),
     });
     const spending = await report<{
       spent: number;

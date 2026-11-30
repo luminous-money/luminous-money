@@ -36,13 +36,11 @@ const RULE: Record<string, JsonSchema> = {
   account: str("The category: the account on the other side."),
   payee: { type: ["string", "null"], description: "A clean payee to give, if any." },
   auto_confirm: bool("Stage matching transactions confirmed, skipping review."),
-  part: {
-    type: ["string", "null"],
-    description: "For a divided account imported into: the part its own side lands in.",
-  },
   fund: {
     type: ["string", "null"],
-    description: "A fund money out is taken from (or money in goes toward), all of it.",
+    description:
+      "A fund (a budget, a goal or Unallocated) named on the category's split: what pays for it, " +
+      "or what gets it (money in, a transfer's receiving side).",
   },
 };
 

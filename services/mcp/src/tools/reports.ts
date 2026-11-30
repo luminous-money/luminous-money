@@ -9,8 +9,9 @@ export const reportTools: Tool[] = [
     name: "read_report",
     domain: "reports",
     description:
-      "A report: `spending` (this month by day, against the budget), `cash_flow` (income and " +
-      "expenses per month), `breakdown` (the largest categories), `largest` (the largest " +
+      "A report: `spending` (this month by day, what budgets and Unallocated paid for, against " +
+      "the monthly total), `cash_flow` (income and expenses per month), `breakdown` (the " +
+      "largest categories, or spending by the fund that paid), `largest` (the largest " +
       "expenses), `net_worth` (per month end), `typical` (an account's usual week, month, year).",
     input: {
       book: BOOK,
@@ -22,8 +23,11 @@ export const reportTools: Tool[] = [
         ["outflows", "expenses"],
         "Spending as money out (outflows, the default) or as booked (expenses)."
       ),
-      budgeted: bool("true: leave out what's kept out of budgets."),
-      side: oneOf(["expenses", "income"], "breakdown: which side (default expenses)."),
+      no_goals: bool("true: leave out what goals paid for."),
+      side: oneOf(
+        ["expenses", "income", "funds"],
+        "breakdown: expenses or income by account, or spending by the fund that paid (default expenses)."
+      ),
       of: str("breakdown: the accounts just under this one."),
       depth: int("breakdown: account levels (1-4)."),
       slices: int("breakdown: how many (2-12)."),
@@ -43,10 +47,10 @@ export const reportTools: Tool[] = [
       account: { ...ACCOUNT, description: "typical: the expense or income account." },
     },
     required: ["book", "kind"],
-    run: (ctx, { book, kind, budgeted, ...query }) =>
+    run: (ctx, { book, kind, no_goals, ...query }) =>
       ctx.app.get(`/books/${seg(book)}/reports/${String(kind).replace("_", "-")}`, {
         ...(query as Record<string, string>),
-        budgeted: budgeted ? "only" : undefined,
+        goals: no_goals ? "without" : undefined,
       }),
   },
   {

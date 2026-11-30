@@ -271,7 +271,7 @@ export async function editSplit(
   await expect(editor).toBeHidden();
 }
 
-/** Open a transaction's or a review card's "More" (funds, Exclude from budget), folded away
+/** Open a transaction's or a review card's "More" (its funds), folded away
  * since 2026-11-14's design pass; left open if it already is (it opens itself when a fund is
  * needed). */
 export async function openMore(scope: Page | Locator) {

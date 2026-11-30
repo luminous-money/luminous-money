@@ -86,19 +86,19 @@ describe("pairing transfers", () => {
     ]);
   });
 
-  it("keeps either side's fund lines (Funds A)", async () => {
+  it("keeps what either side said the money was for, on the receiving split", async () => {
     await bring(FIDELITY, [row(1, "2026-10-10", "-500.00", "TRANSFER TO PNC")]);
     await bring(PNC, [row(1, "2026-10-11", "500.00", "TRANSFER FROM FIDELITY")]);
-    const [out, into] = ledger.transactions;
-    out!.funds = [{ fund: "Emergency", amount: { number: "-500.00", currency: "USD" } }];
-    into!.funds = [{ fund: "Wedding", amount: { number: "500.00", currency: "USD" } }];
+    const [out] = ledger.transactions;
+    // A review card's fund, named on the uncategorized side of the money going out.
+    out!.postings[1]!.fund = "Emergency";
 
     await pair();
 
     const transfer = (await ledger.unconfirmed()).find((t) => t.narration.startsWith("Transfer"))!;
-    expect(transfer.funds).toEqual([
-      { fund: "Emergency", amount: { number: "-500.00", currency: "USD" } },
-      { fund: "Wedding", amount: { number: "500.00", currency: "USD" } },
+    expect(transfer.postings.map((p) => [p.account, p.fund ?? null])).toEqual([
+      [FIDELITY, null],
+      [PNC, "Emergency"],
     ]);
   });
 

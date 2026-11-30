@@ -237,7 +237,8 @@ ${monthFrom(-1)} * "Dealer"
   ).toBeVisible();
   await page.getByRole("button", { name: "Confirm" }).click();
 
-  await expect(page).toHaveURL(/\/loans\/[0-9a-f]+$/);
+  // Confirming writes it all (accounts, transactions, schedules, goals): give it a moment.
+  await expect(page).toHaveURL(/\/loans\/[0-9a-f]+$/, { timeout: 15_000 });
   await expect(page.getByRole("region", { name: "What's owed" })).toContainText("$15,000.00");
   await expect(page.getByRole("region", { name: "As spending" })).toContainText(
     `${owing} counts as Expenses:Financing:Principal:2023-Chevy-Spark`

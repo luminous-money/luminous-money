@@ -3,13 +3,11 @@ import { Link, useLocation } from "wouter";
 
 import { AccountPicker } from "../components/AccountPicker.js";
 import { AccountSettings } from "../components/AccountSettings.js";
-import { BudgetForm, BudgetGlance } from "../components/Budget.js";
 import { OutflowCard } from "../components/Outflow.js";
-import { DefaultFundCard } from "../components/DefaultFund.js";
+import { BelongsToCard } from "../components/BelongsTo.js";
 import { NewAccountField } from "../components/NewAccountField.js";
-import { partOf } from "../../shared/divided.js";
-import { displayName, shown, sortedBy, toSegment, TYPE_LABELS } from "../lib/accounts.js";
-import { formatMoney, isDecimal } from "../lib/decimal.js";
+import { displayName, shown, TYPE_LABELS } from "../lib/accounts.js";
+import { formatMoney } from "../lib/decimal.js";
 import { today } from "../lib/format.js";
 import type { PurgePreview } from "../lib/appApi.js";
 import type { TreeAccount } from "../lib/ledger.js";
@@ -18,15 +16,12 @@ import {
   useAccountCreation,
   useAccountTree,
   useArchiveAccount,
-  useBudgetStatus,
   useCanWrite,
   usePurgeAccount,
   usePurgePreview,
   useRemoveAccount,
   useRenameAccount,
   useSetAccount,
-  useDivide,
-  useSetDivided,
   useSummary,
   useUnarchiveAccount,
 } from "../lib/queries.js";
@@ -111,22 +106,13 @@ export function AccountEditor({ book, account }: { book: string; account: string
         </section>
       )}
       {settings && <Settings book={book} account={account} />}
-      {!isRoot &&
-        !found.close &&
-        (found.type === "asset" || found.type === "liability") &&
-        (found.kind === "node" ||
-          partOf(tree.data!, found.name) ||
-          (!found.protected && !found.revalue_every)) && (
-          <Divided book={book} account={found} accounts={tree.data!} />
-        )}
       {!found.close &&
         !found.protected &&
         (found.type === "asset" || found.type === "liability") &&
-        ((found.kind === "leaf" && !found.implicit && !partOf(tree.data!, found.name)) ||
-          found.divided) && <Cards book={book} account={found} />}
-      {!found.close && found.type && <BudgetCard book={book} account={found} />}
-      {!isRoot && !found.close && (found.type === "asset" || found.type === "liability") && (
-        <DefaultFundCard book={book} account={found.name} opened={found.open} />
+        found.kind === "leaf" &&
+        !found.implicit && <Cards book={book} account={found} />}
+      {!isRoot && !found.close && found.type && found.type !== "equity" && (
+        <BelongsToCard book={book} account={found.name} opened={found.open} />
       )}
       {!isRoot &&
         !found.close &&
@@ -272,11 +258,6 @@ function Settings({ book, account }: { book: string; account: string }) {
   return info ? <AccountSettings book={book} account={info} /> : null;
 }
 
-/**
- * Whether an asset or liability node is a divided account (M14): one real account (at a bank,
- * say) that the accounts under it divide. It's reconciled and linked as one; they aren't on
- * their own. An account under one says so.
- */
 const BRANDS: [CardBrand, string][] = [
   ["visa", "Visa"],
   ["mastercard", "Mastercard"],
@@ -288,8 +269,7 @@ type CardBrand = "visa" | "mastercard" | "amex" | "discover" | "other";
 type Card = { brand?: CardBrand | null; last_four: string };
 
 /** The payment cards an asset or liability account is paid with (M16), so a receipt's card
- * names its account: a brand (optional) and the last four. A divided account's are the
- * whole's; a card is one account's. */
+ * names its account: a brand (optional) and the last four. A card is one account's. */
 function Cards({ book, account }: { book: string; account: TreeAccount }) {
   const set = useSetAccount(book, account.name);
   const [brand, setBrand] = useState<CardBrand | "">("");
@@ -361,229 +341,6 @@ function Cards({ book, account }: { book: string; account: TreeAccount }) {
         </button>
       </form>
       {set.error && <p className="error small">{explain(set.error)}</p>}
-    </section>
-  );
-}
-
-function Divided({
-  book,
-  account,
-  accounts,
-}: {
-  book: string;
-  account: TreeAccount;
-  accounts: TreeAccount[];
-}) {
-  const set = useSetDivided(book, account.name);
-  const setMain = useSetAccount(book, account.name);
-  // Shown as chosen at once, and put back if the ledger refuses it.
-  const [divided, setDivided] = useState(account.divided);
-  const whole = partOf(accounts, account.name);
-  const below = accounts.find((a) => a.divided && a.name.startsWith(`${account.name}:`));
-  const parts = sortedBy(
-    accounts.filter(
-      (a) => a.name.startsWith(`${account.name}:`) && a.kind === "leaf" && !a.implicit && !a.close
-    ),
-    displayName
-  );
-  const href = (name: string) => `/books/${book}/accounts/${encodeURIComponent(name)}`;
-  return (
-    <section className="card editor" aria-label="Divided account">
-      <h2 className="section-title">Divided account</h2>
-      {account.kind === "leaf" && !whole ? (
-        <DivideForm book={book} account={account} />
-      ) : whole ? (
-        <p className="small muted">
-          Part of{" "}
-          <Link href={`${href(whole)}/edit`}>
-            {displayName(accounts.find((a) => a.name === whole) ?? { name: whole })}
-          </Link>
-          , a divided account: it's reconciled and linked to a bank with it, not on its own.
-        </p>
-      ) : (
-        <>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={divided}
-              disabled={set.isPending || !!below}
-              onChange={(e) => {
-                const to = e.target.checked;
-                setDivided(to);
-                set.mutate(
-                  { divided: to, updated_at: account.updated_at ?? null },
-                  { onError: () => setDivided(!to) }
-                );
-              }}
-            />
-            One real account, divided
-          </label>
-          <p className="small muted">
-            For an account at a bank (say) that you divide into the accounts under it: it's
-            reconciled and linked to the bank as one, and they aren't on their own.
-          </p>
-          {below && (
-            <p className="small muted">{displayName(below)}, under it, is divided already.</p>
-          )}
-          {divided && account.divided && (
-            <label>
-              New money lands in
-              <select
-                aria-label="New money lands in"
-                value={account.main_part ?? ""}
-                disabled={setMain.isPending}
-                onChange={(e) =>
-                  setMain.mutate({
-                    updated_at: account.updated_at!,
-                    main_part: e.target.value,
-                  } as never)
-                }
-              >
-                {!account.main_part && <option value="">Choose a part</option>}
-                {parts.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {displayName(p)}
-                  </option>
-                ))}
-              </select>
-              <span className="small muted">
-                What the bank or a file brings in, and what's left once the others have theirs.
-              </span>
-            </label>
-          )}
-          {divided && (
-            <div className="actions">
-              <Link href={href(account.name)} className="button">
-                Ledger
-              </Link>
-              <Link href={`${href(account.name)}/reconcile`} className="button">
-                Reconcile
-              </Link>
-            </div>
-          )}
-        </>
-      )}
-      {(set.error ?? setMain.error) && (
-        <p className="error">{explain(set.error ?? setMain.error)}</p>
-      )}
-    </section>
-  );
-}
-
-/**
- * Dividing an account you have (M15): it becomes a divided account of the same name (its bank
- * link, statements and stars stay), everything that was its own goes to the main part, and
- * the other parts start with what's moved to them, on a date.
- */
-function DivideForm({ book, account }: { book: string; account: TreeAccount }) {
-  const [, navigate] = useLocation();
-  const divide = useDivide(book, account.name);
-  const [main, setMain] = useState("General");
-  const [parts, setParts] = useState([{ name: "", amount: "" }]);
-  const [date, setDate] = useState(today());
-  const segment = (name: string) => toSegment(name.trim());
-  const named = parts.filter((p) => p.name.trim());
-  const valid =
-    !!main.trim() &&
-    named.length > 0 &&
-    named.every((p) => !p.amount.trim() || isDecimal(p.amount.replace(/[$,]/g, "")));
-  const change = (i: number, field: "name" | "amount", value: string) =>
-    setParts((ps) => ps.map((p, j) => (j === i ? { ...p, [field]: value } : p)));
-  return (
-    <details className="divide">
-      <summary>Divide {displayName(account)}…</summary>
-      <form
-        className="editor"
-        aria-label="Divide"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          try {
-            await divide.mutateAsync({
-              main: segment(main),
-              parts: named.map((p) => ({
-                name: segment(p.name),
-                amount: shown(p.amount.replace(/[$,]/g, "") || "0", account.type),
-              })),
-              date,
-              updated_at: account.updated_at!,
-            });
-            navigate(`/books/${book}/accounts/${encodeURIComponent(account.name)}`);
-          } catch {
-            // shown from the mutation's error
-          }
-        }}
-      >
-        <p className="small muted">
-          One real account, held as parts: {displayName(account)} keeps its name, bank link and
-          statements, its history goes to the main part, and the others start with what you move to
-          them.
-        </p>
-        <label>
-          Main part
-          <input value={main} onChange={(e) => setMain(e.target.value)} aria-label="Main part" />
-          <span className="small muted">Where new money lands, and what's left.</span>
-        </label>
-        {parts.map((p, i) => (
-          <div key={i} className="divide-part">
-            <label>
-              Part
-              <input
-                value={p.name}
-                onChange={(e) => change(i, "name", e.target.value)}
-                placeholder="Padding"
-                aria-label={`Part ${i + 1}`}
-              />
-            </label>
-            <label>
-              Starts with
-              <input
-                inputMode="decimal"
-                value={p.amount}
-                onChange={(e) => change(i, "amount", e.target.value)}
-                placeholder="0.00"
-                aria-label={`Part ${i + 1}'s amount`}
-              />
-            </label>
-          </div>
-        ))}
-        <button
-          type="button"
-          className="plain"
-          onClick={() => setParts((ps) => [...ps, { name: "", amount: "" }])}
-        >
-          + Another part
-        </button>
-        <label>
-          As of
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        </label>
-        {divide.error && <p className="error">{explain(divide.error)}</p>}
-        <div className="actions">
-          <button type="submit" className="primary" disabled={!valid || divide.isPending}>
-            {divide.isPending ? "Dividing…" : "Divide"}
-          </button>
-        </div>
-      </form>
-    </details>
-  );
-}
-
-/** Its budget: how it's going this period, and setting it. */
-function BudgetCard({ book, account }: { book: string; account: TreeAccount }) {
-  const status = useBudgetStatus(book);
-  const line = status.data?.lines.find((l) => l.account === account.name);
-  return (
-    <section className="card editor" aria-label="Budget">
-      <h2 className="section-title">Budget</h2>
-      {line && <BudgetGlance line={line} name={displayName(account)} />}
-      {status.data && (
-        <BudgetForm
-          key={line?.version.updated_at ?? "none"}
-          book={book}
-          account={account.name}
-          line={line}
-        />
-      )}
     </section>
   );
 }

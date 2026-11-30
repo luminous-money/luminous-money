@@ -28,8 +28,8 @@ import { addCost, NO_COST, type AiCost } from "@luminous-money/ai-api";
 
 import { isUncategorized, UNCATEGORIZED, UNKNOWN } from "../../shared/accounts.js";
 import { isNegative, negate } from "../../shared/decimal.js";
-import { landsIn } from "../../shared/divided.js";
 import type { OrderCharge, OrderState, StoredCharge } from "../../shared/orders.js";
+import { inheritingFund } from "../../shared/funds.js";
 import { adding, HSA_FSA_ELIGIBLE, inheriting, type TagSource } from "../../shared/tags.js";
 import type { AiPort } from "../ai.js";
 import { aiCategorizer } from "../categorize/ai.js";
@@ -179,8 +179,7 @@ export async function readCharge(
       return waiting(
         `No account in this book holds the card ending ${charge.card.last_four}: add it to the account it's paid from, or leave it out in the shop's settings.`
       );
-    // A divided account's charges land in its main part, as its bank rows do (M15).
-    account = landsIn(accounts, card) ?? card;
+    account = card;
     target = await matching(
       ledger,
       book,
@@ -195,12 +194,15 @@ export async function readCharge(
   const decision = chain.length ? ((await categorize(chain, request)).get(incoming.id) ?? {}) : {};
   const staged = placed(postings, incoming, decision);
   // Read into a transaction, its paying side stays as it is (its part, its reconciliation), and
-  // the items take the tags of the splits they replace.
+  // the items take the tags and fund of the splits they replace.
   const own = target?.postings.find(
     (p) => p.account === account && !!p.units && sameNumber(p.units.number, charge.amount)
   );
   const replaced = target?.postings.filter((p) => p !== own) ?? [];
-  const final = [own ?? staged[0]!, ...inheriting(staged.slice(1), replaced)];
+  const final = [
+    own ?? staged[0]!,
+    ...inheritingFund(inheriting(staged.slice(1), replaced), replaced),
+  ];
 
   // Open what it posts to that isn't there yet: the placeholders, a line's own account (a gift
   // card's, as the shop's settings name it), and (with account creation on) what the AI proposed.

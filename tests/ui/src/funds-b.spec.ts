@@ -1,8 +1,8 @@
 /**
- * Funds B, step 1: shares in funds. Move money with two amounts (one typed in dollars) and the
- * holdings it leaves; a trade's From fund and To fund; a sale that needs a fund, from the bell
- * through Notifications to review (the only fund that could have sold, suggested); and an IRA's
- * default fund, previewed in the account editor.
+ * Shares in goals (Funds B, kept by Budgets and goals). Move money with two amounts (one typed in
+ * dollars) and the holdings it leaves; a review card's From fund and To fund on a trade; a sale
+ * that needs a fund, from the bell through Notifications to review (the only fund that could
+ * have sold, suggested); and an IRA joining Retirement, previewed in the account editor.
  */
 import { expect, type Page } from "@playwright/test";
 
@@ -47,7 +47,7 @@ async function sharesBook(page: Page, funds: string[]) {
   for (const name of funds)
     await session.ledger.POST("/api/ledger/v1/books/{book_id}/funds", {
       params: { path: { book_id: book } },
-      body: { name, description: null, target: null },
+      body: { name, kind: "goal", muted: false, description: null, target: null },
     });
   const move = (to: string, number: string, currency = "USD") =>
     session.ledger.POST("/api/ledger/v1/books/{book_id}/fund-moves", {
@@ -67,7 +67,7 @@ test("Move money with two amounts, one typed in dollars; the Funds page shows ho
   page,
 }) => {
   const { book } = await sharesBook(page, ["Emergency", "Wedding"]);
-  await page.goto(`/ui/books/${book}/funds`);
+  await page.goto(`/ui/books/${book}/goals`);
   await page.getByRole("button", { name: "Move money" }).click();
   const dialog = page.getByRole("dialog", { name: "Move money" });
   await dialog.getByRole("combobox", { name: "To" }).selectOption("Emergency");
@@ -99,9 +99,7 @@ test("Move money with two amounts, one typed in dollars; the Funds page shows ho
   await expect(dialog.getByRole("button", { name: "Move", exact: true })).toBeDisabled();
 });
 
-test("a trade's From fund and To fund: one choice gives a fund the whole trade", async ({
-  page,
-}) => {
+test("a trade's From fund and To fund on its review card: To follows From", async ({ page }) => {
   const { session, book, move } = await sharesBook(page, ["Emergency"]);
   await move("Emergency", "3000.00");
   const { data: t } = await session.ledger.POST("/api/ledger/v1/books/{book_id}/transactions", {
@@ -117,19 +115,20 @@ test("a trade's From fund and To fund: one choice gives a fund the whole trade",
       ],
     },
   });
+  await page.goto(`/ui/books/${book}/review`);
+  const card = page.getByRole("article", { name: /Bought 10 VTI/ });
+  await openMore(card);
+  await card.getByRole("combobox", { name: "From fund" }).selectOption("Emergency");
+  await expect(card.getByRole("combobox", { name: "To fund" })).toHaveValue("Emergency");
+  await expect
+    .poll(async () => (await stored(book, t!.id)).postings.map((p) => p.fund ?? null))
+    .toEqual(["Emergency", "Emergency"]);
+
+  // Its page reads out what it does.
   await page.goto(`/ui/books/${book}/transactions/${t!.id}`);
   await openMore(page);
-  const funds = page.getByRole("group", { name: "Funds" });
-  await expect(funds).toContainText("Bought 10 VTI for $3,000.00.");
-  await funds.getByRole("combobox", { name: "From fund" }).selectOption("Emergency");
-  await expect(funds.getByRole("combobox", { name: "To fund" })).toHaveValue("Emergency");
-  await expect(funds).toContainText("Emergency −$3,000.00 and +10 VTI");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-  expect(((await stored(book, t!.id)).funds ?? []).map((l) => [l.fund, l.amount.number])).toEqual([
-    ["Emergency", "-3000.00"],
-    ["Emergency", "10"],
-  ]);
+  await expect(page.getByRole("region", { name: "Funds" })).toContainText("Emergency");
+  await expect(page.getByRole("region", { name: "Funds" })).toContainText("−$3,000.00 and +10 VTI");
 });
 
 test("a sale that needs a fund: the bell, Notifications, and review's suggestion", async ({
@@ -152,7 +151,7 @@ test("a sale that needs a fund: the bell, Notifications, and review's suggestion
     },
   });
 
-  await page.goto(`/ui/books/${book}/funds`);
+  await page.goto(`/ui/books/${book}/goals`);
   await expect(page.getByRole("alert")).toContainText(
     "Your funds hold 20 VTI more than your accounts do."
   );
@@ -163,23 +162,23 @@ test("a sale that needs a fund: the bell, Notifications, and review's suggestion
 
   const card = page.getByRole("article", { name: /Sold 20 VTI/ });
   await expect(card).toContainText("Needs a fund");
-  await expect(card.getByRole("combobox", { name: "From fund" })).toHaveValue("Wedding");
+  await expect(card.getByRole("combobox", { name: "Fund" })).toHaveValue("Wedding");
   await card.getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByText("Nothing needs you right now.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Notifications", exact: true })).toBeVisible();
 });
 
-test("an IRA's default fund, previewed and saved in the account editor", async ({ page }) => {
+test("an IRA joins Retirement from its editor, said before it's saved", async ({ page }) => {
   const { book } = await sharesBook(page, ["Retirement"]);
   await page.goto(`/ui/books/${book}/accounts/${encodeURIComponent(IRA)}/edit`);
-  const card = page.getByRole("region", { name: `Default fund of ${IRA}` });
-  await card.getByRole("combobox", { name: "Fund" }).selectOption("Retirement");
+  const card = page.getByRole("region", { name: `What ${IRA} belongs to` });
+  await card.getByRole("combobox", { name: "Belongs to" }).selectOption("Retirement");
   await card.getByLabel("From", { exact: true }).fill("2026-01-01");
   await expect(card).toContainText("Retirement +$500.00 and +20 FXAIX (+$4,500.00)");
   await card.getByRole("button", { name: "Save" }).click();
   await expect(card).toContainText("Retirement from Jan 1");
 
   await page.goto(`/ui/books/${book}/funds/Retirement`);
-  await expect(page.getByRole("main")).toContainText(`The default fund of ${IRA}`);
+  await expect(page.getByRole("region", { name: "Accounts" })).toContainText(IRA);
   await expect(page.getByRole("table", { name: "Holdings" })).toContainText("20 FXAIX");
 });

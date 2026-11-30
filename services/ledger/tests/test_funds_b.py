@@ -1,13 +1,14 @@
-"""Funds B, step 1: shares in funds. Funds read a transaction per commodity, moves take shares,
-accounts have dated default funds, and nothing done by hand leaves a fund short of a share."""
+"""Shares in funds (Funds B, kept by Budgets and goals): a split's fund says whose shares it moves,
+moves take shares, an account belonging to a fund holds its shares, and nothing done by hand leaves
+a fund short of a share."""
 
 import datetime
 
 import pytest
 
 from conftest import USER, http
-from ledger import fundlines, funds, models
-from ledger.fundlines import FundRefused
+from ledger import funds, investments, models
+from ledger.fundbook import FundRefused
 
 D = datetime.date
 ON = D(2026, 11, 2)
@@ -49,37 +50,36 @@ def amount(number: str, currency: str = "USD") -> models.Amount:
     return models.Amount(number=number, currency=currency)
 
 
-def line(fund: str, number: str, currency: str = "USD") -> models.FundLine:
-    return models.FundLine(fund=fund, amount=amount(number, currency))
-
-
-def posting(account, number=None, currency="USD", cost=None):
+def posting(account, number=None, currency="USD", cost=None, fund=None):
     return models.Posting(
         account=account,
         units=amount(number, currency) if number else None,
         cost=models.Cost(number=cost, currency="USD") if cost else None,
+        fund=fund,
     )
 
 
-def txn(day, postings, lines=(), narration="", flag="*"):
-    return models.TransactionIn(date=day, flag=flag, narration=narration, funds=list(lines) or None, postings=postings)
+def txn(day, postings, narration="", flag="*"):
+    return models.TransactionIn(date=day, flag=flag, narration=narration, postings=postings)
 
 
-def buy(units, commodity, price, lines=(), day=D(2026, 11, 3), cash=CASH, holding=None):
+def buy(units, commodity, price, fund=None, day=D(2026, 11, 3), cash=CASH, holding=None, shares_fund=None):
+    """A buy: `fund` on both sides (one fund's cash for its shares), or `shares_fund` on the shares alone."""
     total = f"{int(units) * int(price)}.00"
     return txn(
         day,
-        [posting(cash, f"-{total}"), posting(holding or f"Assets:Brokerage:Fidelity:{commodity}", units, commodity, price)],
-        lines,
+        [
+            posting(cash, f"-{total}", fund=fund),
+            posting(holding or f"Assets:Brokerage:Fidelity:{commodity}", units, commodity, price, fund=fund or shares_fund),
+        ],
         f"Bought {units} {commodity}",
     )
 
 
-def sell(units, proceeds, lines=(), flag="*", day=D(2026, 11, 4)):
+def sell(units, proceeds, fund=None, flag="*", day=D(2026, 11, 4)):
     return txn(
         day,
-        [posting(VTI, f"-{units}", "VTI", "250.00"), posting(CASH, proceeds), posting("Income:Capital-Gains")],
-        lines,
+        [posting(VTI, f"-{units}", "VTI", "250.00", fund=fund), posting(CASH, proceeds, fund=fund), posting("Income:Capital-Gains")],
         f"Sold {units} VTI",
         flag,
     )
@@ -110,7 +110,7 @@ def held(ledger, book):
 
 
 def set_up(ledger, book):
-    """The plan's walkthrough, step 1: the brokerage divided among four funds."""
+    """The brokerage divided among four funds."""
     funds.create_moves(
         ledger,
         book,
@@ -140,49 +140,20 @@ def test_the_walkthrough(ledger, book):
     funds.create_move(ledger, book, move(SHMR, "Wedding", "10", "VTI"))
     assert held(ledger, book)["Wedding"][0] == {"FXAIX": "50", "VTI": "40"}
 
-    # Buying with a fund's cash: one fund gives the dollars and gets the shares.
-    ledger.create_transaction(book, buy("10", "VTI", "300", [line("Emergency", "-3000.00"), line("Emergency", "10", "VTI")]))
+    # Buying with a fund's cash: both splits name it, so it gives the dollars and gets the shares.
+    ledger.create_transaction(book, buy("10", "VTI", "300", "Emergency"))
     assert held(ledger, book)["Emergency"] == ({"USD": "1000.00", "FXAIX": "100", "VTI": "10"}, "24000.00")
 
-    # Selling a fund's shares: every VTI is in a fund, so an unmarked sale is short.
+    # Selling a fund's shares: every VTI is in a fund, so an unnamed sale is short.
     with pytest.raises(FundRefused, match="it takes 20 VTI from Unallocated, which has 0 VTI: say which fund's VTI it is"):
         ledger.create_transaction(book, sell("20", "6100.00"))
-    ledger.create_transaction(book, sell("20", "6100.00", [line("Wedding", "-20", "VTI"), line("Wedding", "6100.00")]))
+    ledger.create_transaction(book, sell("20", "6100.00", "Wedding"))
     assert held(ledger, book)["Wedding"][0] == {"USD": "6100.00", "FXAIX": "50", "VTI": "20"}
-
-
-def test_shapes_are_per_commodity():
-    found = fundlines.shapes_of([(CASH, fundlines.Decimal("-3000"), "USD"), (VTI, fundlines.Decimal("10"), "VTI")])
-    assert {c: (s.kind, s.size) for c, s in found.items()} == {"USD": ("out", 3000), "VTI": ("in", 10)}
-    moved = fundlines.shapes_of([(VTI, fundlines.Decimal("-5"), "VTI"), ("Assets:Other:VTI", fundlines.Decimal("5"), "VTI")])
-    assert (moved["VTI"].kind, moved["VTI"].size) == ("transfer", 5)
-
-
-def test_a_sale_reads_without_booking(ledger, book):
-    # An empty cost leaves the lot to booking, but its units are known.
-    text = '2026-11-04 * "Sold"\n  Assets:Brokerage:Fidelity:VTI  -5 VTI {}\n  Assets:Brokerage:Fidelity:Cash  1500.00 USD\n  Income:Capital-Gains\n'
-    found = fundlines.shapes(text, ledger._header(book))
-    assert {c: s.kind for c, s in found.items()} == {"VTI": "out", "USD": "in"}
-
-
-@pytest.mark.parametrize(
-    "lines, problem",
-    [
-        ([line("Emergency", "11", "VTI")], "its funds get 11 VTI, more than the 10 VTI that came in"),
-        ([line("Emergency", "3000.00")], "money going out comes from funds, not to them (Emergency)"),
-        ([line("Emergency", "5", "FXAIX")], "it moves no FXAIX (Emergency)"),
-        ([line("Emergency", "4", "VTI"), line("emergency", "6", "VTI")], "Emergency is in it twice in VTI"),
-    ],
-)
-def test_lines_are_checked_per_commodity(ledger, book, lines, problem):
-    with pytest.raises(FundRefused) as refused:
-        ledger.create_transaction(book, buy("10", "VTI", "300", lines))
-    assert str(refused.value) == problem
 
 
 def test_one_side_of_a_trade_alone(ledger, book):
     # Shares bought for Wedding with Unallocated's cash.
-    ledger.create_transaction(book, buy("10", "VTI", "300", [line("Wedding", "10", "VTI")]))
+    ledger.create_transaction(book, buy("10", "VTI", "300", shares_fund="Wedding"))
     now = held(ledger, book)
     assert now["Wedding"] == ({"VTI": "10"}, "3000.00")
     assert now["Unallocated"][0]["USD"] == "6500.00"
@@ -196,10 +167,7 @@ def test_moves_take_shares_but_never_below_zero(ledger, book):
         funds.create_move(ledger, book, move("Unallocated", "Wedding", "31", "FXAIX"))
     with pytest.raises(FundRefused, match="the book holds no ABC"):
         funds.create_move(ledger, book, move("Unallocated", "Wedding", "1", "ABC"))
-    # Dollars can still go below zero, as in Funds A.
-    funds.create_move(ledger, book, move(SHMR, "Wedding", "100.00"))
-    assert held(ledger, book)[SHMR][0]["USD"] == "-100.00"
-    # A move whose undoing would leave a fund short can't be deleted or shrunk.
+    # A move whose undoing would leave a fund short can't be deleted.
     made = funds.create_move(ledger, book, move("Unallocated", SHMR, "5", "FXAIX"))
     funds.create_move(ledger, book, move(SHMR, "Wedding", "5", "FXAIX"))
     with pytest.raises(FundRefused, match=f"{SHMR} has 0 FXAIX, not 5 FXAIX"):
@@ -208,7 +176,7 @@ def test_moves_take_shares_but_never_below_zero(ledger, book):
 
 def test_a_sale_is_short_only_when_the_fund_it_draws_on_is(ledger, book):
     set_up(ledger, book)
-    # Unallocated has 30 FXAIX: selling 5 unmarked goes through.
+    # Unallocated has 30 FXAIX: selling 5 unnamed goes through.
     ledger.create_transaction(
         book,
         txn(D(2026, 11, 4), [posting(FXAIX, "-5", "FXAIX", "150.00"), posting(CASH, "1000.00"), posting("Income:Capital-Gains")]),
@@ -226,21 +194,13 @@ def test_what_comes_in_by_itself_is_kept_and_listed_until_its_fixed(ledger, book
     # Confirming it unfixed is a save by hand: refused.
     with pytest.raises(FundRefused, match="it takes 20 VTI from Unallocated"):
         ledger.patch_transaction(book, staged.id, models.TransactionPatch(updated_at=current.updated_at, flag="*"))
-    # Recategorizing it isn't checked (its share side doesn't change).
-    ledger.patch_transaction(
-        book,
-        staged.id,
-        models.TransactionPatch(updated_at=current.updated_at, narration="Sold some VTI"),
-    )
+    # Changing what isn't its shares isn't checked.
+    ledger.patch_transaction(book, staged.id, models.TransactionPatch(updated_at=current.updated_at, narration="Sold some VTI"))
     current = ledger.transaction(book, staged.id)
-    ledger.patch_transaction(
-        book,
-        staged.id,
-        models.TransactionPatch(
-            updated_at=current.updated_at, flag="*", funds=[line(SHMR, "-20", "VTI"), line(SHMR, "6100.00")]
-        ),
-    )
+    postings = [p.model_copy(update={"fund": SHMR}) if p.account in (VTI, CASH) else p for p in current.postings]
+    ledger.patch_transaction(book, staged.id, models.TransactionPatch(updated_at=current.updated_at, flag="*", postings=postings))
     assert funds.short(ledger, book) == []
+    assert held(ledger, book)[SHMR][0] == {"USD": "6100.00"}
 
 
 def test_deleting_by_hand_cant_leave_a_fund_short(ledger, book):
@@ -252,77 +212,54 @@ def test_deleting_by_hand_cant_leave_a_fund_short(ledger, book):
     assert funds.short(ledger, book) == []  # nothing takes VTI from Unallocated: only a move does
 
 
-def default(ledger, book, account=IRA, fund="Retirement", day=D(2026, 1, 1)):
-    return funds.create_default(ledger, book, models.FundDefaultIn(account=account, fund=fund, date=day))
+def belong(ledger, book, account=IRA, fund="Retirement", day=D(2026, 1, 1)):
+    return funds.create_link(ledger, book, models.FundAccountIn(account=account, fund=fund, date=day))
 
 
-def test_a_default_fund_holds_its_accounts(ledger, book):
-    preview = funds.preview_default(ledger, book, models.FundDefaultPreview(account=IRA, fund="Retirement", date=D(2026, 1, 1)))
+def test_an_account_belonging_to_a_goal_holds_its_shares(ledger, book):
+    preview = funds.preview_link(ledger, book, models.FundAccountPreview(account=IRA, fund="Retirement", date=D(2026, 1, 1)))
     assert [(c.fund, [(a.number, a.currency) for a in c.amounts], c.value.number) for c in preview.changes] == [
         ("Retirement", [("500.00", "USD"), ("20", "FXAIX")], "4500.00"),
         ("Unallocated", [("-500.00", "USD"), ("-20", "FXAIX")], "-4500.00"),
     ]
-    assert preview.problem is None
-    default(ledger, book)
+    belong(ledger, book)
     assert held(ledger, book)["Retirement"] == ({"USD": "500.00", "FXAIX": "20"}, "4500.00")
-    assert funds.get(ledger, book, "Retirement").accounts == [IRA]
-
-    # A dividend reinvested inside it: Retirement's, nothing marked.
+    # A dividend reinvested inside it: Retirement's, nothing named.
     ledger.create_transaction(
         book, txn(D(2026, 11, 5), [posting(f"{IRA}:FXAIX", "0.3", "FXAIX", "200.00"), posting("Income:Dividends")])
     )
     # A contribution from checking: Unallocated pays, Retirement gets it.
     ledger.create_transaction(book, txn(D(2026, 11, 6), [posting("Assets:Bank:Checking", "-500.00"), posting(f"{IRA}:Cash", "500.00")]))
-    now = held(ledger, book)
-    assert now["Retirement"][0] == {"USD": "1000.00", "FXAIX": "20.3"}
-    assert now["Unallocated"][0]["USD"] == "8500.00"
-    # From Emergency instead: the line takes over checking's side.
+    # From Emergency instead: the paying split names it.
     ledger.create_transaction(
         book,
-        txn(D(2026, 11, 7), [posting("Assets:Bank:Checking", "-200.00"), posting(f"{IRA}:Cash", "200.00")], [line("Emergency", "-200.00")]),
+        txn(D(2026, 11, 7), [posting("Assets:Bank:Checking", "-200.00", fund="Emergency"), posting(f"{IRA}:Cash", "200.00")]),
     )
     now = held(ledger, book)
-    assert (now["Retirement"][0]["USD"], now["Emergency"][0]["USD"], now["Unallocated"][0]["USD"]) == ("1200.00", "-200.00", "8500.00")
-    # Its history lists what the IRA gave it, and adds up.
+    assert now["Retirement"][0] == {"USD": "1200.00", "FXAIX": "20.3"}
+    assert (now["Unallocated"][0]["USD"], funds.get(ledger, book, "Emergency").value.number) == ("8500.00", "0.00")
     history = funds.history(ledger, book, "Retirement")
-    assert [(e.amount.number, e.amount.currency, e.balance.number) for e in history.entries][:3] == [
-        ("200.00", "USD", "1200.00"),
-        ("500.00", "USD", "1000.00"),
-        ("0.3", "FXAIX", "20.3"),
+    assert [(e.kind, e.amount.number, e.amount.currency, e.balance.number) for e in history.entries][:4] == [
+        ("transaction", "200.00", "USD", "1200.00"),
+        ("transaction", "500.00", "USD", "1000.00"),
+        ("transaction", "0.3", "FXAIX", "20.3"),
+        ("transaction", "20", "FXAIX", "20"),  # the opening, on the day it joined: already its
     ]
 
 
-def test_a_default_starts_on_its_date(ledger, book):
-    default(ledger, book, day=D(2026, 11, 1))
-    # The opening balance is from before: still Unallocated's.
-    assert "Retirement" not in held(ledger, book)
-    ledger.create_transaction(book, txn(D(2026, 11, 6), [posting("Assets:Bank:Checking", "-50.00"), posting(f"{IRA}:Cash", "50.00")]))
-    assert held(ledger, book)["Retirement"][0] == {"USD": "50.00"}
-
-
-def test_a_default_is_kept_in_step_with_its_fund(ledger, book):
-    made = default(ledger, book)
-    with pytest.raises(FundRefused, match="Retirement is the default fund of Assets:Retirement:Roth-IRA"):
-        funds.archive(ledger, book, "Retirement", models.FundArchive(updated_at=funds.get(ledger, book, "Retirement").updated_at))
-    funds.rename(ledger, book, "Retirement", models.FundRename(to="Later", updated_at=funds.get(ledger, book, "Retirement").updated_at))
-    [d] = funds.listing(ledger, book, ON).defaults
-    assert (d.id, d.fund) == (made.id, "Later")
-    with pytest.raises(FundRefused, match="only an asset or liability account has a default fund"):
-        default(ledger, book, account="Income:Dividends")
-    with pytest.raises(FundRefused, match="there's no fund called Nope"):
-        default(ledger, book, fund="Nope")
-
-
-def test_a_default_cant_leave_a_fund_short(ledger, book):
-    default(ledger, book)
+def test_a_belongs_to_cant_leave_a_fund_short(ledger, book):
+    made = belong(ledger, book)
     funds.create_move(ledger, book, move("Retirement", "Wedding", "20", "FXAIX"))
-    # Starting it later would take the IRA's 20 FXAIX back out of Retirement, which has none.
-    [d] = funds.listing(ledger, book, ON).defaults
+    # Ending it would take the IRA's 20 FXAIX back out of Retirement, which has none.
+    preview = funds.preview_link(ledger, book, models.FundAccountPreview(id=made.id, account=IRA, fund=None, date=D(2026, 1, 1), delete=True))
+    assert preview.problem == "it would leave Retirement at -20 FXAIX"
     with pytest.raises(FundRefused, match="it would leave Retirement at -20 FXAIX"):
-        funds.patch_default(ledger, book, d.id, models.FundDefaultPatch(updated_at=d.updated_at, date=D(2026, 6, 1)))
+        funds.delete_link(ledger, book, made.id, made.updated_at)
+    # Joining later still brings the IRA's balance in, so that's fine.
+    funds.patch_link(ledger, book, made.id, models.FundAccountPatch(updated_at=made.updated_at, date=D(2026, 6, 1)))
 
 
-def test_a_trade_writes_its_lines(ledger, book):
+def test_a_trade_puts_its_funds_on_its_splits(ledger, book):
     funds.create_move(ledger, book, move("Unallocated", "Wedding", "3000.00"))
     t = models.TradeIn(
         kind="buy",
@@ -332,13 +269,18 @@ def test_a_trade_writes_its_lines(ledger, book):
         price="300",
         cash_account=CASH,
         holding_account=VTI,
-        funds=[line("Wedding", "-3000.00"), line("Wedding", "10", "VTI")],
+        from_fund="Wedding",
     )
-    directive = __import__("ledger").investments.trade(ledger, book, "Assets:Brokerage:Fidelity", t)
-    assert [(f.fund, f.amount.number, f.amount.currency) for f in ledger.transaction(book, directive.id).funds] == [
-        ("Wedding", "-3000.00", "USD"),
-        ("Wedding", "10", "VTI"),
-    ]
+    directive = investments.trade(ledger, book, "Assets:Brokerage:Fidelity", t)
+    found = ledger.transaction(book, directive.id)
+    assert {p.account: p.fund for p in found.postings} == {CASH: "Wedding", VTI: "Wedding"}
+    assert held(ledger, book)["Wedding"][0] == {"VTI": "10"}
+    # To follows From unless it's given: Wedding's cash for Emergency's shares.
+    funds.create_move(ledger, book, move("Unallocated", "Wedding", "600.00"))
+    other = t.model_copy(update={"units": "2", "to_fund": "Emergency"})
+    investments.trade(ledger, book, "Assets:Brokerage:Fidelity", other)
+    now = held(ledger, book)
+    assert (now["Wedding"][0], now["Emergency"][0]) == ({"VTI": "10"}, {"VTI": "2"})
 
 
 def test_over_http(ledger):
@@ -348,7 +290,6 @@ def test_over_http(ledger):
     base = f"/api/ledger/v1/books/{book}"
     writer = http(ledger, "writer")
     assert owner.post(f"{base}/funds", json={"name": "Wedding"}).status_code == 201
-    assert owner.post(f"{base}/funds", json={"name": "Retirement"}).status_code == 201
     moved = writer.post(
         f"{base}/fund-moves/batch",
         json={
@@ -359,9 +300,6 @@ def test_over_http(ledger):
         },
     )
     assert moved.status_code == 201 and len(moved.json()) == 2
-    a_default = {"account": IRA, "fund": "Retirement", "date": "2026-01-01"}
-    assert writer.post(f"{base}/fund-defaults", json=a_default).status_code == 403
-    assert owner.post(f"{base}/fund-defaults", json=a_default).status_code == 201
     sale = {
         "date": "2026-11-04",
         "flag": "!",
@@ -378,5 +316,4 @@ def test_over_http(ledger):
     short = writer.get(f"{base}/funds/short").json()
     assert [(s["narration"], s["takes"][0]["fund"]) for s in short] == [("Sold 10 VTI", "Unallocated")]
     listing = writer.get(f"{base}/funds").json()
-    assert listing["defaults"][0]["fund"] == "Retirement"
     assert {h["amount"]["currency"]: h["amount"]["number"] for h in listing["unallocated_holdings"]}["VTI"] == "-10"

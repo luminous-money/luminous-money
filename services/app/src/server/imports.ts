@@ -1,8 +1,6 @@
 /**
- * Importing rows into an account (any open leaf, or a divided account: its rows land in its main
- * part, M15): from a CSV file (`importFile`), or from a bank feed (`importRows` directly,
- * simplefin/). A divided account is the account for everything else: its batches, duplicates,
- * and the matcher's candidates, from all its parts.
+ * Importing rows into an account (any open leaf): from a CSV file (`importFile`), or from a bank
+ * feed (`importRows` directly, simplefin/).
  *
  * 1. A file is read with the first of the account's CSV profiles whose layout it fits.
  * 2. Each readable row gets a fingerprint. A row whose fingerprint an earlier import already
@@ -35,12 +33,11 @@ import type {
 } from "../shared/imports.js";
 import { UNCATEGORIZED } from "../shared/accounts.js";
 import { add, isZero, negate } from "../shared/decimal.js";
-import { partOf } from "../shared/divided.js";
 import { categorize, stagedPostings } from "./categorize/chain.js";
 import { buildRequest } from "./categorize/context.js";
 import { proposalRecord } from "./categorize/service.js";
 import type { Categorizer, Decision } from "./categorize/types.js";
-import { decidedLines, fundChoices, type FundChoices } from "./funds.js";
+import { decidedPostings, fundChoices, type FundChoices } from "./funds.js";
 import type { AppDb } from "./db.js";
 import { STAGING, type LedgerPort } from "./ledger.js";
 import { assign } from "./pipeline/assign.js";
@@ -114,15 +111,18 @@ export function stagedTransaction(
 ): TransactionIn {
   const amount = { number: row.amount, currency };
   const fallback = row.amount.startsWith("-") ? UNCATEGORIZED.out : UNCATEGORIZED.in;
-  const postings = stagedPostings(account, amount, decision, fallback) as TransactionIn["postings"];
-  const lines = decidedLines(decision, postings, funds);
+  const postings = decidedPostings(
+    decision,
+    stagedPostings(account, amount, decision, fallback) as TransactionIn["postings"],
+    row.date,
+    funds
+  );
   return {
     date: row.date,
     flag: decision.category?.auto_confirm ? "*" : "!",
     payee: decision.payee?.payee ?? row.payee,
     narration: row.description,
     links: [],
-    ...(lines ? { funds: lines } : {}),
     meta: { source, "import-batch": batchId, "import-id": row.fingerprint },
     postings,
   };
@@ -289,25 +289,13 @@ type ImportInput = {
   categorizers?: Categorizer[];
 };
 
-/** The account rows are imported into, if it can take them: an open leaf, or a divided account
- * (M15), whose rows land in its main part (`into`; its opening balance says where they start). */
+/** The account rows are imported into, if it can take them: an open leaf (`into`; its opening
+ * balance says where they start). */
 async function importTarget(ledger: LedgerPort, book: string, account: string) {
   const bookInfo = await ledger.book(book);
   if (!bookInfo) throw new ImportProblem("no-such-book", `there's no book ${book}`);
   const accounts = await ledger.accounts(book);
-  const whole = accounts.find((a) => a.name === account);
-  if (whole?.divided && !whole.main_part)
-    throw new ImportProblem(
-      "not-importable",
-      `${account} is a divided account with no main part yet: choose where new money lands`
-    );
-  const part = partOf(accounts, account);
-  if (part)
-    throw new ImportProblem(
-      "not-importable",
-      `${account} is part of ${part}, a divided account: import into ${part}`
-    );
-  const into = whole?.divided ? whole.main_part! : account;
+  const into = account;
   const [target] = await ledger.summary(book, [into]);
   if (!target || target.kind !== "leaf" || target.implicit || target.close)
     throw new ImportProblem(

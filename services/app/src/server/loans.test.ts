@@ -262,6 +262,30 @@ describe("made along with it (New loan's questionnaire)", () => {
     expect(await balance(HOME_ESCROW)).toBe("1000.00");
   });
 
+  it("gives what it bought and the loan, and escrow, muted goals of their own", async () => {
+    ledger.fundList = [{ name: "Escrow", kind: "goal" }]; // there already: it's used
+    await create(
+      home(
+        { history: { kind: "start", on: "2016-06-15", against: OPENING, confirm: true } },
+        {
+          funds: [
+            { name: "Home", accounts: [PROPERTY, HOME], from: "2016-06-15" },
+            { name: "Escrow", accounts: [HOME_ESCROW], from: "2016-06-15" },
+          ],
+        }
+      )
+    );
+    expect(ledger.fundList).toEqual([
+      { name: "Escrow", kind: "goal" },
+      { name: "Home", kind: "goal", muted: true },
+    ]);
+    expect(ledger.links.map((l) => [l.account, l.fund, l.date])).toEqual([
+      [PROPERTY, "Home", "2016-06-15"],
+      [HOME, "Home", "2016-06-15"],
+      [HOME_ESCROW, "Escrow", "2016-06-15"],
+    ]);
+  });
+
   it("checks it all before writing anything", async () => {
     const refused = [
       home({}, { bills: [{ ...taxBill, template: { ...taxBill.template, postings: [] } }] }),
@@ -270,6 +294,7 @@ describe("made along with it (New loan's questionnaire)", () => {
       home({}, { escrow_balance: { account: CHECKING, amount: "1.00", on: ON } }),
       home({}, { open: [...home().setup!.open!, { name: CHECKING }] }),
       home({ accounts: { ...home().accounts, paying: "Assets:Bank:Nope" } }),
+      home({}, { funds: [{ name: "Home", accounts: [HOME_INTEREST], from: "2016-06-15" }] }),
     ];
     for (const input of refused) await expect(create(input)).rejects.toBeInstanceOf(LoanProblem);
     expect(ledger.created).toEqual([]);

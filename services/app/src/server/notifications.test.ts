@@ -55,6 +55,38 @@ describe("notifications (Funds B)", () => {
     ledger.shortList = [];
     expect(await notifications(ledger, "b")).toEqual([]);
   });
+
+  it("says when Unallocated covered a fund, for 45 days, but not a muted one's", async () => {
+    const ledger = new FakeLedger();
+    ledger.fundList = [
+      { name: "Groceries", kind: "budget" },
+      { name: "Escrow", muted: true },
+    ];
+    const cover = (fund: string, date: string) => ({
+      fund,
+      date,
+      amount: { number: "80.00", currency: "USD" },
+    });
+    ledger.coverList = [
+      cover("Groceries", "2026-10-01"),
+      cover("Groceries", "2026-11-24"),
+      cover("Escrow", "2026-11-25"),
+    ];
+    const found = await notifications(ledger, "b", "2026-11-30");
+    expect(found).toEqual([
+      {
+        id: "cover:Groceries:2026-11-24:80.00",
+        kind: "cover",
+        added: "2026-11-24T23:59:59Z",
+        dismissable: true,
+        title: "Unallocated covered Groceries",
+        detail:
+          "Groceries went $80.00 below zero on Nov 24, so Unallocated covered it. Take it from another fund instead, or dismiss this to leave it.",
+        date: "2026-11-24",
+        cover: { fund: "Groceries", amount: { number: "80.00", currency: "USD" } },
+      },
+    ]);
+  });
 });
 
 describe("a bank feed's problems", () => {

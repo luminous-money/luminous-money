@@ -139,14 +139,20 @@ export type LoanIn = {
 /**
  * What's made along with a new loan (New loan's questionnaire): accounts opened first (what it
  * bought with what it cost, revalued), escrow set to what the lender says it holds once payments
- * are staged, the bills paid from escrow (schedules), and accounts counted as spending.
+ * are staged, the bills paid from escrow (schedules), accounts counted as spending, and goals
+ * owning its accounts (Budgets and goals: Home owning the house and the loan, Escrow the escrow,
+ * muted), each made if it isn't there yet.
  */
 export type LoanSetup = {
   open?: LoanSetupAccount[];
   escrow_balance?: { account: string; amount: string; on: string } | null;
   bills?: ScheduleIn[];
   outflows?: { account: string; as: string }[];
+  funds?: LoanSetupFund[];
 };
+
+/** A goal a new loan's accounts belong to, from a day: made muted if it isn't there yet. */
+export type LoanSetupFund = { name: string; accounts: string[]; from: string };
 
 /** An account to open: a leaf, optionally with its balance on a date (against Opening
  * Balances) and revalued every so many days (a house, a car). */

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "wouter";
 
+import { UNALLOCATED } from "../../shared/funds.js";
 import {
   daysLeft,
   defaultStart,
@@ -10,25 +11,30 @@ import {
   targetShare,
   thisPeriod,
   UNITS,
+  type BarKind,
   type Period,
 } from "../lib/budgets.js";
 import { add, formatMoney, isDecimal, isNegative, isZero, negate } from "../lib/decimal.js";
 import { today } from "../lib/format.js";
-import type { BudgetLine } from "../lib/ledger.js";
-import { displayName } from "../lib/accounts.js";
+import { pickable } from "../lib/funds.js";
+import type { BudgetLine, Funds, SpendingTotal } from "../lib/ledger.js";
 import {
   explain,
-  useAccountTree,
   useBookSettings,
+  useFunds,
   useSetBudget,
-  useSetBudgetStar,
+  useSetSpendingTotal,
   useStarredBudgets,
 } from "../lib/queries.js";
 
 type Amount = { number: string; currency: string };
 const money = (a: Amount) => formatMoney(a.number, a.currency);
 
-/** The filled line: how much of a budget has gone (a limit) or come in (a goal). A limit's
+/** A budget's page (a fund's). */
+export const budgetHref = (book: string, fund: string) =>
+  `/books/${book}/funds/${encodeURIComponent(fund)}`;
+
+/** The filled line: how much of a budget has gone (a limit) or a goal has come to. A limit's
  * target is a tick along it, where it turns amber. */
 export function BudgetBar({
   kind,
@@ -37,7 +43,7 @@ export function BudgetBar({
   target,
   label,
 }: {
-  kind: BudgetLine["kind"];
+  kind: BarKind;
   budget: Amount;
   spent: Amount;
   target?: Amount | null;
@@ -70,7 +76,7 @@ export function BudgetBar({
 /** What's left in words: "$88 left · 17 days left", "Over by $12", "$1,000 to go", "Reached";
  * with the unconfirmed part, if any. */
 export function leftWords(
-  kind: BudgetLine["kind"],
+  kind: BarKind,
   left: Amount,
   options: { days?: number; unconfirmed?: Amount } = {}
 ): string {
@@ -90,86 +96,83 @@ export function leftWords(
   return parts.join(" · ");
 }
 
-/** One budget at a glance: "$312 of $400 this month", the bar, and what's left. */
-export function BudgetGlance({ line, name }: { line: BudgetLine; name: string }) {
+/** What a budget had to spend this period: what it carried in, and its refill. */
+export const available = (line: BudgetLine): Amount => ({
+  ...line.budget,
+  number: add(line.budget.number, line.carried.number),
+});
+
+/** What's left to spend: what the budget holds now (moves and covers included). */
+const leftOf = (line: BudgetLine): Amount => line.left;
+
+/** One budget at a glance: "$312 of $400 this month", the bar, and what's left (with what
+ * rolled over, and Unallocated's cover, if any). */
+export function BudgetGlance({ line }: { line: BudgetLine }) {
   return (
     <div className="budget-glance">
       <p className="small">
         <span className="num">
-          {money(line.spent)} of {money(line.budget)}
+          {money(line.spent)} of {money(available(line))}
         </span>{" "}
         {thisPeriod(line.version)}
       </p>
       <BudgetBar
-        kind={line.kind}
-        budget={line.budget}
+        kind="limit"
+        budget={available(line)}
         spent={line.spent}
         target={line.target}
-        label={`${name}'s budget`}
+        label={`${line.fund}'s budget`}
       />
       <p className="small muted">
-        {leftWords(line.kind, line.left, {
+        {leftWords("limit", leftOf(line), {
           days: daysLeft(line, today()),
           unconfirmed: line.unconfirmed,
         })}
+        {!isZero(line.carried.number) && ` · ${money(line.carried)} rolled over`}
+        {!isZero(line.covered.number) && ` · ${UNALLOCATED} covered ${money(line.covered)}`}
       </p>
     </div>
   );
 }
 
 /** Home's Budgets card: the budgets the user starred (only when there are any), each over its
- * own period with what's left, opening Reports drilled into its account (Kael, 2026-11-23), or
- * for one that isn't an expense or income account, the account; and All budgets ›. */
+ * own period with what's left, opening the budget's page; and All budgets ›. */
 export function BudgetsCard({ book }: { book: string }) {
   const lines = useStarredBudgets(book);
-  const tree = useAccountTree(book);
   if (!lines?.length) return null;
-  const accounts = new Map((tree.data ?? []).map((a) => [a.name, a]));
   const on = today();
   return (
     <section className="card home-card" aria-label="Budgets">
       <h2 className="section-title">Budgets</h2>
       <ul className="home-list">
-        {lines.map((line) => {
-          const found = accounts.get(line.account);
-          const name = displayName(found ?? { name: line.account });
-          const account = `/books/${book}/accounts/${encodeURIComponent(line.account)}`;
-          const href =
-            line.type === "expense" || line.type === "income"
-              ? `/books/${book}/reports?${line.type === "income" ? "side=income&" : ""}of=${encodeURIComponent(line.account)}`
-              : // A node's budget is in its editor; a leaf's, on its ledger.
-                found?.kind === "node"
-                ? `${account}/edit`
-                : account;
-          return (
-            <li key={line.account}>
-              <Link href={href} className="home-row">
-                <span className="home-row-top">
-                  <span className="home-row-name">{name}</span>
-                  <span className="num">
-                    {money(line.spent)}{" "}
-                    <span className="muted">
-                      of {money(line.budget)} {thisPeriod(line.version)}
-                    </span>
+        {lines.map((line) => (
+          <li key={line.fund}>
+            <Link href={budgetHref(book, line.fund)} className="home-row">
+              <span className="home-row-top">
+                <span className="home-row-name">{line.fund}</span>
+                <span className="num">
+                  {money(line.spent)}{" "}
+                  <span className="muted">
+                    of {money(available(line))} {thisPeriod(line.version)}
                   </span>
                 </span>
-                <BudgetBar
-                  kind={line.kind}
-                  budget={line.budget}
-                  spent={line.spent}
-                  target={line.target}
-                  label={`${name}'s budget`}
-                />
-                <span className="small muted">
-                  {leftWords(line.kind, line.left, {
-                    days: daysLeft(line, on),
-                    unconfirmed: line.unconfirmed,
-                  })}
-                </span>
-              </Link>
-            </li>
-          );
-        })}
+              </span>
+              <BudgetBar
+                kind="limit"
+                budget={available(line)}
+                spent={line.spent}
+                target={line.target}
+                label={`${line.fund}'s budget`}
+              />
+              <span className="small muted">
+                {leftWords("limit", leftOf(line), {
+                  days: daysLeft(line, on),
+                  unconfirmed: line.unconfirmed,
+                })}
+              </span>
+            </Link>
+          </li>
+        ))}
       </ul>
       <p className="small home-all">
         <Link href={`/books/${book}/budgets`}>All budgets ›</Link>
@@ -178,33 +181,76 @@ export function BudgetsCard({ book }: { book: string }) {
   );
 }
 
+/** Where what's left at a period's end goes: stays (rolls over), Unallocated, or a fund. */
+const STAYS = "\u0000stays";
+
+/** What's left at a period's end, as a form holds it. */
+export const leftoverOf = (version?: { rollover?: boolean; leftover?: string | null } | null) =>
+  version?.rollover ? STAYS : (version?.leftover ?? UNALLOCATED);
+
+/** The choice of where what's left goes, for a budget's form. */
+export function LeftoverChoice({
+  listing,
+  fund,
+  value,
+  onChange,
+}: {
+  listing: Funds | undefined;
+  /** The budget's own name, which isn't a choice. */
+  fund?: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label>
+      What&apos;s left at a period&apos;s end
+      <select aria-label="What's left" value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value={UNALLOCATED}>Goes back to {UNALLOCATED}</option>
+        <option value={STAYS}>Stays (rolls over)</option>
+        {pickable(listing, undefined, value)
+          .filter((f) => f.name !== fund)
+          .map((f) => (
+            <option key={f.name} value={f.name}>
+              Goes to {f.name}
+            </option>
+          ))}
+      </select>
+    </label>
+  );
+}
+
+/** A leftover choice as the ledger takes it. */
+export const leftoverBody = (value: string) =>
+  value === STAYS
+    ? { rollover: true, leftover: null }
+    : { rollover: false, leftover: value === UNALLOCATED ? null : value };
+
 /**
- * Set an account's budget: an amount per period, applying from a day (by default, the start of
- * the period today is in: of the budget's own periods if it keeps them, else of the calendar's,
- * with weeks starting on the book's day). Saving in the same period replaces that change.
- * Remove ends it from this period; earlier periods keep theirs. `line` is the budget in force,
- * measured over its own period. A new budget is starred for whoever set it, as a new fund is.
- * A spending budget can have a target: a marker on its bar, no more than the amount.
+ * Set a budget's amount: per period, applying from a day (by default, the start of the period
+ * today is in: of the budget's own periods if it keeps them, else of the calendar's, with weeks
+ * starting on the book's day), what's left at a period's end, and an optional target (a marker on
+ * its bar, no more than the amount). Saving in the same period replaces that change. End stops
+ * its refills from this period; earlier periods keep theirs. `line` is the budget in force,
+ * measured over its own period.
  */
 export function BudgetForm({
   book,
-  account,
+  fund,
   line,
   onDone,
 }: {
   book: string;
-  account: string;
+  fund: string;
   line?: BudgetLine;
   onDone?: () => void;
 }) {
   const settings = useBookSettings(book);
-  const tree = useAccountTree(book);
-  const set = useSetBudget(book, account);
-  const star = useSetBudgetStar(book);
+  const listing = useFunds(book).data;
+  const set = useSetBudget(book);
   const version = line?.version;
   const [amount, setAmount] = useState(version?.amount.number ?? "");
   const [target, setTarget] = useState(version?.target?.number ?? "");
-  const spending = tree.data?.find((a) => a.name === account)?.type === "expense";
+  const [leftover, setLeftover] = useState(leftoverOf(version));
   const [period, setPeriod] = useState<Period>(
     version ? { every: version.every, unit: version.unit } : { every: 1, unit: "month" }
   );
@@ -219,7 +265,7 @@ export function BudgetForm({
   const from = start ?? suggested;
   // A target is more than 0 and no more than the amount; empty is none.
   const targetProblem =
-    !spending || target === ""
+    target === ""
       ? null
       : !isDecimal(target) || isNegative(target) || isZero(target)
         ? "A target is an amount more than 0."
@@ -236,115 +282,53 @@ export function BudgetForm({
   const write = (body: { start: string; amount: string; target?: string | null } & Period) =>
     set
       .mutateAsync({
+        name: fund,
         ...body,
+        ...leftoverBody(leftover),
         updated_at: version?.start === body.start ? version.updated_at : null,
       })
-      .then(async () => {
-        if (!line && !isZero(body.amount))
-          await star.mutateAsync({ account, starred: true }).catch(() => undefined);
-        onDone?.();
-      })
+      .then(() => onDone?.())
       .catch(() => undefined); // shown from set.error
 
   return (
     <form
       className="editor budget-form"
-      aria-label={`Budget for ${account}`}
+      aria-label={`Budget for ${fund}`}
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid)
-          void write({
-            start: from,
-            amount,
-            target: spending && target ? target : null,
-            ...period,
-          });
+        if (valid) void write({ start: from, amount, target: target || null, ...period });
       }}
     >
+      <PeriodFields
+        amount={amount}
+        onAmount={setAmount}
+        period={period}
+        onPeriod={(p) => (setPeriod(p), setStart(null))}
+        custom={custom}
+        onCustom={setCustom}
+      />
       <label>
-        Amount {per(period)}
+        Target {per(period)} (optional)
         <input
           inputMode="decimal"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value.trim())}
-          aria-label="Amount"
-          placeholder="0.00"
+          value={target}
+          onChange={(e) => setTarget(e.target.value.trim())}
+          aria-label="Target"
+          placeholder="None"
         />
+        <span className="small muted">
+          A marker on the bar, where it turns amber: what you aim to spend, short of the whole
+          budget. It&apos;s only shown; what&apos;s left still counts against the amount.
+        </span>
+        {targetProblem && <span className="small error">{targetProblem}</span>}
       </label>
-      {spending && (
-        <label>
-          Target {per(period)} (optional)
-          <input
-            inputMode="decimal"
-            value={target}
-            onChange={(e) => setTarget(e.target.value.trim())}
-            aria-label="Target"
-            placeholder="None"
-          />
-          <span className="small muted">
-            A marker on the bar, where it turns amber: what you aim to spend, short of the whole
-            budget. It's only shown; what's left still counts against the amount.
-          </span>
-          {targetProblem && <span className="small error">{targetProblem}</span>}
-        </label>
-      )}
-      <label>
-        Period
-        <select
-          aria-label="Period"
-          value={custom ? "custom" : String(named)}
-          onChange={(e) => {
-            const chosen = PERIODS[Number(e.target.value)];
-            setCustom(!chosen);
-            if (chosen) setPeriod({ every: chosen.every, unit: chosen.unit });
-            setStart(null);
-          }}
-        >
-          {PERIODS.map((p, i) => (
-            <option key={p.label} value={i}>
-              {p.label}
-            </option>
-          ))}
-          <option value="custom">Custom…</option>
-        </select>
-      </label>
-      {custom && (
-        <div className="budget-custom">
-          <label>
-            Every
-            <input
-              inputMode="numeric"
-              value={String(period.every)}
-              onChange={(e) => (
-                setPeriod({ ...period, every: Number(e.target.value) }),
-                setStart(null)
-              )}
-              aria-label="Every"
-            />
-          </label>
-          <label>
-            Unit
-            <select
-              aria-label="Unit"
-              value={period.unit}
-              onChange={(e) => (
-                setPeriod({ ...period, unit: e.target.value as Period["unit"] }),
-                setStart(null)
-              )}
-            >
-              {UNITS.map((u) => (
-                <option key={u} value={u}>
-                  {u}s
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      )}
+      <LeftoverChoice listing={listing} fund={fund} value={leftover} onChange={setLeftover} />
       <label>
         Applies from
         <input type="date" value={from} onChange={(e) => setStart(e.target.value || null)} />
-        <span className="small muted">Its periods count from this day.</span>
+        <span className="small muted">
+          Its periods count from this day; it refills on each one&apos;s first.
+        </span>
       </label>
       {set.error && <p className="error">{explain(set.error)}</p>}
       <div className="actions">
@@ -362,7 +346,165 @@ export function BudgetForm({
               })
             }
           >
-            Remove
+            End
+          </button>
+        )}
+        <button type="submit" className="primary" disabled={!valid || set.isPending}>
+          {set.isPending ? "Saving…" : "Save"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** A budget's amount and period, as its form and New budget have them. */
+export function PeriodFields({
+  amount,
+  onAmount,
+  period,
+  onPeriod,
+  custom,
+  onCustom,
+}: {
+  amount: string;
+  onAmount: (amount: string) => void;
+  period: Period;
+  onPeriod: (period: Period) => void;
+  custom: boolean;
+  onCustom: (custom: boolean) => void;
+}) {
+  const named = PERIODS.findIndex((p) => p.every === period.every && p.unit === period.unit);
+  return (
+    <>
+      <label>
+        Amount {per(period)}
+        <input
+          inputMode="decimal"
+          value={amount}
+          onChange={(e) => onAmount(e.target.value.trim())}
+          aria-label="Amount"
+          placeholder="0.00"
+        />
+      </label>
+      <label>
+        Period
+        <select
+          aria-label="Period"
+          value={custom ? "custom" : String(named)}
+          onChange={(e) => {
+            const chosen = PERIODS[Number(e.target.value)];
+            onCustom(!chosen);
+            if (chosen) onPeriod({ every: chosen.every, unit: chosen.unit });
+          }}
+        >
+          {PERIODS.map((p, i) => (
+            <option key={p.label} value={i}>
+              {p.label}
+            </option>
+          ))}
+          <option value="custom">Custom…</option>
+        </select>
+      </label>
+      {custom && (
+        <div className="budget-custom">
+          <label>
+            Every
+            <input
+              inputMode="numeric"
+              value={String(period.every)}
+              onChange={(e) => onPeriod({ ...period, every: Number(e.target.value) })}
+              aria-label="Every"
+            />
+          </label>
+          <label>
+            Unit
+            <select
+              aria-label="Unit"
+              value={period.unit}
+              onChange={(e) => onPeriod({ ...period, unit: e.target.value as Period["unit"] })}
+            >
+              {UNITS.map((u) => (
+                <option key={u} value={u}>
+                  {u}s
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * The monthly total (managers): about what the household spends a month, from a month on. Other
+ * is it less the budgets; End stops it from that month.
+ */
+export function SpendingTotalForm({
+  book,
+  current,
+  onDone,
+}: {
+  book: string;
+  /** The version in force. */
+  current?: SpendingTotal;
+  onDone?: () => void;
+}) {
+  const set = useSetSpendingTotal(book);
+  const month = `${today().slice(0, 7)}-01`;
+  const [amount, setAmount] = useState(current?.amount.number ?? "");
+  const [start, setStart] = useState(month);
+  const valid = isDecimal(amount) && !isNegative(amount) && !isZero(amount);
+  const write = (number: string) =>
+    set
+      .mutateAsync({
+        start,
+        amount: number,
+        updated_at: current?.start === start ? current.updated_at : null,
+      })
+      .then(() => onDone?.())
+      .catch(() => undefined);
+  return (
+    <form
+      className="editor budget-form"
+      aria-label="Monthly total"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid) void write(amount);
+      }}
+    >
+      <label>
+        About what you spend a month
+        <input
+          inputMode="decimal"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value.trim())}
+          aria-label="Monthly total"
+          placeholder="0.00"
+        />
+        <span className="small muted">
+          Other is this less your budgets: what {UNALLOCATED} pays for, everything no budget does.
+        </span>
+      </label>
+      <label>
+        From
+        <input
+          type="month"
+          aria-label="From"
+          value={start.slice(0, 7)}
+          onChange={(e) => setStart(e.target.value ? `${e.target.value}-01` : month)}
+        />
+      </label>
+      {set.error && <p className="error">{explain(set.error)}</p>}
+      <div className="actions">
+        {current && (
+          <button
+            type="button"
+            className="danger"
+            disabled={set.isPending}
+            onClick={() => void write("0")}
+          >
+            End
           </button>
         )}
         <button type="submit" className="primary" disabled={!valid || set.isPending}>

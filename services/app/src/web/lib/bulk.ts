@@ -11,10 +11,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import type { AccountCreation } from "../components/AccountPicker.js";
-import type { BulkAction } from "../components/SelectBar.js";
+import { CLEAR_FUND, type BulkAction } from "../components/SelectBar.js";
 import { tagChangeSaid, type TagChange } from "../components/Tags.js";
 import type { BulkChange, BulkResult } from "../../shared/bulk.js";
-import { UNALLOCATED } from "../../shared/funds.js";
 import { tagsOf } from "../../shared/tags.js";
 import { aiCostSentence } from "./ai.js";
 import { appApi } from "./appApi.js";
@@ -98,7 +97,10 @@ export function useBulkActions({
       counts.set(tag, (counts.get(tag) ?? 0) + 1);
   const theirTags = [...counts].map(([name, transactions]) => ({ name, transactions }));
   const listing = useFunds(book).data;
-  const activeFunds = listing?.funds.filter((f) => !f.archived) ?? [];
+  const activeFunds =
+    listing?.funds
+      .filter((f) => !f.archived)
+      .sort((a, b) => Number(!!a.muted) - Number(!!b.muted)) ?? [];
 
   const suggest = useMutation({
     mutationFn: () =>
@@ -188,19 +190,21 @@ export function useBulkActions({
                 label: `${f.name} · ${formatMoney(f.value.number, f.value.currency)}`,
               })),
             },
-            run: (fund: string) =>
-              run(
+            run: (picked: string) => {
+              const fund = picked === CLEAR_FUND ? null : picked;
+              return run(
                 chosen,
                 { op: "fund", fund },
-                fund === UNALLOCATED ? `Clearing the funds of ${n}…` : `Setting the fund of ${n}…`,
+                fund === null ? `Clearing the funds of ${n}…` : `Setting the fund of ${n}…`,
                 ({ changed, unchanged, skipped }) =>
-                  (fund === UNALLOCATED
+                  (fund === null
                     ? `Cleared the funds of ${plural(changed, "transaction")}` +
-                      (unchanged ? `; ${unchanged} had none` : "")
+                      (unchanged ? `; ${unchanged} named none` : "")
                     : `Set the fund of ${plural(changed, "transaction")} to ${fund}` +
                       (unchanged ? `; ${unchanged} had it already` : "")) +
-                  (skipped ? `; skipped ${skipped} whose amounts don't read.` : ".")
-              ),
+                  (skipped ? `; skipped ${skipped} it can't be named on.` : ".")
+              );
+            },
           } satisfies BulkAction,
         ]
       : []),

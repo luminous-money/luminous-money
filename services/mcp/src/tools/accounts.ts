@@ -1,5 +1,5 @@
-/** The chart of accounts: opening, editing, renaming, archiving, dividing and deleting
- * accounts, and commodities. Renaming, archiving, dividing and deleting go through `app`, so
+/** The chart of accounts: opening, editing, renaming, archiving and deleting accounts, and
+ * commodities. Renaming, archiving and deleting go through `app`, so
  * what it keeps by account (rules, schedules, bank links) follows. */
 import { ACCOUNT, BOOK, bool, date, ledgerSchema, str } from "../schemas.js";
 import { seg, type Tool } from "../tool.js";
@@ -59,28 +59,6 @@ export const accountTools: Tool[] = [
       archived
         ? ctx.app.post(`${path(book, account)}/archive`, { date, transfer_to, updated_at })
         : ctx.app.post(`${path(book, account)}/unarchive`),
-  },
-  {
-    name: "write_divide_account",
-    domain: "accounts",
-    description:
-      "Divide an asset or liability account into parts (say Savings into Emergency and " +
-      "Travel): it becomes a divided account of the same name, its history in its main part.",
-    input: { book: BOOK, account: ACCOUNT, division: ledgerSchema("DivideIn") },
-    required: ["book", "account", "division"],
-    run: (ctx, { book, account, division }) =>
-      ctx.app.post(`${path(book, account)}/divide`, division),
-  },
-  {
-    name: "write_set_divided",
-    domain: "accounts",
-    description:
-      "Make an account with sub-accounts a divided account (one real account its parts " +
-      "divide), or not.",
-    input: { book: BOOK, account: ACCOUNT, divided: bool("Divided or not."), updated_at: VERSION },
-    required: ["book", "account", "divided", "updated_at"],
-    run: (ctx, { book, account, divided, updated_at }) =>
-      ctx.app.post(`${path(book, account)}/divided`, { divided, updated_at }),
   },
   {
     name: "read_commodities",

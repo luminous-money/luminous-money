@@ -119,7 +119,10 @@ test("an asset's settings are in its editor, not on its ledger", async ({ page }
   // Edit is in the ledger's ⋯ (2026-11-14's design pass).
   await accountAction(page, "Edit");
   const settings = page.getByRole("region", { name: "Settings" });
+  // Saved as it changes: reloaded once it's saved.
+  const saved = page.waitForResponse((r) => r.request().method() === "PATCH" && r.ok());
   await settings.getByRole("combobox", { name: "Sales draw on" }).selectOption("FIFO");
+  await saved;
   await page.reload();
   await expect(settings.getByRole("combobox", { name: "Sales draw on" })).toHaveValue("FIFO");
 

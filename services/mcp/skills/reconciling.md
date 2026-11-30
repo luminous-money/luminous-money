@@ -15,4 +15,4 @@ balance.
   it (null).
 - A statement holds by its marks, not by dates: a transaction not on the statement stays
   outstanding, whatever its date. `delete_reconciliation` undoes the latest.
-- Divided accounts are reconciled as one; their parts can't be.
+- A leaf is reconciled; a node's accounts are reconciled each on their own.

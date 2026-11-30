@@ -16,9 +16,12 @@ import { formatDay, today } from "../lib/format.js";
 import { signedMoney } from "../lib/funds.js";
 import type { Fund, FundEntry, Funds } from "../lib/ledger.js";
 import { withBack } from "../lib/navigation.js";
+import { BudgetForm, BudgetGlance } from "../components/Budget.js";
+import { FundAccounts } from "../components/BelongsTo.js";
 import {
   explain,
   useArchiveFund,
+  useBudgetStatus,
   useCanManage,
   useCanWrite,
   useDeleteFund,
@@ -43,15 +46,43 @@ type Move = NonNullable<Parameters<typeof MoveMoneyDialog>[0]["move"]>;
 function moveOf(fund: string, e: FundEntry): Move {
   const into = !isNegative(e.amount.number);
   return {
-    id: e.id,
+    id: e.id!,
     from_fund: into ? (e.other ?? UNALLOCATED) : fund,
     to_fund: into ? fund : (e.other ?? UNALLOCATED),
     amount: into ? e.amount : { ...e.amount, number: negate(e.amount.number) },
     date: e.date,
     note: e.note,
-    updated_at: e.updated_at,
+    updated_at: e.updated_at!,
   };
 }
+
+/** What an entry worked out by the books (not a transaction or a move) says. */
+function workedOut(e: FundEntry): string {
+  const into = !isNegative(e.amount.number);
+  switch (e.kind) {
+    case "refill":
+      return into ? `Refilled from ${UNALLOCATED}` : `Refilled ${e.other ?? "a budget"}`;
+    case "leftover":
+      return into
+        ? `Left over from ${e.other ?? "a budget"}`
+        : `What was left, to ${e.other ?? UNALLOCATED}`;
+    case "cover":
+      return into ? `Covered by ${UNALLOCATED}` : `Covered ${e.other ?? "a fund"}`;
+    case "joined":
+      return into ? `${e.other ?? "An account"} joined it` : `${e.other ?? "An account"} left it`;
+    default:
+      return "";
+  }
+}
+
+/** How a transaction's change to a fund reads, beside it. */
+const READS: Record<string, string> = {
+  spent: "spent",
+  earned: "earned",
+  outflow: "paid in, as spending",
+  masked: "spent from it",
+  moved: "",
+};
 
 /** A fund's history with a transaction's lines together (a trade: what it gave and got). */
 function grouped(entries: FundEntry[]): FundEntry[][] {
@@ -66,11 +97,14 @@ function grouped(entries: FundEntry[]): FundEntry[][] {
 }
 
 /**
- * A fund's page: its balance, target and description; what it holds (each holding's price and
- * value) and the accounts it's the default fund of (Funds B); Move money (from or to it); for
- * managers Settings (name, description, target), Archive… (where what's left goes, and when) or
- * Unarchive, and Delete (only with no history); and its history, newest first, with a running
- * balance per commodity. A transaction opens its page; a move opens to change or delete it.
+ * A fund's page, a budget's or a goal's: its balance, target and description; what it holds
+ * (each holding's price and value); a budget's period (spent, left, what rolled over, any cover)
+ * and Budget… to change it; the accounts it owns (belongs to, with Add… for managers); Move money
+ * (from or to it); for managers Settings (name, description, target, muted), Archive… (where
+ * what's left goes, and when; once it owns no accounts) or Unarchive, and Delete (only with no
+ * history); and its history, newest first, with a running balance per commodity: transactions,
+ * moves, refills, what was left at a period's end, covers, accounts joining. A transaction opens
+ * its page; a move opens to change or delete it.
  */
 export function FundPage({ book, name }: { book: string; name: string }) {
   const [, navigate] = useLocation();
@@ -83,13 +117,21 @@ export function FundPage({ book, name }: { book: string; name: string }) {
   const stars = useFundStars(book);
   const setStar = useSetFundStar(book);
   const [dialog, setDialog] = useState<
-    { kind: "move"; move?: Move } | { kind: "settings" } | { kind: "archive" } | null
+    | { kind: "move"; move?: Move }
+    | { kind: "settings" }
+    | { kind: "archive" }
+    | { kind: "budget" }
+    | { kind: "account" }
+    | null
   >(null);
+  const status = useBudgetStatus(book);
   const [error, setError] = useState<string | null>(null);
   const fund = history.data?.fund;
   const entries = history.data?.entries ?? [];
-  const list = `/books/${book}/funds`;
-  const here = `${list}/${encodeURIComponent(name)}`;
+  const budget = fund?.kind === "budget";
+  const list = `/books/${book}/${budget ? "budgets" : "goals"}`;
+  const here = `/books/${book}/funds/${encodeURIComponent(name)}`;
+  const line = status.data?.lines.find((l) => l.fund.toLowerCase() === name.toLowerCase());
   const missing = history.error instanceof ApiError && history.error.status === 404;
   // A fund only used (an imported book's, with no declaration) has no settings to change.
   const declared = !!fund?.updated_at;
@@ -117,13 +159,17 @@ export function FundPage({ book, name }: { book: string; name: string }) {
             />
           )}
         </h1>
-        {fund?.description && <p className="muted">{fund.description}</p>}
+        <p className="muted">
+          {fund ? (budget ? "Budget" : "Goal") : ""}
+          {fund?.muted && " · muted: kept out of the way"}
+          {fund?.description && ` · ${fund.description}`}
+        </p>
       </header>
 
       {history.isPending && <Loading />}
       {missing && (
         <p className="card">
-          There&apos;s no fund called {name}. <Link href={list}>All funds</Link>
+          There&apos;s no fund called {name}. <Link href={`/books/${book}/goals`}>All goals</Link>
         </p>
       )}
       {history.error && !missing && <p className="card error">{explain(history.error)}</p>}
@@ -172,23 +218,20 @@ export function FundPage({ book, name }: { book: string; name: string }) {
               </tbody>
             </table>
           )}
-          {fund.accounts && fund.accounts.length > 0 && (
-            <p className="small muted">
-              The default fund of{" "}
-              {fund.accounts.map((a, i) => (
-                <span key={a}>
-                  {i > 0 && ", "}
-                  <Link href={withBack(`/books/${book}/accounts/${a}`, here)}>{a}</Link>
-                </span>
-              ))}
-              : what changes there is {fund.name}&apos;s unless a transaction says otherwise.
-            </p>
+          {budget && line && <BudgetGlance line={line} />}
+          {budget && !line && !fund.archived && (
+            <p className="small muted">No amount now: it doesn&apos;t refill.</p>
           )}
           {(canWrite || canManage) && (
             <div className="actions fund-actions">
               {canWrite && !fund.archived && (
                 <button type="button" onClick={() => setDialog({ kind: "move" })}>
                   Move money
+                </button>
+              )}
+              {canManage && declared && budget && !fund.archived && (
+                <button type="button" onClick={() => setDialog({ kind: "budget" })}>
+                  Budget…
                 </button>
               )}
               {canManage && declared && (
@@ -236,38 +279,71 @@ export function FundPage({ book, name }: { book: string; name: string }) {
         </section>
       )}
 
+      {fund && dialog?.kind === "budget" && (
+        <section className="card" aria-label="Budget">
+          <h2 className="section-title">Budget</h2>
+          <BudgetForm
+            key={line?.version.updated_at ?? fund.name}
+            book={book}
+            fund={fund.name}
+            line={line}
+            onDone={() => setDialog(null)}
+          />
+        </section>
+      )}
+
+      {fund && declared && (
+        <FundAccounts
+          book={book}
+          fund={fund}
+          listing={listing.data}
+          here={here}
+          adding={dialog?.kind === "account"}
+          onAdding={(on) => setDialog(on ? { kind: "account" } : null)}
+        />
+      )}
+
       {fund && (
         <section className="fund-history" aria-label="History">
           <h2 className="section-title">History</h2>
           {entries.length === 0 ? (
             <p className="card done">
-              Nothing yet. Move money into it, or choose it on a transaction: &ldquo;To&rdquo; on
-              money coming in, &ldquo;From&rdquo; on spending, &ldquo;For&rdquo; on a transfer.
+              Nothing yet. Move money into it, give it an account, or name it on a
+              transaction&apos;s split.
             </p>
           ) : (
             <ol className="ledger" aria-label="History">
               {grouped(entries).map((group) => {
                 const e = group[0]!;
                 const move = e.kind === "move";
+                const txn = e.kind === "transaction";
                 const into = !isNegative(e.amount.number);
                 const title = move
                   ? `Moved ${into ? "from" : "to"} ${e.other ?? UNALLOCATED}`
-                  : (e.payee ?? e.narration ?? "(no description)");
+                  : txn
+                    ? (e.payee ?? e.narration ?? "(no description)")
+                    : workedOut(e);
                 const detail = move
                   ? (e.note ?? "")
-                  : [e.payee && e.narration, e.flag === "!" && "unconfirmed"]
-                      .filter(Boolean)
-                      .join(" · ");
+                  : txn
+                    ? [
+                        e.payee && e.narration,
+                        e.reads && READS[e.reads],
+                        e.flag === "!" && "unconfirmed",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : "Worked out by the books";
                 return (
-                  <li key={`${e.kind}:${e.id}`}>
+                  <li key={`${e.kind}:${e.id ?? e.date}:${e.other ?? ""}`}>
                     <button
                       type="button"
                       className={`ledger-row${e.flag === "!" ? " unconfirmed" : ""}`}
-                      disabled={move && !canWrite}
+                      disabled={(move && !canWrite) || (!move && !txn)}
                       onClick={() =>
                         move
                           ? setDialog({ kind: "move", move: moveOf(fund.name, e) })
-                          : navigate(withBack(`/books/${book}/transactions/${e.id}`, here))
+                          : txn && navigate(withBack(`/books/${book}/transactions/${e.id}`, here))
                       }
                     >
                       <span className="ledger-date">{e.date}</span>
@@ -331,8 +407,10 @@ export function FundPage({ book, name }: { book: string; name: string }) {
   );
 }
 
-/** A fund's settings: its name (renamed everywhere: lines, moves, rules, schedules),
- * description and target. */
+/** A fund's settings: its name (renamed everywhere: splits, moves, links, budgets, rules,
+ * schedules), description, a goal's target, and whether it's muted (it works, but is kept out of
+ * the way: at the foot of its page, out of the pickers' first places, no cover notifications,
+ * one "Muted" slice in Reports). */
 function FundSettings({
   book,
   fund,
@@ -349,6 +427,7 @@ function FundSettings({
   const [name, setName] = useState(fund.name);
   const [description, setDescription] = useState(fund.description ?? "");
   const [target, setTarget] = useState(fund.target?.number ?? "");
+  const [muted, setMuted] = useState(!!fund.muted);
   const [error, setError] = useState<string | null>(null);
   const renamed = name.split(/\s+/).filter(Boolean).join(" ") !== fund.name;
   const problem = (renamed && nameProblem(name, listing, fund.name)) || targetProblem(target);
@@ -360,9 +439,10 @@ function FundSettings({
     const number = typedAmount(target);
     const described = (description.trim() || null) !== (fund.description ?? null);
     const targeted = (number ?? null) !== (fund.target?.number ?? null);
+    const muting = muted !== !!fund.muted;
     try {
       let saved = fund;
-      if (described || targeted)
+      if (described || targeted || muting)
         saved = await patch.mutateAsync({
           name: fund.name,
           patch: {
@@ -371,6 +451,7 @@ function FundSettings({
             ...(targeted
               ? { target: number ? { number, currency: fund.value.currency } : null }
               : {}),
+            ...(muting ? { muted } : {}),
           },
         });
       if (renamed)
@@ -407,16 +488,28 @@ function FundSettings({
             onChange={(e) => setDescription(e.target.value)}
           />
         </label>
-        <label>
+        {fund.kind === "goal" && (
+          <label>
+            <span>
+              Target <span className="muted small">(optional: shown as progress)</span>
+            </span>
+            <input
+              inputMode="decimal"
+              value={target}
+              placeholder="0.00"
+              onChange={(e) => setTarget(e.target.value)}
+            />
+          </label>
+        )}
+        <label className="check">
+          <input type="checkbox" checked={muted} onChange={(e) => setMuted(e.target.checked)} />
           <span>
-            Target <span className="muted small">(optional: shown as progress)</span>
+            Muted{" "}
+            <span className="muted small">
+              It works, but is kept out of the way: at the foot of its page, last in pickers, no
+              notifications when it&apos;s covered, one &ldquo;Muted&rdquo; slice in Reports.
+            </span>
           </span>
-          <input
-            inputMode="decimal"
-            value={target}
-            placeholder="0.00"
-            onChange={(e) => setTarget(e.target.value)}
-          />
         </label>
         {problem && <p className="small error">{problem}</p>}
         {error && <p className="error">{error}</p>}
@@ -481,6 +574,7 @@ function ArchiveFund({
       <DialogForm onSubmit={() => void submit()} label="Archive">
         <p className="small">
           It leaves the pickers, and its history stays: you can unarchive it later.
+          {fund.kind === "budget" && " Its refills end."}
         </p>
         <label>
           {isNegative(left.number)

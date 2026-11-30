@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link, useLocation } from "wouter";
 
 import { displayName, shortName, shown } from "../lib/accounts.js";
@@ -6,7 +5,9 @@ import { formatMoney, isNegative } from "../lib/decimal.js";
 import { withBack } from "../lib/navigation.js";
 import { AccountValueNote, headline } from "../components/AccountValue.js";
 import { BankErrors, ReportedLine } from "../components/BankStatus.js";
-import { BudgetGlance } from "../components/Budget.js";
+import { BudgetGlance, budgetHref } from "../components/Budget.js";
+import { useFundBook } from "../components/Funds.js";
+import { ownerOf } from "../../shared/funds.js";
 import { CountedHere } from "../components/Outflow.js";
 import { Overflow } from "../components/Overflow.js";
 import { TypicalPeriods } from "../components/TypicalPeriods.js";
@@ -16,8 +17,7 @@ import { filteredLabel, ListTools, useLedgerView } from "../components/LedgerFil
 import { FundChips } from "../components/Funds.js";
 import { TagChips } from "../components/Tags.js";
 import { ReconcileStatus } from "../components/ReconcileStatus.js";
-import { partOf, reconciledItself } from "../../shared/divided.js";
-import { MoveMoney, PartsCard, partsOf } from "../components/Parts.js";
+import { reconcilable as reconciledItself } from "../../shared/accounts.js";
 import { SelectBar } from "../components/SelectBar.js";
 import { useBulkActions } from "../lib/bulk.js";
 import { postable } from "../lib/accounts.js";
@@ -29,7 +29,6 @@ import {
   useAccountCreation,
   useAccountLedger,
   useAccounts,
-  useAccountTree,
   useScheduled,
   useSetStar,
   useStars,
@@ -64,8 +63,8 @@ import { StarButton } from "../components/Star.js";
  * CountedHere), since its balance is only what's booked to it.
  */
 /**
- * A node's row (a divided account's, say: M15): which of its accounts it touched. A move between
- * them reads "General → Padding"; anything else, the part, then the other side.
+ * A node's row (M15): which of its accounts it touched. A move between them reads "General →
+ * Padding"; anything else, the account, then the other side.
  */
 function partsLabel(row: LedgerRow, account: string): string | null {
   const parts = row.parts ?? [];
@@ -100,17 +99,15 @@ export function AccountLedger({ book, account }: { book: string; account: string
   const selection = useSelection();
   const upcoming = useUpcoming(book);
   const canWrite = useCanWrite(book);
-  const budget = useBudgetStatus(book).data?.lines.find((l) => l.account === account);
+  // The budget this account pays from (an expense account belonging to one): how it's going.
+  const fundBook = useFundBook(book).book;
+  const owner = fundBook && ownerOf(fundBook.links, account, today())?.fund;
+  const budget = useBudgetStatus(book).data?.lines.find((l) => l.fund === owner);
   const ahead = upcoming.data && info ? upcomingFor(upcoming.data, account, info.balance) : [];
   const starred = stars.data?.includes(account) ?? false;
   const type = info?.type;
   const { rows, list, end, loadNewer } = usePaging(ledger);
   const reconcilable = !!accounts.data && reconciledItself(accounts.data, account);
-  // A divided account, or a part of one (M15): its parts, and moving money between them.
-  const whole = info?.divided ? account : accounts.data && partOf(accounts.data, account);
-  const tree = useAccountTree(book);
-  const wholeInfo = whole ? tree.data?.find((a) => a.name === whole) : undefined;
-  const [moving, setMoving] = useState(false);
 
   const open = (id: string) => navigate(withBack(`/books/${book}/transactions/${id}`, here));
   const chosen = rows.filter((r) => selection.has(r.id));
@@ -125,7 +122,7 @@ export function AccountLedger({ book, account }: { book: string; account: string
       "choose their accounts first",
   });
 
-  const importable = (info?.kind === "leaf" || info?.divided) && !info.implicit && !info.close;
+  const importable = info?.kind === "leaf" && !info.implicit && !info.close;
   return (
     <main>
       <header className="page-head">
@@ -145,16 +142,6 @@ export function AccountLedger({ book, account }: { book: string; account: string
                 <Link href={withBack(`${base}/reconcile`, here)} className="menu-item">
                   Reconcile
                 </Link>
-              )}
-              {whole && whole !== account && (
-                <button
-                  type="button"
-                  className="menu-item"
-                  onClick={() => setMoving(!moving)}
-                  aria-expanded={moving}
-                >
-                  Move money
-                </button>
               )}
               {importable && (
                 <Link
@@ -194,32 +181,15 @@ export function AccountLedger({ book, account }: { book: string; account: string
           <ReconcileStatus book={book} account={account} accounts={accounts.data} />
         )}
         {budget && (
-          <Link href={`/books/${book}/budgets`} className="budget-link" aria-label="Budget">
-            <BudgetGlance line={budget} name={displayName(info ?? { name: account })} />
+          <Link href={budgetHref(book, budget.fund)} className="budget-link" aria-label="Budget">
+            <span className="small muted">{budget.fund}</span>
+            <BudgetGlance line={budget} />
           </Link>
         )}
       </header>
 
       {accounts.data && !selection.selecting && (
         <CountedHere book={book} account={account} accounts={accounts.data} here={here} />
-      )}
-      {info?.divided && wholeInfo && tree.data && !selection.selecting && (
-        <PartsCard
-          book={book}
-          whole={wholeInfo}
-          accounts={tree.data}
-          currency={info.currencies?.[0] ?? info.balance[0]?.currency ?? "USD"}
-        />
-      )}
-      {moving && wholeInfo && tree.data && info && (
-        <MoveMoney
-          book={book}
-          parts={partsOf(tree.data, wholeInfo.name)}
-          type={info.type}
-          currency={info.currencies?.[0] ?? info.balance[0]?.currency ?? "USD"}
-          start={{ from: account }}
-          onDone={() => setMoving(false)}
-        />
       )}
       {info && !selection.selecting && (
         <HoldingsPanel book={book} account={account} summary={info} here={here} />
@@ -251,8 +221,7 @@ export function AccountLedger({ book, account }: { book: string; account: string
         <Link
           className="add-line small"
           href={withBack(
-            // A divided account's own postings are its parts': the main part, to start.
-            `/books/${book}/transactions/new?account=${encodeURIComponent(info?.divided && info.main_part ? info.main_part : account)}`,
+            `/books/${book}/transactions/new?account=${encodeURIComponent(account)}`,
             here
           )}
         >

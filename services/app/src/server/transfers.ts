@@ -19,7 +19,6 @@
 import type { Transaction, TransactionIn } from "@luminous-money/ledger-client";
 
 import { negate } from "../shared/decimal.js";
-import { mergedLines } from "../shared/funds.js";
 import { tagsOf } from "../shared/tags.js";
 import type { PairedTransfer } from "../shared/transfers.js";
 import type { AppDb, HeldRow, PairedOriginal, TransferPair } from "./db.js";
@@ -36,17 +35,8 @@ const shortName = (account: string) => account.split(":").slice(-2).join(":");
 
 /** The writable part of a transaction, to restore it as it was. */
 function asInput(t: Transaction): TransactionIn {
-  const { date, flag, payee, narration, links, funds, meta, postings } = t;
-  return {
-    date,
-    flag,
-    payee,
-    narration,
-    links,
-    ...(funds?.length ? { funds } : {}),
-    meta,
-    postings,
-  };
+  const { date, flag, payee, narration, links, meta, postings } = t;
+  return { date, flag, payee, narration, links, meta, postings };
 }
 
 type Side = {
@@ -70,33 +60,41 @@ function sideOf(t: Transaction, rows: HeldRow[], types: Map<string, string | nul
   return { transaction: t, account: anchor.account, amount: anchor.units, rows };
 }
 
-/** Both sides' fund lines, summed per fund, for the transfer they make. */
-function fundsOf(a: Transaction, b: Transaction): Pick<TransactionIn, "funds"> {
-  const funds = mergedLines(a.funds, b.funds);
-  return funds.length ? { funds } : {};
+/** The funds the transfer's splits name: what each side's own split named, and for the
+ * receiving one, what either side said the money was for (a whole transaction's fund). */
+function fundsOf(out: Side, into: Side): [string | null, string | null] {
+  const own = (side: Side) =>
+    side.transaction.postings.find((p) => p.account === side.account)?.fund ?? null;
+  const other = (side: Side) =>
+    side.transaction.postings.find((p) => p.account !== side.account)?.fund ?? null;
+  return [own(out), own(into) ?? other(into) ?? other(out)];
 }
 
 /** The transfer two sides make: out of one, into the other, on the earlier date. */
 function transferOf(out: Side, into: Side): TransactionIn {
-  const [first, second] = [out, into].sort((a, b) =>
-    a.transaction.date.localeCompare(b.transaction.date)
-  );
+  const funds = fundsOf(out, into);
+  const [first] = [out, into].sort((a, b) => a.transaction.date.localeCompare(b.transaction.date));
   return {
     date: first!.transaction.date,
     flag: "!",
     payee: out.transaction.payee ?? into.transaction.payee ?? null,
     narration: `Transfer from ${shortName(out.account)} to ${shortName(into.account)}`,
     links: [],
-    // Either side's fund lines, kept (Funds A): what one said it was for still holds.
-    ...fundsOf(out.transaction, into.transaction),
-    meta:
-      second!.transaction.meta?.budget === false || first!.transaction.meta?.budget === false
-        ? { budget: false }
-        : {},
-    // Each side's tags, on its split: what was said about either still holds.
+    meta: {},
+    // Each side's tags and fund, on its split: what was said about either still holds.
     postings: [
-      { account: out.account, units: out.amount, tags: tagsOf(out.transaction.postings) },
-      { account: into.account, units: into.amount, tags: tagsOf(into.transaction.postings) },
+      {
+        account: out.account,
+        units: out.amount,
+        tags: tagsOf(out.transaction.postings),
+        ...(funds[0] ? { fund: funds[0] } : {}),
+      },
+      {
+        account: into.account,
+        units: into.amount,
+        tags: tagsOf(into.transaction.postings),
+        ...(funds[1] ? { fund: funds[1] } : {}),
+      },
     ],
   };
 }

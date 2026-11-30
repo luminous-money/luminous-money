@@ -1,11 +1,13 @@
 /**
- * Budgets in the PWA (M11): the periods offered, where a new budget's periods start, and how
- * a budget reads. The ledger keeps budgets and measures them (its `budgets` module); the
- * periods themselves are counted there.
+ * Budgets in the PWA (Budgets and goals): the periods offered, where a new budget's periods
+ * start, and how a bar reads. The ledger keeps budgets (funds that refill) and measures them (its
+ * `budgets` and `fundbook` modules); the periods themselves are counted there.
  */
-import type { Budget, BudgetLine } from "./ledger.js";
+import type { BudgetLine, FundBudgetVersion } from "./ledger.js";
 
-export type Unit = Budget["unit"];
+export type Unit = FundBudgetVersion["unit"];
+/** A bar's kind: a budget's spending (a limit) or a goal's progress. */
+export type BarKind = "limit" | "goal";
 export type Period = { every: number; unit: Unit };
 
 /** The periods offered by name; any other every-N is "Custom". */
@@ -79,7 +81,7 @@ export function targetShare(budget: string, target?: string | null): number | nu
  * fine here.
  */
 export function standing(
-  kind: BudgetLine["kind"],
+  kind: BarKind,
   budget: string,
   spent: string,
   target?: string | null

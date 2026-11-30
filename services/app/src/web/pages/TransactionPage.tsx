@@ -1,15 +1,13 @@
 import type { Transaction } from "@luminous-money/ledger-client";
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 
 import { Attachments, type Pending } from "../components/Attachments.js";
 import { BrokerageNote, ReceiptNote } from "../components/ReceiptNote.js";
-import { ExcludeFromBudget, excludedFromBudget } from "../components/ExcludeFromBudget.js";
 import { More, moreSummary } from "../components/More.js";
 import { Overflow } from "../components/Overflow.js";
-import { FundsFieldset, fundsShown, useFundRows } from "../components/Funds.js";
+import { FundsReadout } from "../components/Funds.js";
 import { PairedTransfer } from "../components/PairedTransfer.js";
-import { PartChoice } from "../components/PartChoice.js";
 import { SplitsFieldset, useSplits } from "../components/Splits.js";
 import { displayName, postable } from "../lib/accounts.js";
 import { formatMoney, isNegative } from "../lib/decimal.js";
@@ -23,7 +21,6 @@ import {
   useCreateTransaction,
   useDeleteTransaction,
   useEditTransaction,
-  useFunds,
   useTags,
   useTransaction,
 } from "../lib/queries.js";
@@ -139,22 +136,15 @@ function Editor({
   const [payee, setPayee] = useState(t.payee ?? "");
   const [narration, setNarration] = useState(t.narration);
   const bookTags = useTags(book);
-  const [meta, setMeta] = useState(t.meta);
+  const meta = t.meta;
   const fallbackCurrency = useMemo(() => currencyOf(t), [t]);
   const splits = useSplits(t.postings, fallbackCurrency);
   const { postings, balance, unresolved } = splits;
-  // Funds (Funds A): read from the splits as they're being edited.
-  const listing = useFunds(book);
-  const funds = useFundRows(
-    book,
-    t.funds,
-    t.postings,
-    balance.state === "invalid" ? null : postings,
-    { date, isNew }
-  );
-  // Lines are checked only when they change (as the ledger does): ones that no longer fit are
-  // said, not a reason the rest can't be saved. A share no fund has to give is (Funds B).
-  const fundsBlocked = (funds.changed && !!funds.problem) || funds.short;
+  // Funds: what the splits do, read as they're edited. A share no fund has to give can't be
+  // saved by hand (Funds B).
+  const [fundsProblem, setFundsProblem] = useState<string | null>(null);
+  const onShort = useCallback((problem: string | null) => setFundsProblem(problem), []);
+  const fundsBlocked = !!fundsProblem;
   const busy = edit.isPending || add.isPending || remove.isPending;
   const [message, setMessage] = useState<{ kind: "error" | "ok"; text: string } | null>(null);
   const names = accounts.data ? postable(accounts.data, date) : [];
@@ -180,7 +170,6 @@ function Editor({
         narration,
         postings,
         meta,
-        ...(funds.changed ? { funds: funds.lines } : {}),
       };
       if (isNew) {
         const created = await add.mutateAsync({ ...changes, links: [] });
@@ -295,13 +284,13 @@ function Editor({
         </label>
       </section>
 
-      <PartChoice book={book} postings={splits.rows} onChange={(rows) => splits.setRows(rows)} />
       <SplitsFieldset
         splits={splits}
         accounts={names}
         create={create}
         tags={bookTags.data ?? []}
         disabled={!canWrite}
+        funds={{ book, date }}
       />
       <ReceiptNote meta={t.meta} />
       <BrokerageNote meta={t.meta} />
@@ -314,21 +303,16 @@ function Editor({
         onPending={setPending}
       />
 
-      {/* Used now and then: folded away, saying what's set (Kael, 2026-11-14: funds were too
-          prominent). Funds that block saving open it. */}
-      <More
-        summary={moreSummary(funds.ready ? funds.lines : t.funds, excludedFromBudget(meta))}
-        open={fundsBlocked}
-      >
-        {funds.ready && fundsShown(listing.data, t.funds) && (
-          <FundsFieldset
-            book={book}
-            funds={funds}
-            balanced={balance.state !== "invalid"}
-            readOnly={!canWrite}
-          />
-        )}
-        <ExcludeFromBudget meta={meta} onChange={setMeta} />
+      {/* Used now and then: folded away, saying what's named (Kael, 2026-11-14: funds were too
+          prominent). A share no fund has opens it. */}
+      <More summary={moreSummary(postings)} open={fundsBlocked}>
+        <FundsReadout
+          book={book}
+          postings={balance.state === "invalid" ? null : postings}
+          saved={isNew ? null : t.postings}
+          date={date}
+          onShort={onShort}
+        />
       </More>
 
       {message && <p className={message.kind === "error" ? "error" : "ok"}>{message.text}</p>}
@@ -357,7 +341,7 @@ function Editor({
         <button
           type="submit"
           disabled={busy || balance.state === "invalid" || fundsBlocked}
-          title={fundsBlocked ? (funds.problem ?? undefined) : undefined}
+          title={fundsProblem ?? undefined}
         >
           Save
         </button>
@@ -367,11 +351,7 @@ function Editor({
             className="primary"
             disabled={busy || balance.state === "invalid" || unresolved || fundsBlocked}
             title={
-              unresolved
-                ? "Choose an account for every split first"
-                : fundsBlocked
-                  ? (funds.problem ?? undefined)
-                  : undefined
+              unresolved ? "Choose an account for every split first" : (fundsProblem ?? undefined)
             }
             onClick={() => void submit("*", back)}
           >

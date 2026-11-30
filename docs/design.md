@@ -782,6 +782,9 @@ Kael's concern: an AI that categorizes hundreds of transactions shouldn't spend 
 
 ### Budgets (M11)
 
+_Superseded by Budgets and goals (below): a budget is a fund now, and accounts' budgets are no
+longer read but Expenses' (the monthly total)._
+
 A budget is how much an account may take in a period (a **limit**, for expenses) or should
 bring in (a **goal**, for income, assets such as savings, and liabilities being paid down).
 
@@ -1061,8 +1064,9 @@ plan](milestones/shared-connections/PLAN.md) has his brief and the calls made wi
 - **What starts ticked** is `app`'s to say: what was imported into the account (a file or the
   bank: import rows hold them) and the opening balance (it came from a statement). Reconciling
   confirms the unconfirmed ones ticked.
-- **Divided accounts:** an asset or liability node can be one real account (`divided: TRUE` on
-  its `open`), its sub-accounts dividing what's in it. It's reconciled as one (its statements
+- **Divided accounts** (gone with Budgets and goals, 2026-11-30): an asset or liability node
+  could be one real account (`divided: TRUE` on its `open`), its sub-accounts dividing what's in
+  it. It's reconciled as one (its statements
   count the whole subtree's marks), transfers between its parts reconcile themselves, and
   its parts can't be reconciled, linked to a bank or divided themselves. Named for what it is,
   not for reconciling: M15 links one to a bank. `shared/divided.ts` says what follows, for the
@@ -1542,7 +1546,80 @@ Kael asked for both on review and Transactions.
 - **Back keeps them:** both are in the URL, and a card's links (its page, a rule, a fund) come
   back to it.
 
+### Budgets and goals (2026-11-29, built 2026-11-30)
+
+Funds became the one engine under two things people manage: **budgets** (for spending; they
+refill) and **goals** (for saving), and accounts tie into them. [The milestone's
+plan](milestones/.archived/budgets-and-goals/PLAN.md) has Kael's brief, the model worked through, the
+screens and the calls made without asking. This takes the place of Funds A's lines and Funds B's
+default funds (below), M11's account budgets and M14/M15's divided accounts, which are kept
+below as the record of what came before. Kael's calls, with their reasons:
+
+- **You must be able to see what you're allocating, so accounts can belong to funds** (a dated
+  `custom "fund-account"`, the nearest up the tree winning, Unallocated to keep a subtree out).
+  Funds were decoupled from accounts on purpose, and that went too far: $300k of a $400k
+  Unallocated sitting in retirement accounts mustn't be mistaken for grocery money. Money in an
+  account that belongs to a fund is that fund's; what's spent under `Expenses:Baby` is Baby's.
+- **Budgets own expense accounts; goals own the rest** (enforced): a budget owning a card would
+  tie the budget's balance to the card's debt.
+- **A fund goes on a split** (`fund:`, as tags do), in place of a transaction's lines with their
+  own amounts, To/From/For and caps, which were too complicated. Setting money aside on a
+  transfer is a split per fund. A split in an account that belongs to a fund is always its
+  owner's: an override goes on what it pays for (an HSA charge named Healthcare).
+- **What a transaction does is worked out, never written:** money flows from each split that
+  gives to each that takes, in proportion, each flow some fund's by the plan's rules (`fundbook`
+  in the ledger, ported to `shared/funds.ts` so the PWA reads it out as splits are edited). One
+  real record: the lenses only label a draw as spent or moved, so fund balances are the same
+  under Outflows and Expenses.
+- **Refills, covers and leftovers are computed too:** a budget takes its amount from Unallocated
+  on each period's first day; spending past zero is covered by Unallocated that day (you're told,
+  and a move from another fund takes its place); what's left at a period's end stays or goes
+  (Unallocated by default). Only Unallocated goes below zero, so the paycheck brings it back.
+- **The monthly total stays Fava's `custom "budget"` on `Expenses`**, and **Other** is it less
+  the budgets, measured as what Unallocated paid for. Home's bar is everything but what goals
+  paid for, against it.
+- **What goals pay for is off the bar and the budgets, and only that:** `budget: FALSE` goes.
+  A roof paid from its goal is still an expense everywhere else; Reports' "Leave out what goals
+  paid for" leaves it out there too.
+- **Muted funds** (escrow, a house) work but are kept out of the way; **stars** are a person's
+  (`fund_star`, budgets and goals alike). **Divided accounts go:** funds do what they were for,
+  and Kael didn't use them.
+- **Old data isn't migrated** (Kael, 2026-11-29): `funds:` lines, `budget:`, default funds,
+  account budgets but Expenses', and an open's `divided:`/`main-part:` aren't read, and drop out
+  of a directive's text when it's next saved. Kael's book was snapshotted privately and restored
+  by hand.
+
+Made while building it (each easy to change):
+
+- **A fund's balance counts every transaction and move whatever its date, as net worth does,**
+  so Unallocated can't absorb a future-dated one; refills, covers and leftovers are worked out
+  only up to the day asked. Budget status counts only up to its day.
+- **Effects are worked out on reading** (plan call 9), not stored. On a 3-year demo book (3,540
+  postings), listing funds takes 0.10 s and budget status 0.08 s. Since more pages read them
+  (the browser suite slowed under load), the ledger keeps what it worked out of a book (the book
+  as funds read it, its transactions, a few timelines) while the book's latest change is the
+  same (ledger migration 17 indexes changes by book), and rows skip it for a book with no
+  funds; a repeated read is a few milliseconds. Stored effects still wait for scale readiness.
+- **Where a fund can't be named, writers leave it off** rather than fail: a rule's fund on an
+  import, Select mode's Fund… (which replaces what the splits named; null clears them), a
+  paired transfer (each side's own split's fund; the receiving split also takes what either side
+  said the money was for), and itemizing (the items take a fund the replaced split named alone).
+- **Reports' Funds mode** relabels each expense split by who paid it (`<Expenses>:<fund>`, muted
+  ones as "Muted") and breaks that down a level deep; a slice opens its fund.
+- **Covers in the queue** are those of the last 45 days, but muted funds'; Take it from… opens
+  Move money from another fund, the cover's amount and day filled in.
+- **A transaction's Funds section is a read-out inside More**, where funds were folded since
+  2026-11-14; a share no fund has to give still blocks saving by hand.
+- **New loan makes Home** (for a home loan; the loan's name otherwise) owning what it bought and
+  the loan, **and Escrow** owning escrow, both muted, from the borrowing (or today, when its
+  history comes in as it stands). An existing goal of that name is used; a budget is refused.
+- **A fund's page is `/funds/<name>`** for both kinds; its crumbs go up to Budgets or Goals.
+- **Without divided accounts,** reconciling is a leaf's, cards go on leaves, and a rule's part is
+  dropped (`app` migration 28, with `budget_star`).
+
 ### Funds A (2026-11-02)
+
+_Superseded by Budgets and goals (above): funds go on splits now, and lines aren't read._
 
 Funds say what money is *for*, as a second ledger beside the accounts (where it is). Funds A is
 the version with no rules (Kael: "I've held an easy version of this milestone hostage to a hard
@@ -1604,6 +1681,9 @@ in funds first (below). The whole design, with Kael's answers, is [A's plan](mil
   Deleting is only for a fund with no history.
 
 ### Funds B, step 1: shares in funds (2026-11-03)
+
+_Shares in funds stand; default funds became Budgets and goals' belongs-to, and lines went to
+splits._
 
 Funds hold any commodity, so Kael's Fidelity accounts are represented in funds: a brokerage whose
 funds hold cash and shares, and two IRAs that are wholly Retirement's. [B's
@@ -2202,7 +2282,8 @@ the spike's numbers. Kael's calls, with their reasons:
 - **OAuth from the start:** claude.ai's and the Claude apps' connectors sign in by OAuth, so
   without it they couldn't connect at all (below). API tokens still work as Bearer.
 - **No rule for the AI's writes:** it does what the user asks, or uses its judgement, as the
-  user would in the app. It stages or confirms as the app can; nothing marks its writes.
+  user would in the app. It stages or confirms as the app can; nothing marks its writes (until
+  Lu's attribution, below: Kael, 2026-11-28, every write will say it came through Claude).
 - **Skills from the server:** MCP has no way to give a client a skill, so the server brings its
   own (`services/mcp/skills/<domain>.md`): one tool, `load_skill(domain)`, and twelve domains
   (base, review, accounts, budgets, reports, funds, investments, loans, schedules, reconciling,
@@ -2260,6 +2341,38 @@ the spike's numbers. Kael's calls, with their reasons:
   lets it through only on the way to `/api/mcp/`; it's refused everywhere else, `auth`'s own
   routes included. The `mcp` service reaches the ledger and `app` inside the stack with
   `X-User-Id`, so the token goes no further than the tools.
+
+### Lu, the in-app assistant (decided 2026-11-28, not built)
+
+An AI assistant inside the app, opened from a circle in the corner. [Its
+plan](milestones/lu/PLAN.md) has Kael's brief, the design and the calls made without asking;
+[the overview](milestones/lu/overview.html) explains it in pictures. Kael's calls, with their
+reasons:
+
+- **A chat is the person's, across their books:** an assistant that compares the household's book
+  with a personal one, or follows you from one to the other, can't be bound to one book. Each call
+  is checked against the person's role in its book, so Lu's reach never exceeds theirs.
+- **Lu acts freely, as Claude does over MCP:** no confirmations and no Undo, as decided for MCP (an
+  assistant is meant to work as the person does). What protects the books is what it can reach
+  (below), and attribution.
+- **It reaches all of the person's config but sharing, keys, connections, deleting books and their
+  account:** Lu reads text written by others (bank descriptions, receipt lines, Amazon items), any
+  of which could carry instructions. Since it doesn't ask, what could give a book away or take over
+  an account stays out of its reach, as it does for MCP. It has no web tools either, so nothing it
+  reads can send data anywhere.
+- **Chats are private; memories are the person's or a book's.** A book's memories are shared with
+  its writers and take over the AI page's guidance, so categorizing and receipts learn from what Lu
+  learns: one store.
+- **A key of the person's, chosen for Lu, pays,** since a chat spans books. Chats are their own
+  bucket in the AI's costs (`chat`, and `routine` for routines' runs), counted against the person
+  rather than a book.
+- **Routines are saved prompts with triggers** (by hand, a schedule, an event); each run is a chat.
+- **Every write says who it was for and through what** (`X-Acting-Via`: the app, Lu, a connected
+  app by name, an API token), stamped by `auth` so it can't be forged from outside. MCP's writes
+  are included, which reverses "nothing marks its writes" (above).
+- **Evals run when wanted, not on every push:** locally, or by a workflow started by hand, since
+  they spend real money. A fingerprint of what the model sees says when a change could affect Lu
+  at all.
 
 ## Architecture
 

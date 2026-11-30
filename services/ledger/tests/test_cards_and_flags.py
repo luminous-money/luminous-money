@@ -4,7 +4,7 @@ import datetime
 
 import pytest
 
-from ledger import chart, engine, models, reconcile
+from ledger import engine, models, reconcile
 from test_reconcile import add, book, spend  # noqa: F401 (book is a fixture)
 
 D = datetime.date
@@ -36,20 +36,9 @@ def test_an_account_lists_its_cards_and_a_card_is_one_accounts(ledger, book):
     assert set_cards(ledger, book, "Liabilities:Card", []).cards == []
 
 
-def test_a_divided_accounts_cards_are_the_wholes(ledger, book):
-    # Dividing keeps them with the real account; its parts can't have their own.
-    set_cards(ledger, book, "Assets:Bank:Checking", [{"brand": "visa", "last_four": "4242"}])
-    chart.divide(
-        ledger,
-        book,
-        "Assets:Bank:Checking",
-        models.DivideIn(parts=[models.DividePart(name="Padding", amount="0")], date=D(2026, 2, 1), updated_at=version(ledger, book, "Assets:Bank:Checking")),
-    )
-    accounts = {a.name: a for a in ledger.accounts(book)}
-    assert [c.last_four for c in accounts["Assets:Bank:Checking"].cards] == ["4242"]
-    assert accounts["Assets:Bank:Checking:General"].cards == []
-    with pytest.raises(engine.ParseFailure, match="its cards go on Assets:Bank:Checking"):
-        set_cards(ledger, book, "Assets:Bank:Checking:General", [{"last_four": "5555"}])
+def test_a_node_takes_no_cards(ledger, book):
+    with pytest.raises(engine.ParseFailure, match="only an asset or liability account takes payment cards"):
+        set_cards(ledger, book, "Assets:PNC", [{"last_four": "5555"}])
 
 
 def staged(memo=None):

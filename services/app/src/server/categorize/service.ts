@@ -22,7 +22,7 @@ import { categorize, placed, representative } from "./chain.js";
 import { buildRequest } from "./context.js";
 import { matches } from "./rules.js";
 import type { Categorizer, Chosen, Decision, Incoming } from "./types.js";
-import { decidedLines, fundChoices, type FundChoices } from "../funds.js";
+import { decidedPostings, fundChoices, type FundChoices } from "../funds.js";
 
 /** The unconfirmed transaction as a categorizer sees it, if it's open to categorizing. */
 export function openToCategorizing(t: Transaction): Incoming | undefined {
@@ -89,11 +89,11 @@ async function apply(
   funds?: FundChoices
 ) {
   const { payee } = decision;
-  const postings = placed(t.postings, incoming, decision);
-  const lead = representative(decision, postings, incoming);
+  const placedPostings = placed(t.postings, incoming, decision);
+  const lead = representative(decision, placedPostings, incoming);
   if (!lead && !payee && !decision.tags?.length) return false;
-  // A rule's fund, on a transaction with no fund lines yet (Funds A).
-  const lines = t.funds?.length ? undefined : decidedLines(decision, postings, funds);
+  // A rule's fund on the category split, unless a split names one already.
+  const postings = decidedPostings(decision, placedPostings, t.date, funds);
   await ledger.patch(
     book.id,
     t.id,
@@ -101,7 +101,6 @@ async function apply(
       postings: postings as Transaction["postings"],
       ...(payee?.payee ? { payee: payee.payee } : {}),
       ...(lead?.auto_confirm && mayAutoConfirm(t) ? { flag: "*" } : {}),
-      ...(lines ? { funds: lines } : {}),
     },
     t.updated_at
   );
@@ -175,7 +174,6 @@ const ruleProposal = (rule: CategoryRule, t: Transaction): Chosen => ({
   auto_confirm: rule.auto_confirm,
   rule_id: rule.id,
   categorizer: "rules",
-  ...(rule.part ? { part: rule.part } : {}),
   ...(rule.fund ? { fund: rule.fund } : {}),
 });
 
@@ -191,7 +189,7 @@ export async function coveredBy(services: Services, rule: CategoryRule) {
       after.length === t.postings.length &&
       after.every((p, i) => p.account === t.postings[i]!.account) &&
       (!rule.payee || t.payee === rule.payee) &&
-      (!rule.fund || !!t.funds?.length);
+      (!rule.fund || t.postings.some((p) => p.fund));
     return unchanged ? [] : [{ t, incoming }];
   });
 }

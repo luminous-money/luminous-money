@@ -8,6 +8,9 @@ import { checkBalance, memoOf, unresolved } from "../lib/split.js";
 import { AccountPicker, type AccountCreation } from "./AccountPicker.js";
 import { SelectBar, type BulkAction } from "./SelectBar.js";
 import { tagChangeSaid, TagChips, TagInput, type TagChoice } from "./Tags.js";
+import { useFundBook } from "./Funds.js";
+import { inherited, pickable } from "../lib/funds.js";
+import { ownerOf, typeOf, UNALLOCATED } from "../../shared/funds.js";
 import { toast } from "sonner";
 
 /** A posting being edited. The amount stays a raw string until it's valid; anything the form
@@ -24,6 +27,9 @@ type Row = {
   tolerance: string;
   /** Its tags: a split's own. */
   tags: string[];
+  /** The fund named on it (what pays for it, or what the money is); "" for what its account
+   * belongs to. */
+  fund: string;
   original: Partial<Posting>;
 };
 
@@ -42,6 +48,7 @@ function toRows(postings: Split[], currency: string): Row[] {
     currency: p.units?.currency ?? currency,
     tolerance: tolerance ?? "",
     tags: p.tags ?? [],
+    fund: p.fund ?? "",
     original: p,
   }));
 }
@@ -60,6 +67,7 @@ function toPostings(rows: Row[]): Split[] {
     account: r.account,
     units: r.number.trim() ? { number: r.number.trim(), currency: r.currency.trim() } : null,
     tags: r.tags,
+    fund: r.fund || null,
     ...(r.tolerance.trim() ? { tolerance: r.tolerance.trim() } : {}),
   }));
 }
@@ -104,6 +112,7 @@ const blankRow = (currency: string): Row => ({
   currency,
   tolerance: "",
   tags: [],
+  fund: "",
   original: {},
 });
 
@@ -125,6 +134,7 @@ export function SplitsFieldset({
   tags,
   disabled,
   tolerances = false,
+  funds,
 }: {
   splits: Splits;
   /** Accounts the splits can use. */
@@ -137,6 +147,8 @@ export function SplitsFieldset({
   /** Edit each split's match tolerance (schedules): how far a bank's amount may be from it, either
    * way, and still match. */
   tolerances?: boolean;
+  /** Edit each split's fund: the book's, as of the transaction's date. */
+  funds?: { book: string; date: string };
 }) {
   const { rows, setRows, currency, balance } = splits;
   // The split being edited: one of the rows, or a new one ("+ Add split").
@@ -218,7 +230,7 @@ export function SplitsFieldset({
                   else setEditing({ row: r, isNew: false });
                 }}
                 {...(selection.selecting ? { role: "checkbox", "aria-checked": selected } : {})}
-                aria-label={`Split: ${[r.memo.trim(), r.account || "no account", amountOf(r, auto), ...r.tags.map((t) => `#${t}`)].filter(Boolean).join(", ")}`}
+                aria-label={`Split: ${[r.memo.trim(), r.account || "no account", amountOf(r, auto), r.fund && `fund ${r.fund}`, ...r.tags.map((t) => `#${t}`)].filter(Boolean).join(", ")}`}
               >
                 {/* Every split has the memo's line, a faint "Memo" without one, so they're
                     spaced alike. */}
@@ -228,6 +240,13 @@ export function SplitsFieldset({
                   ) : (
                     <span className="split-memo placeholder" aria-hidden="true">
                       Memo
+                    </span>
+                  )}
+                  {r.fund && (
+                    <span className="tags fund-chips">
+                      <span className="tag fund-chip both">
+                        <span className="fund-chip-name">{r.fund}</span>
+                      </span>
                     </span>
                   )}
                   <TagChips tags={r.tags} />
@@ -274,6 +293,7 @@ export function SplitsFieldset({
           tags={tags}
           disabled={disabled}
           tolerances={tolerances}
+          funds={funds}
           canDelete={rows.length > 1}
           onSave={(row) => {
             setRows((all) =>
@@ -302,8 +322,72 @@ function amountOf(r: Row, auto: { number: string; currency: string } | null | un
 }
 
 /**
- * One split, everything about it: what it is (its memo), its account, its amount, its tags, and a
- * schedule's match tolerance. Save (or Enter) puts it back in the transaction being edited;
+ * A split's fund: what pays for it (an expense), what gets it (income), or what the money is (an
+ * account's split). Blank, it's what its account belongs to, said beside ("Baby, from
+ * Expenses:Baby"). A split in an account that belongs to a fund is that fund's, always: the
+ * expense's split is where another fund is named. Shown once the book has a budget or goal.
+ */
+function FundField({
+  book,
+  date,
+  account,
+  value,
+  disabled,
+  onChange,
+}: {
+  book: string;
+  date: string;
+  account: string;
+  value: string;
+  disabled?: boolean;
+  onChange: (fund: string) => void;
+}) {
+  const { listing, book: fundBook } = useFundBook(book);
+  if (!listing || !fundBook || (!listing.funds.length && !value)) return null;
+  const type = account ? typeOf(fundBook, account) : null;
+  const onSheet = type === "asset" || type === "liability";
+  const blank = inherited(fundBook, account, date);
+  const owner = onSheet && account ? ownerOf(fundBook.links, account, date) : null;
+  if (owner && owner.fund !== UNALLOCATED && !value)
+    return (
+      <p className="small muted split-fund">
+        Fund: {owner.fund}, as {owner.from} belongs to it. Name another fund on what it pays for.
+      </p>
+    );
+  return (
+    <label className="split-fund">
+      Fund
+      <select
+        aria-label="Fund"
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value="">
+          {blank ? `${blank}` : onSheet ? UNALLOCATED : `None: ${UNALLOCATED} pays`} (by its
+          account)
+        </option>
+        <option value={UNALLOCATED}>{UNALLOCATED}</option>
+        {pickable(listing, undefined, value).map((f) => (
+          <option key={f.name} value={f.name}>
+            {f.name}
+          </option>
+        ))}
+      </select>
+      <span className="small muted">
+        {type === "expense"
+          ? "What pays for it."
+          : type === "income"
+            ? "What gets it."
+            : "What this money is: set aside for a goal, say."}
+      </span>
+    </label>
+  );
+}
+
+/**
+ * One split, everything about it: what it is (its memo), its account, its amount, its fund, its
+ * tags, and a schedule's match tolerance. Save (or Enter) puts it back in the transaction being edited;
  * Cancel (or Escape) leaves it as it was. Full screen on phones.
  */
 function SplitEditor({
@@ -315,6 +399,7 @@ function SplitEditor({
   tags,
   disabled,
   tolerances,
+  funds,
   canDelete,
   onSave,
   onDelete,
@@ -328,6 +413,7 @@ function SplitEditor({
   tags: readonly TagChoice[];
   disabled?: boolean;
   tolerances: boolean;
+  funds?: { book: string; date: string };
   /** Whether it can be deleted (not a transaction's only split). */
   canDelete: boolean;
   onSave: (row: Row) => void;
@@ -455,6 +541,16 @@ function SplitEditor({
             <p className="muted small">
               Has a {draft.original.cost ? "cost basis" : "price"}; kept as is.
             </p>
+          )}
+          {funds && (
+            <FundField
+              book={funds.book}
+              date={funds.date}
+              account={draft.account}
+              value={draft.fund}
+              disabled={disabled}
+              onChange={(fund) => change({ fund })}
+            />
           )}
           <div className="field">
             <span>Tags</span>

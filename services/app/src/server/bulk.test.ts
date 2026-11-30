@@ -127,13 +127,21 @@ describe("bulk edits", () => {
     ]);
   });
 
-  it("sets or clears a fund", async () => {
+  it("names a fund on what each one paid for, or clears it", async () => {
+    ledger.fundList = [{ name: "Travel", kind: "budget" }];
     const a = spend("A").id;
-    expect(await run([a], { op: "fund", fund: "Unallocated" })).toMatchObject({ unchanged: 1 });
+    const funds = () =>
+      ledger.transactions.find((t) => t.id === a)!.postings.map((p) => p.fund ?? null);
+    expect(await run([a], { op: "fund", fund: null })).toMatchObject({ unchanged: 1 });
     await run([a], { op: "fund", fund: "Travel" });
-    expect(ledger.transactions.find((t) => t.id === a)!.funds).toEqual([
-      { fund: "Travel", amount: { number: "-5.00", currency: "USD" } },
-    ]);
+    expect(funds()).toEqual([null, "Travel"]);
+    await run([a], { op: "fund", fund: "unallocated" });
+    expect(funds()).toEqual([null, "Unallocated"]);
+    await run([a], { op: "fund", fund: null });
+    expect(funds()).toEqual([null, null]);
+    await expect(run([a], { op: "fund", fund: "Nope" })).rejects.toThrow(
+      "there's no active fund called Nope"
+    );
   });
 });
 

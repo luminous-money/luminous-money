@@ -376,8 +376,14 @@ test("what counts as spending shows on its expense account, and in the breakdown
   await expect(housing).not.toContainText("Lender");
 });
 
-test("Reports can leave out what's excluded from budgets", async ({ page }) => {
+test("Reports can leave out what goals paid for, and break spending down by fund", async ({
+  page,
+}) => {
   const { book, session, account } = await withHistory(page);
+  await session.ledger.POST("/api/ledger/v1/books/{book_id}/funds", {
+    params: { path: { book_id: book } },
+    body: { name: "Roof", kind: "goal", muted: false },
+  });
   await session.ledger.POST("/api/ledger/v1/books/{book_id}/transactions", {
     params: { path: { book_id: book } },
     body: {
@@ -385,10 +391,9 @@ test("Reports can leave out what's excluded from budgets", async ({ page }) => {
       flag: "*",
       payee: "Roofer",
       narration: "",
-      meta: { budget: false },
       postings: [
         { account, units: { number: "-5000.00", currency: "USD" } },
-        { account: RENT, units: { number: "5000.00", currency: "USD" } },
+        { account: RENT, units: { number: "5000.00", currency: "USD" }, fund: "Roof" },
       ],
     },
   });
@@ -401,14 +406,21 @@ test("Reports can leave out what's excluded from budgets", async ({ page }) => {
   const largest = page.getByRole("region", { name: "Largest transactions" });
   await expect(largest).toContainText("Roofer");
 
-  await page.getByLabel("Leave out what's excluded from budgets").check();
-  await expect(page).toHaveURL(/budgeted=only/);
+  await page.getByLabel("Leave out what goals paid for").check();
+  await expect(page).toHaveURL(/goals=without/);
   await expect(categories).not.toContainText("Housing");
   await expect(categories).toContainText("Food");
   await expect(largest).not.toContainText("Roofer");
   await expect(
     breakdown.getByRole("list", { name: "Transactions under Expenses" })
   ).not.toContainText("Roofer");
+
+  // By fund: what Roof paid, and what Unallocated did.
+  await page.getByLabel("Leave out what goals paid for").uncheck();
+  await breakdown.getByRole("radio", { name: "Funds" }).click();
+  await expect(page).toHaveURL(/side=funds/);
+  await expect(categories).toContainText("Roof");
+  await expect(categories).toContainText("Unallocated");
 });
 
 test("an expense account's page shows what its periods typically come to", async ({ page }) => {

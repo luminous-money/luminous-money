@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 
 import { AccountPicker } from "../components/AccountPicker.js";
-import { DefaultFundCard } from "../components/DefaultFund.js";
+import { BelongsToCard } from "../components/BelongsTo.js";
 import { Info } from "../components/Info.js";
 import { NewAccountField } from "../components/NewAccountField.js";
 import { displayName } from "../lib/accounts.js";
@@ -754,19 +754,19 @@ function Reread({ book, linkId }: { book: string; linkId: string }) {
   );
 }
 
-/** A linked account's default fund (Funds B), folded away: "Default fund: Retirement". So a newly
- * linked IRA or HSA can be its fund's from the start. Only when the book has funds. */
+/** What a linked account belongs to, folded away: "Belongs to: Retirement". So a newly linked IRA
+ * or HSA can be its goal's from the start. Only when the book has funds. */
 function LinkedDefault({ book, account }: { book: string; account: string }) {
   const listing = useFunds(book).data;
   if (!listing || !listing.funds.some((f) => !f.archived)) return null;
-  const current = (listing.defaults ?? [])
+  const current = (listing.owners ?? [])
     .filter((d) => d.account === account && d.date <= today())
     .sort((a, b) => a.date.localeCompare(b.date))
     .at(-1);
   return (
     <details className="small linked-default">
-      <summary>Default fund: {current?.fund ?? "none"}</summary>
-      <DefaultFundCard book={book} account={account} bare />
+      <summary>Belongs to: {current?.fund ?? "none of its own"}</summary>
+      <BelongsToCard book={book} account={account} bare />
     </details>
   );
 }

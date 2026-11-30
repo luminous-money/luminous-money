@@ -67,12 +67,6 @@
             "description": "A human name, from `display-name` metadata if set.",
             "title": "Display Name"
           },
-          "divided": {
-            "default": false,
-            "description": "A divided account: a node that's one real account (at a bank, say), its sub-accounts dividing what's in it. It's reconciled and linked as one; they can't be themselves.",
-            "title": "Divided",
-            "type": "boolean"
-          },
           "implicit": {
             "default": false,
             "description": "Never opened: a top-level account, or a parent that exists because accounts exist under it. Always a node.",
@@ -87,18 +81,6 @@
             ],
             "title": "Kind",
             "type": "string"
-          },
-          "main_part": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "A divided account's part that what comes in from the bank or a file lands in (M15).",
-            "title": "Main Part"
           },
           "name": {
             "title": "Name",
@@ -373,7 +355,7 @@
                 "type": "null"
               }
             ],
-            "description": "An asset or liability account's payment cards (a divided account's on the whole); each card is one account's.",
+            "description": "An asset or liability account's payment cards; each card is one account's.",
             "title": "Cards"
           },
           "description": {
@@ -401,30 +383,6 @@
             ],
             "description": "A human name; None or \"\": the name's last part.",
             "title": "Display Name"
-          },
-          "divided": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "An asset or liability node: make it a divided account, one real account its sub-accounts divide (they can't be reconciled, linked or divided themselves).",
-            "title": "Divided"
-          },
-          "main_part": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "A divided account's main part: one of its parts, where what comes in lands.",
-            "title": "Main Part"
           },
           "outflow": {
             "anyOf": [
@@ -578,12 +536,6 @@
             "description": "A human name, from `display-name` metadata if set.",
             "title": "Display Name"
           },
-          "divided": {
-            "default": false,
-            "description": "A divided account: a node that's one real account (at a bank, say), its sub-accounts dividing what's in it. It's reconciled and linked as one; they can't be themselves.",
-            "title": "Divided",
-            "type": "boolean"
-          },
           "gain": {
             "anyOf": [
               {
@@ -609,18 +561,6 @@
             ],
             "title": "Kind",
             "type": "string"
-          },
-          "main_part": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "A divided account's part that what comes in from the bank or a file lands in (M15).",
-            "title": "Main Part"
           },
           "name": {
             "title": "Name",
@@ -979,173 +919,40 @@
         "title": "BookPatch",
         "type": "object"
       },
-      "Budget": {
-        "description": "One version of an account's budget: an amount per period, from `start` until its next version.",
-        "properties": {
-          "account": {
-            "title": "Account",
-            "type": "string"
-          },
-          "amount": {
-            "$ref": "#/components/schemas/Amount"
-          },
-          "every": {
-            "title": "Every",
-            "type": "integer"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "start": {
-            "format": "date",
-            "title": "Start",
-            "type": "string"
-          },
-          "target": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Amount"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Its marker, if set: per period, as `amount` is."
-          },
-          "unit": {
-            "enum": [
-              "day",
-              "week",
-              "month",
-              "year"
-            ],
-            "title": "Unit",
-            "type": "string"
-          },
-          "updated_at": {
-            "title": "Updated At",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "account",
-          "start",
-          "amount",
-          "every",
-          "unit",
-          "updated_at"
-        ],
-        "title": "Budget",
-        "type": "object"
-      },
-      "BudgetIn": {
-        "additionalProperties": false,
-        "properties": {
-          "amount": {
-            "description": "Per period, in the operating currency. 0 ends the budget from `start`.",
-            "pattern": "^-?\\d+(\\.\\d+)?$",
-            "title": "Amount",
-            "type": "string"
-          },
-          "every": {
-            "default": 1,
-            "maximum": 1000.0,
-            "minimum": 1.0,
-            "title": "Every",
-            "type": "integer"
-          },
-          "start": {
-            "description": "Its first period's first day, where its periods count from. The account's version starting then is replaced.",
-            "format": "date",
-            "title": "Start",
-            "type": "string"
-          },
-          "target": {
-            "anyOf": [
-              {
-                "pattern": "^-?\\d+(\\.\\d+)?$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Optional, on a spending budget: a marker on its bar, short of the whole amount (more than 0, no more than `amount`), where the bar turns amber. Only shown; what's left is still against `amount`. Left out, the version has none.",
-            "title": "Target"
-          },
-          "unit": {
-            "enum": [
-              "day",
-              "week",
-              "month",
-              "year"
-            ],
-            "title": "Unit",
-            "type": "string"
-          },
-          "updated_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "When a version starts on `start` already: the `updated_at` read (409 when stale).",
-            "title": "Updated At"
-          }
-        },
-        "required": [
-          "start",
-          "amount",
-          "unit"
-        ],
-        "title": "BudgetIn",
-        "type": "object"
-      },
       "BudgetLine": {
+        "description": "A budget this period.",
         "properties": {
-          "account": {
-            "title": "Account",
-            "type": "string"
+          "accounts": {
+            "description": "The expense accounts it owns today.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Accounts",
+            "type": "array"
           },
           "budget": {
             "$ref": "#/components/schemas/Amount",
-            "description": "Per period, or per month with `basis=month`."
+            "description": "Its amount per period, or per month with `basis=month`."
           },
-          "kind": {
-            "description": "An expense budget is a limit; any other, a goal.",
-            "enum": [
-              "limit",
-              "goal"
-            ],
-            "title": "Kind",
+          "carried": {
+            "$ref": "#/components/schemas/Amount",
+            "description": "What it had when the period began, before its refill (what rolled over)."
+          },
+          "covered": {
+            "$ref": "#/components/schemas/Amount",
+            "description": "What Unallocated put in this period when it went below zero."
+          },
+          "fund": {
+            "title": "Fund",
             "type": "string"
           },
           "left": {
-            "$ref": "#/components/schemas/Amount"
+            "$ref": "#/components/schemas/Amount",
+            "description": "What it holds on `on`."
           },
-          "other": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BudgetOther"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "When budgets under it take some of it."
-          },
-          "other_currencies": {
-            "description": "Flows in other currencies, which don't count.",
-            "items": {
-              "$ref": "#/components/schemas/Amount"
-            },
-            "title": "Other Currencies",
-            "type": "array"
+          "muted": {
+            "title": "Muted",
+            "type": "boolean"
           },
           "period_end": {
             "description": "The day after the period's last.",
@@ -1158,17 +965,9 @@
             "title": "Period Start",
             "type": "string"
           },
-          "problems": {
-            "description": "More than a budget over it (after a move), or over-allocated.",
-            "items": {
-              "type": "string"
-            },
-            "title": "Problems",
-            "type": "array"
-          },
           "spent": {
             "$ref": "#/components/schemas/Amount",
-            "description": "The account's flow over the period, its subtree and unconfirmed transactions included, as it reads: spent, earned, put in or paid down."
+            "description": "What it paid for this period (refunds back), unconfirmed included, read through the lens."
           },
           "target": {
             "anyOf": [
@@ -1179,61 +978,47 @@
                 "type": "null"
               }
             ],
-            "description": "The version's target, restated as `budget` is; None without one."
-          },
-          "type": {
-            "anyOf": [
-              {
-                "enum": [
-                  "asset",
-                  "liability",
-                  "equity",
-                  "income",
-                  "expense"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Type"
+            "description": "Its target, restated as `budget` is."
           },
           "unconfirmed": {
             "$ref": "#/components/schemas/Amount",
             "description": "The part of `spent` not yet confirmed."
           },
           "version": {
-            "$ref": "#/components/schemas/Budget",
+            "$ref": "#/components/schemas/FundBudgetVersion",
             "description": "The version in force."
           }
         },
         "required": [
-          "account",
-          "type",
-          "kind",
+          "fund",
+          "muted",
+          "accounts",
           "version",
           "period_start",
           "period_end",
           "budget",
+          "carried",
           "spent",
           "unconfirmed",
-          "left",
-          "other_currencies",
-          "other",
-          "problems"
+          "covered",
+          "left"
         ],
         "title": "BudgetLine",
         "type": "object"
       },
       "BudgetOther": {
-        "description": "What a budgeted node keeps for itself: its budget less the budgets under it, and its flow less theirs.",
+        "description": "What no budget pays for: the monthly total less the budgets, and what Unallocated paid for.",
         "properties": {
           "budget": {
-            "$ref": "#/components/schemas/Amount"
-          },
-          "left": {
-            "$ref": "#/components/schemas/Amount"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The monthly total less the budgets per month; None without a total."
           },
           "spent": {
             "$ref": "#/components/schemas/Amount"
@@ -1241,8 +1026,7 @@
         },
         "required": [
           "budget",
-          "spent",
-          "left"
+          "spent"
         ],
         "title": "BudgetOther",
         "type": "object"
@@ -1257,8 +1041,17 @@
             "title": "Basis",
             "type": "string"
           },
+          "lens": {
+            "description": "How spending is read: outflows when any account counts as spending.",
+            "enum": [
+              "outflows",
+              "expenses"
+            ],
+            "title": "Lens",
+            "type": "string"
+          },
           "lines": {
-            "description": "Every budget in force, by account.",
+            "description": "Every budget with an amount in force, by name.",
             "items": {
               "$ref": "#/components/schemas/BudgetLine"
             },
@@ -1271,19 +1064,13 @@
             "type": "string"
           },
           "summary": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BudgetSummary"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/BudgetSummary"
           }
         },
         "required": [
           "on",
           "basis",
+          "lens",
           "lines",
           "summary"
         ],
@@ -1291,24 +1078,42 @@
         "type": "object"
       },
       "BudgetSummary": {
-        "description": "The highest-level expense budgets, per month, against this calendar month's spending under them.",
+        "description": "This calendar month: the monthly total, the budgets and Other. Goals' spending isn't on it.",
         "properties": {
-          "budget": {
-            "$ref": "#/components/schemas/Amount"
+          "budgets": {
+            "$ref": "#/components/schemas/Amount",
+            "description": "Every budget, per month."
           },
           "month_start": {
             "format": "date",
             "title": "Month Start",
             "type": "string"
           },
+          "other": {
+            "$ref": "#/components/schemas/BudgetOther"
+          },
           "spent": {
-            "$ref": "#/components/schemas/Amount"
+            "$ref": "#/components/schemas/Amount",
+            "description": "What budgets and Unallocated paid for this month."
+          },
+          "total": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The monthly total in force; None without one."
           }
         },
         "required": [
           "month_start",
-          "budget",
-          "spent"
+          "total",
+          "budgets",
+          "spent",
+          "other"
         ],
         "title": "BudgetSummary",
         "type": "object"
@@ -1536,6 +1341,26 @@
             "description": "`!`: a split still to confirm (M16).",
             "title": "Flag"
           },
+          "fund": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The fund named on it (its `fund:`), if any.",
+            "title": "Fund"
+          },
+          "funds": {
+            "description": "On an expense or income split (and one the outflows lens adds): who pays or gets it, a fund or Unallocated, as the stream's lens reads it.",
+            "items": {
+              "$ref": "#/components/schemas/FundShare"
+            },
+            "title": "Funds",
+            "type": "array"
+          },
           "memo": {
             "anyOf": [
               {
@@ -1592,12 +1417,6 @@
       "CompactTransaction": {
         "description": "A transaction with only what categorizers use: who, when, and where the money went.",
         "properties": {
-          "budgeted": {
-            "default": true,
-            "description": "False with `budget: FALSE`: kept out of budgets (M11).",
-            "title": "Budgeted",
-            "type": "boolean"
-          },
           "date": {
             "format": "date",
             "title": "Date",
@@ -1608,7 +1427,7 @@
             "type": "string"
           },
           "funds": {
-            "description": "Its fund lines (Funds A).",
+            "description": "What it does to each fund (Unallocated left out), all its splits together.",
             "items": {
               "$ref": "#/components/schemas/FundLine"
             },
@@ -1742,6 +1561,30 @@
         "title": "Cost",
         "type": "object"
       },
+      "Cover": {
+        "description": "Unallocated putting into a fund what spending took it below zero by, at that day's end.",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/Amount"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "fund": {
+            "title": "Fund",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fund",
+          "date",
+          "amount"
+        ],
+        "title": "Cover",
+        "type": "object"
+      },
       "DayBalance": {
         "properties": {
           "balance": {
@@ -1869,64 +1712,6 @@
         "title": "Directive",
         "type": "object"
       },
-      "DivideIn": {
-        "additionalProperties": false,
-        "description": "Divide an account (M15): it becomes a divided account of the same name, everything that was\nits own going to its main part, and the other parts given their amounts by one transfer.",
-        "properties": {
-          "date": {
-            "description": "When the other parts get their amounts.",
-            "format": "date",
-            "title": "Date",
-            "type": "string"
-          },
-          "main": {
-            "default": "General",
-            "description": "The main part's name (one segment), where its history goes.",
-            "title": "Main",
-            "type": "string"
-          },
-          "parts": {
-            "items": {
-              "$ref": "#/components/schemas/DividePart"
-            },
-            "title": "Parts",
-            "type": "array"
-          },
-          "updated_at": {
-            "description": "The `updated_at` this edit was based on. If the stored one differs, the edit is refused with 409 Conflict.",
-            "title": "Updated At",
-            "type": "string"
-          }
-        },
-        "required": [
-          "date",
-          "updated_at"
-        ],
-        "title": "DivideIn",
-        "type": "object"
-      },
-      "DividePart": {
-        "additionalProperties": false,
-        "properties": {
-          "amount": {
-            "description": "What it starts with, moved from the main part, as stored.",
-            "pattern": "^-?\\d+(\\.\\d+)?$",
-            "title": "Amount",
-            "type": "string"
-          },
-          "name": {
-            "description": "The part's name (one segment: \"Padding\"), under the account.",
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "amount"
-        ],
-        "title": "DividePart",
-        "type": "object"
-      },
       "DrawnLot": {
         "description": "A lot a sale draws on.",
         "properties": {
@@ -2010,10 +1795,10 @@
         "type": "object"
       },
       "Fund": {
-        "description": "A fund: money set aside for something. What it holds is its lines, its moves, and what\nthe accounts it's the default fund of give it.",
+        "description": "A budget (for spending: it refills) or a goal (for saving). What it holds is what its\nsplits, its accounts, its refills and moves give it.",
         "properties": {
           "accounts": {
-            "description": "The accounts it's the default fund of today.",
+            "description": "The accounts that belong to it today.",
             "items": {
               "type": "string"
             },
@@ -2032,6 +1817,17 @@
             ],
             "description": "When it was archived: out of the pickers, history kept.",
             "title": "Archived"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundBudgetVersion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A budget's version in force today, if it has an amount."
           },
           "created": {
             "anyOf": [
@@ -2058,7 +1854,7 @@
             "title": "Description"
           },
           "entries": {
-            "description": "How many transaction lines and moves it has: none, and it can be deleted.",
+            "description": "How much history it has: none, and it can be deleted.",
             "title": "Entries",
             "type": "integer"
           },
@@ -2069,6 +1865,20 @@
             },
             "title": "Holdings",
             "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "budget",
+              "goal"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "muted": {
+            "default": false,
+            "description": "Works, but kept out of the way: at the foot of its page, out of Reports.",
+            "title": "Muted",
+            "type": "boolean"
           },
           "name": {
             "title": "Name",
@@ -2083,7 +1893,7 @@
                 "type": "null"
               }
             ],
-            "description": "What it's working toward, shown as progress: nothing fills it."
+            "description": "A goal's: what it's working toward, shown as progress."
           },
           "unpriced": {
             "description": "Commodities it holds with no price.",
@@ -2112,6 +1922,7 @@
         },
         "required": [
           "name",
+          "kind",
           "holdings",
           "value",
           "entries"
@@ -2119,69 +1930,8 @@
         "title": "Fund",
         "type": "object"
       },
-      "FundArchive": {
-        "additionalProperties": false,
-        "properties": {
-          "date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "When; default today. What's left moves then.",
-            "title": "Date"
-          },
-          "to": {
-            "default": "Unallocated",
-            "description": "Where what's left goes: Unallocated, or an active fund.",
-            "title": "To",
-            "type": "string"
-          },
-          "updated_at": {
-            "description": "The `updated_at` this edit was based on. If the stored one differs, the edit is refused with 409 Conflict.",
-            "title": "Updated At",
-            "type": "string"
-          }
-        },
-        "required": [
-          "updated_at"
-        ],
-        "title": "FundArchive",
-        "type": "object"
-      },
-      "FundChange": {
-        "properties": {
-          "amounts": {
-            "description": "What it gains (positive) or loses, per commodity.",
-            "items": {
-              "$ref": "#/components/schemas/Amount"
-            },
-            "title": "Amounts",
-            "type": "array"
-          },
-          "fund": {
-            "title": "Fund",
-            "type": "string"
-          },
-          "value": {
-            "$ref": "#/components/schemas/Amount",
-            "description": "Those amounts at today's prices."
-          }
-        },
-        "required": [
-          "fund",
-          "amounts",
-          "value"
-        ],
-        "title": "FundChange",
-        "type": "object"
-      },
-      "FundDefault": {
-        "description": "From `date`, what changes in `account` (and under it) with no line saying otherwise is\n`fund`'s (Funds B). `fund` None: the account has none of its own from then on.",
+      "FundAccount": {
+        "description": "From `date`, `account` (and what's under it) belongs to `fund`. `fund` None: none of its own\nfrom then on; Unallocated: kept out of any.",
         "properties": {
           "account": {
             "title": "Account",
@@ -2219,11 +1969,11 @@
           "date",
           "updated_at"
         ],
-        "title": "FundDefault",
+        "title": "FundAccount",
         "type": "object"
       },
-      "FundDefaultEffect": {
-        "description": "What a default fund would do: each fund's change, and why it can't be saved, if it can't.",
+      "FundAccountEffect": {
+        "description": "What a belongs-to would do: each fund's change today, and why it can't be saved, if it can't.",
         "properties": {
           "changes": {
             "items": {
@@ -2247,10 +1997,10 @@
         "required": [
           "changes"
         ],
-        "title": "FundDefaultEffect",
+        "title": "FundAccountEffect",
         "type": "object"
       },
-      "FundDefaultIn": {
+      "FundAccountIn": {
         "additionalProperties": false,
         "properties": {
           "account": {
@@ -2272,7 +2022,7 @@
                 "type": "null"
               }
             ],
-            "description": "A fund, Unallocated, or null for none of its own.",
+            "description": "A budget (for an expense account), a goal (for any other), Unallocated, or null for none of its own.",
             "title": "Fund"
           }
         },
@@ -2281,10 +2031,10 @@
           "fund",
           "date"
         ],
-        "title": "FundDefaultIn",
+        "title": "FundAccountIn",
         "type": "object"
       },
-      "FundDefaultPatch": {
+      "FundAccountPatch": {
         "additionalProperties": false,
         "description": "Change only the fields given.",
         "properties": {
@@ -2320,12 +2070,12 @@
         "required": [
           "updated_at"
         ],
-        "title": "FundDefaultPatch",
+        "title": "FundAccountPatch",
         "type": "object"
       },
-      "FundDefaultPreview": {
+      "FundAccountPreview": {
         "additionalProperties": false,
-        "description": "A default fund to be made (no `id`) or changed (`id`), or one to be deleted (`delete`).",
+        "description": "A belongs-to to be made (no `id`) or changed (`id`), or one to be deleted (`delete`).",
         "properties": {
           "account": {
             "title": "Account",
@@ -2368,11 +2118,234 @@
           "account",
           "date"
         ],
-        "title": "FundDefaultPreview",
+        "title": "FundAccountPreview",
+        "type": "object"
+      },
+      "FundArchive": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When; default today. What's left moves then, and a budget's refills end.",
+            "title": "Date"
+          },
+          "to": {
+            "default": "Unallocated",
+            "description": "Where what's left goes: Unallocated, or an active fund.",
+            "title": "To",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "The `updated_at` this edit was based on. If the stored one differs, the edit is refused with 409 Conflict.",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "updated_at"
+        ],
+        "title": "FundArchive",
+        "type": "object"
+      },
+      "FundBudgetIn": {
+        "additionalProperties": false,
+        "description": "A version of a budget's amount, from `start`, replacing the one that starts then.",
+        "properties": {
+          "amount": {
+            "description": "Per period, in the operating currency: what it takes from Unallocated. 0 ends its refills.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "every": {
+            "default": 1,
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Every",
+            "type": "integer"
+          },
+          "leftover": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where what's left at a period's end goes: a fund; null for Unallocated. Ignored with `rollover`.",
+            "title": "Leftover"
+          },
+          "rollover": {
+            "default": false,
+            "description": "What's left at a period's end stays in it (else it goes to `leftover`).",
+            "title": "Rollover",
+            "type": "boolean"
+          },
+          "start": {
+            "description": "Its first period's first day, where its periods count from.",
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional: a marker on its bar, short of the whole amount (more than 0, no more than `amount`), where the bar turns amber. Only shown.",
+            "title": "Target"
+          },
+          "unit": {
+            "enum": [
+              "day",
+              "week",
+              "month",
+              "year"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a version starts on `start` already: the `updated_at` read.",
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "start",
+          "amount",
+          "unit"
+        ],
+        "title": "FundBudgetIn",
+        "type": "object"
+      },
+      "FundBudgetVersion": {
+        "description": "One version of a budget's amount: from `start` until its next one.",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/Amount"
+          },
+          "every": {
+            "title": "Every",
+            "type": "integer"
+          },
+          "fund": {
+            "title": "Fund",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "leftover": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where what's left goes; None: Unallocated (or it stays, with `rollover`).",
+            "title": "Leftover"
+          },
+          "rollover": {
+            "default": false,
+            "title": "Rollover",
+            "type": "boolean"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unit": {
+            "enum": [
+              "day",
+              "week",
+              "month",
+              "year"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "fund",
+          "start",
+          "amount",
+          "every",
+          "unit",
+          "updated_at"
+        ],
+        "title": "FundBudgetVersion",
+        "type": "object"
+      },
+      "FundChange": {
+        "properties": {
+          "amounts": {
+            "description": "What it gains (positive) or loses, per commodity.",
+            "items": {
+              "$ref": "#/components/schemas/Amount"
+            },
+            "title": "Amounts",
+            "type": "array"
+          },
+          "fund": {
+            "title": "Fund",
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/Amount",
+            "description": "Those amounts at today's prices."
+          }
+        },
+        "required": [
+          "fund",
+          "amounts",
+          "value"
+        ],
+        "title": "FundChange",
         "type": "object"
       },
       "FundEntry": {
-        "description": "One change to a fund: a transaction's line, or a move.",
+        "description": "One change to a fund: a transaction's, a move, or one worked out (a refill, what's left at a\nperiod's end, a cover, an account joining or leaving it).",
         "properties": {
           "amount": {
             "$ref": "#/components/schemas/Amount",
@@ -2400,14 +2373,25 @@
             "title": "Flag"
           },
           "id": {
-            "description": "The transaction's or the move's ID.",
-            "title": "Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The transaction's or the move's ID; None for one worked out.",
+            "title": "Id"
           },
           "kind": {
             "enum": [
               "transaction",
-              "move"
+              "move",
+              "refill",
+              "leftover",
+              "cover",
+              "joined"
             ],
             "title": "Kind",
             "type": "string"
@@ -2443,7 +2427,7 @@
                 "type": "null"
               }
             ],
-            "description": "A move's other side: where it came from, or went.",
+            "description": "A move's other side, where what's left went, or the account that joined.",
             "title": "Other"
           },
           "payee": {
@@ -2457,9 +2441,35 @@
             ],
             "title": "Payee"
           },
+          "reads": {
+            "anyOf": [
+              {
+                "enum": [
+                  "spent",
+                  "earned",
+                  "outflow",
+                  "masked",
+                  "moved"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A transaction's, how it reads: spent (or a refund back), earned, outflow (paid into an account that counts as spending: spent under outflows, moved under expenses), masked (spent out of one: spent under expenses only), or moved.",
+            "title": "Reads"
+          },
           "updated_at": {
-            "title": "Updated At",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "required": [
@@ -2467,8 +2477,7 @@
           "kind",
           "date",
           "amount",
-          "balance",
-          "updated_at"
+          "balance"
         ],
         "title": "FundEntry",
         "type": "object"
@@ -2557,6 +2566,20 @@
             ],
             "title": "Description"
           },
+          "kind": {
+            "default": "goal",
+            "enum": [
+              "budget",
+              "goal"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "muted": {
+            "default": false,
+            "title": "Muted",
+            "type": "boolean"
+          },
           "name": {
             "maxLength": 60,
             "minLength": 1,
@@ -2571,7 +2594,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "A goal's."
           }
         },
         "required": [
@@ -2581,16 +2605,13 @@
         "type": "object"
       },
       "FundLine": {
-        "additionalProperties": false,
-        "description": "What a transaction does to one fund (Funds A): `+` puts money into it, `-` takes it out.\nUnallocated is never a line: it's what isn't in a fund.",
+        "description": "What a transaction does to one fund, all its splits together: `+` into it, `-` out of it.",
         "properties": {
           "amount": {
             "$ref": "#/components/schemas/Amount",
             "description": "Signed: positive into the fund, negative out of it."
           },
           "fund": {
-            "maxLength": 60,
-            "minLength": 1,
             "title": "Fund",
             "type": "string"
           }
@@ -2810,6 +2831,17 @@
             ],
             "title": "Description"
           },
+          "muted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Muted"
+          },
           "target": {
             "anyOf": [
               {
@@ -2854,6 +2886,25 @@
         "title": "FundRename",
         "type": "object"
       },
+      "FundShare": {
+        "description": "Who pays (or gets) part of an expense or income split: a fund, or Unallocated.",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/Amount",
+            "description": "Signed as the split is: spending positive, income negative."
+          },
+          "fund": {
+            "title": "Fund",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fund",
+          "amount"
+        ],
+        "title": "FundShare",
+        "type": "object"
+      },
       "FundVersion": {
         "additionalProperties": false,
         "properties": {
@@ -2872,18 +2923,18 @@
       "Funds": {
         "description": "Every fund, and what's left: Unallocated is net worth less every fund.",
         "properties": {
+          "budgets": {
+            "description": "Every budget's versions, by fund and start.",
+            "items": {
+              "$ref": "#/components/schemas/FundBudgetVersion"
+            },
+            "title": "Budgets",
+            "type": "array"
+          },
           "currency": {
             "description": "The book's operating currency, what values are in.",
             "title": "Currency",
             "type": "string"
-          },
-          "defaults": {
-            "description": "Every account's default funds, by account and date.",
-            "items": {
-              "$ref": "#/components/schemas/FundDefault"
-            },
-            "title": "Defaults",
-            "type": "array"
           },
           "funds": {
             "description": "Active funds by name, then archived ones.",
@@ -2901,6 +2952,26 @@
             "format": "date",
             "title": "On",
             "type": "string"
+          },
+          "owners": {
+            "description": "Every account's belongs-to, by account and date.",
+            "items": {
+              "$ref": "#/components/schemas/FundAccount"
+            },
+            "title": "Owners",
+            "type": "array"
+          },
+          "pooled": {
+            "description": "The accounts no fund owns (the top-most of each), valued: where Unallocated sits.",
+            "items": {
+              "$ref": "#/components/schemas/PooledAccount"
+            },
+            "title": "Pooled",
+            "type": "array"
+          },
+          "set_aside": {
+            "$ref": "#/components/schemas/Amount",
+            "description": "What funds hold besides their own accounts: Unallocated is the pooled accounts less this."
           },
           "unallocated": {
             "$ref": "#/components/schemas/Amount",
@@ -2928,6 +2999,7 @@
           "currency",
           "net_worth",
           "unallocated",
+          "set_aside",
           "funds"
         ],
         "title": "Funds",
@@ -3162,10 +3234,6 @@
       "JournalRow": {
         "description": "One transaction in the book's journal (every account's), compactly.",
         "properties": {
-          "budgeted": {
-            "title": "Budgeted",
-            "type": "boolean"
-          },
           "date": {
             "format": "date",
             "title": "Date",
@@ -3176,7 +3244,7 @@
             "type": "string"
           },
           "funds": {
-            "description": "Its fund lines (Funds A).",
+            "description": "What it does to each fund (Unallocated left out), all its splits together.",
             "items": {
               "$ref": "#/components/schemas/FundLine"
             },
@@ -3247,7 +3315,6 @@
           "flag",
           "payee",
           "narration",
-          "budgeted",
           "postings",
           "updated_at"
         ],
@@ -3360,7 +3427,7 @@
             "type": "string"
           },
           "funds": {
-            "description": "Its fund lines (Funds A).",
+            "description": "What it does to each fund (Unallocated left out), all its splits together.",
             "items": {
               "$ref": "#/components/schemas/FundLine"
             },
@@ -3383,7 +3450,7 @@
             "title": "Narration"
           },
           "parts": {
-            "description": "A node's ledger (a divided account's, say): each of its postings to an account under it (M15).",
+            "description": "A node's ledger: each of its postings to an account under it (M15).",
             "items": {
               "$ref": "#/components/schemas/CompactPosting"
             },
@@ -3677,6 +3744,24 @@
         "title": "OpeningHolding",
         "type": "object"
       },
+      "PooledAccount": {
+        "description": "An account no fund owns: where Unallocated's money sits, with what funds hold that isn't theirs.",
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/Amount"
+          }
+        },
+        "required": [
+          "account",
+          "value"
+        ],
+        "title": "PooledAccount",
+        "type": "object"
+      },
       "Posting": {
         "additionalProperties": false,
         "properties": {
@@ -3706,6 +3791,19 @@
               }
             ],
             "title": "Flag"
+          },
+          "fund": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The fund it's for (a budget, a goal, or Unallocated): on an expense or income, the fund that pays or gets it; on an account's split, what that money is. Blank: what its account belongs to. Refused on a split in an account that belongs to a fund (that's the owner's). In the books, its `fund:`; checked only when it changes.",
+            "title": "Fund"
           },
           "meta": {
             "additionalProperties": {
@@ -4474,6 +4572,70 @@
         "title": "ShortTransaction",
         "type": "object"
       },
+      "SpendingTotal": {
+        "description": "A version of the monthly total (Expenses' own budget): Other is it less the budgets.",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/Amount"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "start",
+          "amount",
+          "updated_at"
+        ],
+        "title": "SpendingTotal",
+        "type": "object"
+      },
+      "SpendingTotalIn": {
+        "additionalProperties": false,
+        "description": "The monthly total: about how much the household spends a month, from `start`.",
+        "properties": {
+          "amount": {
+            "description": "Per month, in the operating currency. 0 ends it.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a version starts on `start` already: the `updated_at` read.",
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "start",
+          "amount"
+        ],
+        "title": "SpendingTotalIn",
+        "type": "object"
+      },
       "TagUse": {
         "description": "A tag the book's splits have (M17): a tag exists while one does.",
         "properties": {
@@ -4559,20 +4721,17 @@
             ],
             "title": "Fees"
           },
-          "funds": {
+          "from_fund": {
             "anyOf": [
               {
-                "items": {
-                  "$ref": "#/components/schemas/FundLine"
-                },
-                "type": "array"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The trade's fund lines (Funds B), checked as any transaction's are.",
-            "title": "Funds"
+            "description": "The fund its side going out is (the cash a buy pays, the shares a sale gives): its split's `fund`.",
+            "title": "From Fund"
           },
           "holding_account": {
             "anyOf": [
@@ -4633,6 +4792,18 @@
             ],
             "description": "Per unit, in the operating currency.",
             "title": "Price"
+          },
+          "to_fund": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The fund its side coming in is (the shares a buy gets, a sale's or dividend's cash).",
+            "title": "To Fund"
           },
           "units": {
             "anyOf": [
@@ -4710,21 +4881,6 @@
             "minLength": 1,
             "title": "Flag",
             "type": "string"
-          },
-          "funds": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/FundLine"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Its fund lines (Funds A). Money in goes to funds (`+`), money out comes from them (`-`), and a transfer puts money toward them (`+`, and with More options `-` too); together they're no more than the transaction. Checked only when they change.",
-            "title": "Funds"
           },
           "id": {
             "title": "Id",
@@ -4860,21 +5016,6 @@
             ],
             "title": "Flag"
           },
-          "funds": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/FundLine"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Replaces all its fund lines (Funds A); [] or null clears them.",
-            "title": "Funds"
-          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -4989,21 +5130,6 @@
             "title": "Flag",
             "type": "string"
           },
-          "funds": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/FundLine"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Its fund lines (Funds A). Money in goes to funds (`+`), money out comes from them (`-`), and a transfer puts money toward them (`+`, and with More options `-` too); together they're no more than the transaction. Checked only when they change.",
-            "title": "Funds"
-          },
           "links": {
             "items": {
               "type": "string"
@@ -5094,21 +5220,6 @@
               }
             ],
             "title": "Flag"
-          },
-          "funds": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/FundLine"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Replaces all its fund lines (Funds A); [] or null clears them.",
-            "title": "Funds"
           },
           "links": {
             "anyOf": [
@@ -5219,21 +5330,6 @@
             "minLength": 1,
             "title": "Flag",
             "type": "string"
-          },
-          "funds": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/FundLine"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Its fund lines (Funds A). Money in goes to funds (`+`), money out comes from them (`-`), and a transfer puts money toward them (`+`, and with More options `-` too); together they're no more than the transaction. Checked only when they change.",
-            "title": "Funds"
           },
           "links": {
             "items": {
@@ -5378,12 +5474,6 @@
             "description": "A human name, from `display-name` metadata if set.",
             "title": "Display Name"
           },
-          "divided": {
-            "default": false,
-            "description": "A divided account: a node that's one real account (at a bank, say), its sub-accounts dividing what's in it. It's reconciled and linked as one; they can't be themselves.",
-            "title": "Divided",
-            "type": "boolean"
-          },
           "implicit": {
             "default": false,
             "description": "Never opened: a top-level account, or a parent that exists because accounts exist under it. Always a node.",
@@ -5398,18 +5488,6 @@
             ],
             "title": "Kind",
             "type": "string"
-          },
-          "main_part": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "A divided account's part that what comes in from the bank or a file lands in (M15).",
-            "title": "Main Part"
           },
           "name": {
             "title": "Name",
@@ -6357,61 +6435,6 @@
         "summary": "Day Balances"
       }
     },
-    "/api/ledger/v1/books/{book_id}/accounts/{account}/divide": {
-      "post": {
-        "description": "Divide an asset or liability account (M15): a divided account of the same name, its\nhistory in its main part, the other parts given their amounts by one transfer.",
-        "operationId": "divide_account_api_ledger_v1_books__book_id__accounts__account__divide_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "account",
-            "required": true,
-            "schema": {
-              "title": "Account",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "book_id",
-            "required": true,
-            "schema": {
-              "title": "Book Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DivideIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Account"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "409": {
-            "description": "Stale version"
-          },
-          "422": {
-            "description": "Not allowed"
-          }
-        },
-        "summary": "Divide Account"
-      }
-    },
     "/api/ledger/v1/books/{book_id}/accounts/{account}/holdings": {
       "get": {
         "description": "What an account and everything under it holds: units, prices, value, cost basis, gains\nand lots per commodity.",
@@ -7344,53 +7367,9 @@
         "summary": "Attachment File"
       }
     },
-    "/api/ledger/v1/books/{book_id}/budgets": {
-      "get": {
-        "description": "Every version of every budget, by account, then start.",
-        "operationId": "list_budgets_api_ledger_v1_books__book_id__budgets_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "book_id",
-            "required": true,
-            "schema": {
-              "title": "Book Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/Budget"
-                  },
-                  "title": "Response List Budgets Api Ledger V1 Books  Book Id  Budgets Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Budgets"
-      }
-    },
     "/api/ledger/v1/books/{book_id}/budgets/status": {
       "get": {
-        "description": "Every budget in force, measured over its current period, with what's left.",
+        "description": "Every budget with an amount in force, measured over its current period (spent, carried\nin, covered, left), and this calendar month's total, budgets and Other.",
         "operationId": "budget_status_api_ledger_v1_books__book_id__budgets_status_get",
         "parameters": [
           {
@@ -7461,69 +7440,6 @@
           }
         },
         "summary": "Budget Status"
-      }
-    },
-    "/api/ledger/v1/books/{book_id}/budgets/{account}": {
-      "put": {
-        "description": "Set the account's budget from `start` on (an amount of 0 ends it). Refused if it would\nbe more than one above it, or less than one under it. None when ending it left nothing.",
-        "operationId": "put_budget_api_ledger_v1_books__book_id__budgets__account__put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "account",
-            "required": true,
-            "schema": {
-              "title": "Account",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "book_id",
-            "required": true,
-            "schema": {
-              "title": "Book Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BudgetIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/Budget"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ],
-                  "title": "Response Put Budget Api Ledger V1 Books  Book Id  Budgets  Account  Put"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "409": {
-            "description": "Stale version"
-          },
-          "422": {
-            "description": "Not allowed"
-          }
-        },
-        "summary": "Put Budget"
       }
     },
     "/api/ledger/v1/books/{book_id}/commodities": {
@@ -8046,10 +7962,10 @@
         "summary": "Export"
       }
     },
-    "/api/ledger/v1/books/{book_id}/fund-defaults": {
+    "/api/ledger/v1/books/{book_id}/fund-accounts": {
       "post": {
-        "description": "From a day, what changes in an account with no line saying otherwise is a fund's (a\nmanager). Refused if it would leave a fund below zero in a share.",
-        "operationId": "create_fund_default_api_ledger_v1_books__book_id__fund_defaults_post",
+        "description": "From a day, an account (and what's under it) belongs to a fund (a manager): a budget\nfor an expense account, a goal for any other, or Unallocated to keep it out. An asset's or\nliability's balance joins the fund that day. Refused if it would leave a fund below zero\nin a share.",
+        "operationId": "create_fund_account_api_ledger_v1_books__book_id__fund_accounts_post",
         "parameters": [
           {
             "in": "path",
@@ -8065,7 +7981,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FundDefaultIn"
+                "$ref": "#/components/schemas/FundAccountIn"
               }
             }
           },
@@ -8076,7 +7992,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FundDefault"
+                  "$ref": "#/components/schemas/FundAccount"
                 }
               }
             },
@@ -8089,13 +8005,13 @@
             "description": "Not allowed"
           }
         },
-        "summary": "Create Fund Default"
+        "summary": "Create Fund Account"
       }
     },
-    "/api/ledger/v1/books/{book_id}/fund-defaults/preview": {
+    "/api/ledger/v1/books/{book_id}/fund-accounts/preview": {
       "post": {
-        "description": "What making, changing or deleting a default fund would do to each fund.",
-        "operationId": "preview_fund_default_api_ledger_v1_books__book_id__fund_defaults_preview_post",
+        "description": "What making, changing or deleting a belongs-to would do to each fund today.",
+        "operationId": "preview_fund_account_api_ledger_v1_books__book_id__fund_accounts_preview_post",
         "parameters": [
           {
             "in": "path",
@@ -8111,7 +8027,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FundDefaultPreview"
+                "$ref": "#/components/schemas/FundAccountPreview"
               }
             }
           },
@@ -8122,7 +8038,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FundDefaultEffect"
+                  "$ref": "#/components/schemas/FundAccountEffect"
                 }
               }
             },
@@ -8135,19 +8051,19 @@
             "description": "Not allowed"
           }
         },
-        "summary": "Preview Fund Default"
+        "summary": "Preview Fund Account"
       }
     },
-    "/api/ledger/v1/books/{book_id}/fund-defaults/{default_id}": {
+    "/api/ledger/v1/books/{book_id}/fund-accounts/{link_id}": {
       "delete": {
-        "operationId": "delete_fund_default_api_ledger_v1_books__book_id__fund_defaults__default_id__delete",
+        "operationId": "delete_fund_account_api_ledger_v1_books__book_id__fund_accounts__link_id__delete",
         "parameters": [
           {
             "in": "path",
-            "name": "default_id",
+            "name": "link_id",
             "required": true,
             "schema": {
-              "title": "Default Id",
+              "title": "Link Id",
               "type": "string"
             }
           },
@@ -8183,17 +8099,17 @@
             "description": "Not allowed"
           }
         },
-        "summary": "Delete Fund Default"
+        "summary": "Delete Fund Account"
       },
       "patch": {
-        "operationId": "patch_fund_default_api_ledger_v1_books__book_id__fund_defaults__default_id__patch",
+        "operationId": "patch_fund_account_api_ledger_v1_books__book_id__fund_accounts__link_id__patch",
         "parameters": [
           {
             "in": "path",
-            "name": "default_id",
+            "name": "link_id",
             "required": true,
             "schema": {
-              "title": "Default Id",
+              "title": "Link Id",
               "type": "string"
             }
           },
@@ -8211,7 +8127,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FundDefaultPatch"
+                "$ref": "#/components/schemas/FundAccountPatch"
               }
             }
           },
@@ -8222,7 +8138,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FundDefault"
+                  "$ref": "#/components/schemas/FundAccount"
                 }
               }
             },
@@ -8235,7 +8151,7 @@
             "description": "Not allowed"
           }
         },
-        "summary": "Patch Fund Default"
+        "summary": "Patch Fund Account"
       }
     },
     "/api/ledger/v1/books/{book_id}/fund-moves": {
@@ -8436,7 +8352,7 @@
     },
     "/api/ledger/v1/books/{book_id}/funds": {
       "get": {
-        "description": "Every fund with what it holds, net worth, and Unallocated (net worth less every fund).",
+        "description": "Every budget and goal with what it holds, net worth, Unallocated (net worth less every\nfund) and where it sits, every account's belongs-to and every budget's versions.",
         "operationId": "list_funds_api_ledger_v1_books__book_id__funds_get",
         "parameters": [
           {
@@ -8537,6 +8453,69 @@
         "summary": "Create Fund"
       }
     },
+    "/api/ledger/v1/books/{book_id}/funds/covers": {
+      "get": {
+        "description": "What Unallocated put into funds that spending took below zero, oldest first: what\nNotifications says, so a move from another fund can take its place.",
+        "operationId": "fund_covers_api_ledger_v1_books__book_id__funds_covers_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "book_id",
+            "required": true,
+            "schema": {
+              "title": "Book Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only those on or after this day.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only those on or after this day.",
+              "title": "Since"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Cover"
+                  },
+                  "title": "Response Fund Covers Api Ledger V1 Books  Book Id  Funds Covers Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fund Covers"
+      }
+    },
     "/api/ledger/v1/books/{book_id}/funds/short": {
       "get": {
         "description": "Transactions that take a share a fund doesn't have (they came in by themselves),\noldest added first: what Notifications lists until each is given a fund.",
@@ -8630,7 +8609,7 @@
         "summary": "Delete Fund"
       },
       "patch": {
-        "description": "Change a fund's description or target (a manager).",
+        "description": "Change a fund's description, target or muting (a manager).",
         "operationId": "patch_fund_api_ledger_v1_books__book_id__funds__name__patch",
         "parameters": [
           {
@@ -8685,7 +8664,7 @@
     },
     "/api/ledger/v1/books/{book_id}/funds/{name}/archive": {
       "post": {
-        "description": "Archive a fund (a manager): what's left moves to Unallocated or another fund that day.",
+        "description": "Archive a fund (a manager): what's left moves to Unallocated or another fund that day, and\na budget's refills end. Refused while an account belongs to it.",
         "operationId": "archive_fund_api_ledger_v1_books__book_id__funds__name__archive_post",
         "parameters": [
           {
@@ -8738,9 +8717,72 @@
         "summary": "Archive Fund"
       }
     },
+    "/api/ledger/v1/books/{book_id}/funds/{name}/budget": {
+      "put": {
+        "description": "Set a budget's amount from `start` on (a manager): per period, what's left at a\nperiod's end staying or going elsewhere. 0 ends its refills; None when that left\nnothing.",
+        "operationId": "put_fund_budget_api_ledger_v1_books__book_id__funds__name__budget_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "book_id",
+            "required": true,
+            "schema": {
+              "title": "Book Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FundBudgetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/FundBudgetVersion"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Put Fund Budget Api Ledger V1 Books  Book Id  Funds  Name  Budget Put"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "Stale version"
+          },
+          "422": {
+            "description": "Not allowed"
+          }
+        },
+        "summary": "Put Fund Budget"
+      }
+    },
     "/api/ledger/v1/books/{book_id}/funds/{name}/entries": {
       "get": {
-        "description": "A fund and its history (transaction lines and moves), newest first, with a running\nbalance.",
+        "description": "A fund and its history (what transactions did, moves, refills, covers, what was left at a\nperiod's end, accounts joining or leaving), newest first, with a running balance.",
         "operationId": "fund_history_api_ledger_v1_books__book_id__funds__name__entries_get",
         "parameters": [
           {
@@ -9104,24 +9146,6 @@
               ],
               "description": "Only transactions with a split in any account given, or under one; repeat it for several.",
               "title": "Account"
-            }
-          },
-          {
-            "description": "Only those counted in budgets (true), or only those kept out of them (false).",
-            "in": "query",
-            "name": "budgeted",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Only those counted in budgets (true), or only those kept out of them (false).",
-              "title": "Budgeted"
             }
           },
           {
@@ -9619,6 +9643,102 @@
           }
         },
         "summary": "Query"
+      }
+    },
+    "/api/ledger/v1/books/{book_id}/spending-total": {
+      "get": {
+        "description": "The monthly total's versions (about what the household spends a month), oldest first.",
+        "operationId": "spending_totals_api_ledger_v1_books__book_id__spending_total_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "book_id",
+            "required": true,
+            "schema": {
+              "title": "Book Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SpendingTotal"
+                  },
+                  "title": "Response Spending Totals Api Ledger V1 Books  Book Id  Spending Total Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Spending Totals"
+      },
+      "put": {
+        "description": "Set the monthly total from `start` on (0 ends it; a manager). None when ending it left\nnothing.",
+        "operationId": "put_spending_total_api_ledger_v1_books__book_id__spending_total_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "book_id",
+            "required": true,
+            "schema": {
+              "title": "Book Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpendingTotalIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SpendingTotal"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Put Spending Total Api Ledger V1 Books  Book Id  Spending Total Put"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "Stale version"
+          },
+          "422": {
+            "description": "Not allowed"
+          }
+        },
+        "summary": "Put Spending Total"
       }
     },
     "/api/ledger/v1/books/{book_id}/tags": {

@@ -115,7 +115,7 @@ export type Invitation = BookInvite & {
 };
 
 export type BreakdownOptions = {
-  side: "expenses" | "income";
+  side: "expenses" | "income" | "funds";
   depth: number;
   /** The first month (YYYY-MM), or "start": the first posting's. */
   from: string;
@@ -126,22 +126,22 @@ export type BreakdownOptions = {
 } & ReportReading;
 
 /** How a report reads the books: only the splits with every one of `tags` (M17), spending as
- * outflows or as booked, and with `budgeted`, only what's counted in budgets (what's kept out of
- * them, a once-in-decades roof, left out). */
+ * outflows or as booked, and with `noGoals`, what goals paid for left out (a once-in-decades
+ * roof from its goal, as budgets leave it out). */
 export type ReportReading = {
   tags?: string[];
   lens?: Lens;
-  budgeted?: boolean;
+  noGoals?: boolean;
 };
 
 /** How Reports read spending (Loans step 2): as outflows (the default), or as booked. */
 export type Lens = "outflows" | "expenses";
 
 /** `&tag=…` for each tag (M17), and `&lens=expenses` for the books as booked. */
-const readingQuery = ({ tags = [], lens = "outflows", budgeted = false }: ReportReading = {}) =>
+const readingQuery = ({ tags = [], lens = "outflows", noGoals = false }: ReportReading = {}) =>
   tags.map((tag) => `&tag=${encodeURIComponent(tag)}`).join("") +
   (lens === "expenses" ? "&lens=expenses" : "") +
-  (budgeted ? "&budgeted=only" : "");
+  (noGoals ? "&goals=without" : "");
 
 export type BookSettings = {
   time_zone: string | null;
@@ -312,27 +312,6 @@ export const accountChanges = {
     json(await apiFetch(`${accountPath(book, account)}/archive`, post(archive))),
   unarchive: async (book: string, account: string): Promise<string[]> =>
     json(await apiFetch(`${accountPath(book, account)}/unarchive`, post({}))),
-  /** Divide it (M15): a divided account of the same name, its history in its main part, the
-   * other parts given their amounts on `date`. */
-  divide: async (
-    book: string,
-    account: string,
-    d: { main: string; parts: { name: string; amount: string }[]; date: string; updated_at: string }
-  ): Promise<{ name: string; main_part: string | null }> =>
-    json(await apiFetch(`${accountPath(book, account)}/divide`, post(d))),
-  /** Make it a divided account (one real account its sub-accounts divide), or not. */
-  divided: async (
-    book: string,
-    account: string,
-    divided: boolean,
-    updatedAt: string | null
-  ): Promise<unknown> =>
-    json(
-      await apiFetch(
-        `${accountPath(book, account)}/divided`,
-        post({ divided, updated_at: updatedAt })
-      )
-    ),
   remove: async (book: string, account: string, substitute?: string): Promise<string[]> =>
     json(
       await apiFetch(
@@ -621,26 +600,14 @@ export const appApi = {
       })
     ),
 
-  /** The caller's starred funds in the book (home's Funds card), in the order they were
-   * starred. */
+  /** The caller's starred funds in the book, budgets and goals alike (home's Budgets and Goals
+   * cards), in the order they were starred. */
   fundStars: async (book: string): Promise<string[]> =>
     json(await apiFetch(`${base(book)}/fund-stars`)),
 
   setFundStar: async (book: string, fund: string, starred: boolean): Promise<string[]> =>
     json(
       await apiFetch(`${base(book)}/fund-stars/${encodeURIComponent(fund)}`, {
-        method: starred ? "PUT" : "DELETE",
-      })
-    ),
-
-  /** The caller's starred budgets in the book, by account (home's Budgets card), in the order
-   * they were starred. */
-  budgetStars: async (book: string): Promise<string[]> =>
-    json(await apiFetch(`${base(book)}/budget-stars`)),
-
-  setBudgetStar: async (book: string, account: string, starred: boolean): Promise<string[]> =>
-    json(
-      await apiFetch(`${base(book)}/budget-stars/${encodeURIComponent(account)}`, {
         method: starred ? "PUT" : "DELETE",
       })
     ),

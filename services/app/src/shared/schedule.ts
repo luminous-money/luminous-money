@@ -13,7 +13,6 @@
  * handling: a Saturday or Sunday stays, moves to the Friday before, or to the Monday after.
  * Dates are ISO strings (YYYY-MM-DD), computed in UTC so no time zone shifts them.
  */
-import type { FundLine } from "./funds.js";
 
 /** How far ahead "upcoming" looks: the Schedules page, and the grayed rows in ledgers. */
 export const UPCOMING_DAYS = 16;
@@ -191,8 +190,6 @@ export type TransactionTemplate = {
   payee: string | null;
   narration: string;
   links: string[];
-  /** Fund lines every occurrence carries (Funds A). */
-  funds?: FundLine[];
   meta: Record<string, unknown>;
   postings: {
     account: string;
@@ -202,6 +199,8 @@ export type TransactionTemplate = {
     tolerance?: string | null;
     /** Its tags, which every occurrence's split has. */
     tags?: string[];
+    /** Its fund (what pays for it, or what the money is), which every occurrence's split names. */
+    fund?: string | null;
     [more: string]: unknown;
   }[];
 };

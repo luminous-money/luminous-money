@@ -56,7 +56,7 @@ import { seenFrom } from "./migrate/history.js";
 import { MigrationStore } from "./migrate/store.js";
 import { applyRule, coveredBy, settle, suggestUnconfirmed } from "./categorize/service.js";
 import type { CategoryRuleIn, CategoryRulePatch } from "../shared/rules.js";
-import { LedgerError, type Book, type DivideIn, type LedgerPort, type Member } from "./ledger.js";
+import { LedgerError, type Book, type LedgerPort, type Member } from "./ledger.js";
 import { simplefinRoutes } from "./simplefin/routes.js";
 import type { SimplefinDeps } from "./simplefin/sync.js";
 
@@ -271,7 +271,7 @@ export function createApi({
     return c.json(db.stars(c.get("user"), book));
   });
 
-  /** The caller's starred funds in the book: what home's Funds card shows. */
+  /** The caller's starred funds in the book (budgets and goals alike): what home's Budgets and Goals cards show. */
   api.get("/books/:book/fund-stars", async (c) => {
     const { book } = c.req.param();
     if (!(await owned(c.get("user"), book))) return c.json({ detail: "not found" }, 404);
@@ -290,27 +290,6 @@ export function createApi({
     if (!(await owned(c.get("user"), book))) return c.json({ detail: "not found" }, 404);
     db.unstarFund(c.get("user"), book, fund);
     return c.json(db.fundStars(c.get("user"), book));
-  });
-
-  /** The caller's starred budgets in the book, by account: what home's Budgets card shows. */
-  api.get("/books/:book/budget-stars", async (c) => {
-    const { book } = c.req.param();
-    if (!(await owned(c.get("user"), book))) return c.json({ detail: "not found" }, 404);
-    return c.json(db.budgetStars(c.get("user"), book));
-  });
-
-  api.put("/books/:book/budget-stars/:account", async (c) => {
-    const { book, account } = c.req.param();
-    if (!(await owned(c.get("user"), book))) return c.json({ detail: "not found" }, 404);
-    db.starBudget(c.get("user"), book, account);
-    return c.json(db.budgetStars(c.get("user"), book));
-  });
-
-  api.delete("/books/:book/budget-stars/:account", async (c) => {
-    const { book, account } = c.req.param();
-    if (!(await owned(c.get("user"), book))) return c.json({ detail: "not found" }, 404);
-    db.unstarBudget(c.get("user"), book, account);
-    return c.json(db.budgetStars(c.get("user"), book));
   });
 
   /** Import a file: multipart form data with `account` and `file`. */
@@ -524,8 +503,8 @@ export function createApi({
   // Spending as outflows (Loans step 2), unless `lens=expenses` asks for the books as booked.
   const lensOf = (c: Context): Lens =>
     c.req.query("lens") === "expenses" ? "expenses" : "outflows";
-  // What's kept out of budgets counts, unless `budgeted=only` leaves it out.
-  const budgetedOf = (c: Context) => c.req.query("budgeted") === "only";
+  // What goals paid for counts, unless `goals=without` leaves it out.
+  const noGoalsOf = (c: Context) => c.req.query("goals") === "without";
   /** Income and expenses for each of the last `months` (6) months. */
   api.get(
     "/books/:book/reports/cash-flow",
@@ -537,7 +516,7 @@ export function createApi({
         count(c.req.query("months"), 1, 24, 6),
         tagsOf(c),
         lensOf(c),
-        budgetedOf(c)
+        noGoalsOf(c)
       )
     )
   );
@@ -558,7 +537,8 @@ export function createApi({
         return value;
       };
       return breakdownReport(ledger, book, reportOn(c, book), {
-        side: c.req.query("side") === "income" ? "income" : "expenses",
+        side:
+          (["income", "funds"] as const).find((side) => side === c.req.query("side")) ?? "expenses",
         of: c.req.query("of") || undefined,
         depth: count(c.req.query("depth"), 1, 4, 1),
         slices: count(c.req.query("slices"), 2, 12, 6),
@@ -567,7 +547,7 @@ export function createApi({
         total: c.req.query("total") === "true",
         tags: tagsOf(c),
         lens: lensOf(c),
-        budgeted: budgetedOf(c),
+        noGoals: noGoalsOf(c),
       });
     })
   );
@@ -582,7 +562,7 @@ export function createApi({
         count(c.req.query("limit"), 1, 50, 8),
         tagsOf(c),
         lensOf(c),
-        budgetedOf(c)
+        noGoalsOf(c)
       )
     )
   );
@@ -765,7 +745,6 @@ export function createApi({
       ...input!,
       name: input!.name.trim(),
       payee: input!.payee || null,
-      part: input!.part || null,
       fund,
     });
     const rule = db.rule(book, id)!;
@@ -808,7 +787,6 @@ export function createApi({
         conditions: merged.conditions,
         account: merged.account,
         payee: merged.payee || null,
-        part: merged.part || null,
         fund,
         auto_confirm: merged.auto_confirm,
       });
@@ -1119,45 +1097,6 @@ export function createApi({
       const purged = await ledger.purgeAccount(book, account, body.updated_at);
       db.purgeAccounts(book, purged.accounts, purged.transactions);
       return c.json(purged);
-    })
-  );
-
-  /** Divide an asset or liability account (M15): `{main, parts: [{name, amount}], date,
-   * updated_at}`. It becomes a divided account of the same name, its history in its main part;
-   * what `app` keeps that posts to it follows to the main part. */
-  api.post("/books/:book/accounts/:account/divide", (c) =>
-    accountChange(c, async (ledger, book, account) => {
-      const body = (await c.req.json().catch(() => ({}))) as DivideIn;
-      const divided = await ledger.divide(book, account, body);
-      db.divideAccount(book, account, divided.main_part!);
-      return c.json(divided);
-    })
-  );
-
-  /** Make an account a divided account (M14: one real account its sub-accounts divide), or not:
-   * `{divided, updated_at}`. Refused while an account under it is linked to a bank on its own. */
-  api.post("/books/:book/accounts/:account/divided", (c) =>
-    accountChange(c, async (ledger, book, account) => {
-      const body = (await c.req.json().catch(() => ({}))) as {
-        divided?: unknown;
-        updated_at?: unknown;
-      };
-      if (typeof body.divided !== "boolean")
-        return c.json({ detail: "send `divided`: true or false" }, 422);
-      const linked = simplefin?.store
-        .linksIn(book)
-        .find((l) => l.account.startsWith(`${account}:`));
-      if (body.divided && linked)
-        return c.json(
-          { detail: `${linked.account} is linked to a bank on its own: unlink it first` },
-          409
-        );
-      return c.json(
-        await ledger.setAccount(book, account, {
-          divided: body.divided,
-          updated_at: typeof body.updated_at === "string" ? body.updated_at : "",
-        })
-      );
     })
   );
 

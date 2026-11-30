@@ -32,6 +32,23 @@ Roughly in order; each is elaborated with Kael when it starts.
       2026-11-24 with the headline copy change, released as `v1.9.0`, Emmer on it. Its nine
       calls await Kael's review.
 
+- [ ] **Lu, the in-app assistant** (Kael, 2026-11-28: "time to add"; [its plan](milestones/lu/PLAN.md),
+      with [an overview in pictures](milestones/lu/overview.html)): an AI assistant inside the
+      app, opened from a magic circle in the corner. It acts on selections (a chat's working
+      set), shows the app's own data in the chat, knows the page you're on, and works on your
+      books and config as you, across your books and never past your role. What it does is
+      attributed ("Lu for Kael"). Also routines, skills, memories, evals run by hand, and chats
+      as their own AI cost bucket. Planned with Kael's eight decisions; 17 calls and 4
+      questions await review. Not started: attribution comes first.
+
+- [x] **Budgets and goals** (Kael, 2026-11-28; [its plan](milestones/.archived/budgets-and-goals/PLAN.md)):
+      funds became the one engine under budgets (spending, refilled each period) and goals
+      (saving); accounts belong to funds; funds go on splits. Took over the rest of Funds B,
+      split-level funds, M11's account budgets and divided accounts. Planned and decided
+      2026-11-29, built 2026-11-30 (all five steps: the model end to end, Reports' Funds mode,
+      New loan's Home and Escrow, divided accounts gone, Kael's book restored), released as
+      `v1.12.0`. Its 16 calls await Kael's review.
+
 - [ ] **Funds B: Complex Fund Functionality** (Kael, 2026-11-02;
       [its plan](milestones/funds-b/PLAN.md)): everything else designed for funds, built in
       steps.
@@ -42,7 +59,10 @@ Roughly in order; each is elaborated with Kael when it starts.
         default fund (an IRA's is Retirement). A sale that says no fund is flagged: refused when
         typed by hand, queued in a new **Notifications** page (a bell beside the camera) when it
         came in by itself.
-  - [ ] **The rest** ([what it takes in](milestones/funds-b/PLAN.md#the-rest-of-b)): spend and
+  - [x] **The rest:** taken over by Budgets and goals (2026-11-30), which settled budget funds,
+        loans in funds (Home and Escrow), divided accounts and A's lines; what it leaves for later
+        (goals' target dates, income autofilling goals, dividends following the funds that hold
+        the shares) is in M99. What B's plan had ([what it takes in](milestones/funds-b/PLAN.md#the-rest-of-b)): spend and
         fill rules, groups (a house and its mortgage), loans in funds, budget funds for *why*
         money is spent, what becomes of divided accounts, and A's known gaps.
         [The design record](milestones/funds-b/design-record.md) holds the design so far, with
@@ -69,9 +89,8 @@ Roughly in order; each is elaborated with Kael when it starts.
   - [x] **The split editor** (Kael, 2026-11-12): with tags and memos, splits are shown as they
         are and edited one at a time in a dialog, several at once in Select mode (PLAN's Polish,
         "Kael's changes, 2026-11-12").
-  - [ ] **Step 2, funds per split** (noted, not planned): fund lines are the transaction's
-        (amounts, not tied to a split); until then a review card's fund choice is quieter, and
-        the split editor has no fund (Kael asked for one there, 2026-11-12).
+  - [x] **Step 2, funds per split:** built by Budgets and goals (2026-11-30): a split names its
+        fund (`fund:`), and the split editor has a Fund.
 - [ ] **M20: Design polish** ([its plan](milestones/m20-design-polish/PLAN.md); the first pass is
       built and released, 2026-11-14): mobile usability
       across the app, so far.

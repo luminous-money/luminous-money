@@ -80,22 +80,29 @@ class Posting(Strict):
         default_factory=list,
         description="Its tags, sorted: a split's (a transaction's are its splits'). In the books, its `tags:`.",
     )
+    fund: str | None = Field(
+        None,
+        max_length=60,
+        description="The fund it's for (a budget, a goal, or Unallocated): on an expense or income, the fund that "
+        "pays or gets it; on an account's split, what that money is. Blank: what its account belongs to. Refused "
+        "on a split in an account that belongs to a fund (that's the owner's). In the books, its `fund:`; checked "
+        "only when it changes.",
+    )
     meta: Meta = Field(default_factory=dict)
 
 
-class FundLine(Strict):
-    """What a transaction does to one fund (Funds A): `+` puts money into it, `-` takes it out.
-    Unallocated is never a line: it's what isn't in a fund."""
+class FundLine(Api):
+    """What a transaction does to one fund, all its splits together: `+` into it, `-` out of it."""
 
-    fund: str = Field(min_length=1, max_length=60)
+    fund: str
     amount: Amount = Field(description="Signed: positive into the fund, negative out of it.")
 
 
-FUNDS_DESCRIPTION = (
-    "Its fund lines (Funds A). Money in goes to funds (`+`), money out comes from them (`-`), and a "
-    "transfer puts money toward them (`+`, and with More options `-` too); together they're no more "
-    "than the transaction. Checked only when they change."
-)
+class FundShare(Api):
+    """Who pays (or gets) part of an expense or income split: a fund, or Unallocated."""
+
+    fund: str
+    amount: Amount = Field(description="Signed as the split is: spending positive, income negative.")
 
 
 class TransactionIn(Strict):
@@ -104,7 +111,6 @@ class TransactionIn(Strict):
     payee: str | None = None
     narration: str = ""
     links: list[str] = Field(default_factory=list)
-    funds: list[FundLine] | None = Field(None, description=FUNDS_DESCRIPTION)
     meta: Meta = Field(default_factory=dict)
     postings: list[Posting] = Field(min_length=1)
 
@@ -148,7 +154,6 @@ class TransactionPatch(Strict):
     payee: str | None = None
     narration: str | None = None
     links: list[str] | None = None
-    funds: list[FundLine] | None = Field(None, description="Replaces all its fund lines (Funds A); [] or null clears them.")
     meta: Meta | None = None
     postings: list[Posting] | None = Field(None, min_length=1)
 
@@ -199,14 +204,6 @@ class Account(Api):
     )
     revalue_every: int | None = Field(
         None, description="A revalued asset (a house, a car): how many days its value stays current."
-    )
-    divided: bool = Field(
-        False,
-        description="A divided account: a node that's one real account (at a bank, say), its sub-accounts dividing "
-        "what's in it. It's reconciled and linked as one; they can't be themselves.",
-    )
-    main_part: str | None = Field(
-        None, description="A divided account's part that what comes in from the bank or a file lands in (M15)."
     )
     cards: list[Card] = Field(
         default_factory=list, description="An asset or liability account's payment cards (M16): a receipt's card names it."
@@ -378,8 +375,11 @@ class TradeIn(Strict):
     holding_account: str | None = Field(None, description="Default: the account itself (a leaf), or <node>:<COMMODITY>.")
     lots: list[LotRef] | None = Field(None, description="For an account that sells specific lots (STRICT).")
     narration: str | None = None
-    funds: list[FundLine] | None = Field(
-        None, description="The trade's fund lines (Funds B), checked as any transaction's are."
+    from_fund: str | None = Field(
+        None, description="The fund its side going out is (the cash a buy pays, the shares a sale gives): its split's `fund`."
+    )
+    to_fund: str | None = Field(
+        None, description="The fund its side coming in is (the shares a buy gets, a sale's or dividend's cash)."
     )
 
 
@@ -423,18 +423,10 @@ class AccountPatch(Strict):
         "None: the book's default."
     )
     revalue_every: int | None = Field(None, ge=1, description="A revalued asset: days its value stays current; None: not one.")
-    divided: bool | None = Field(
-        None,
-        description="An asset or liability node: make it a divided account, one real account its sub-accounts "
-        "divide (they can't be reconciled, linked or divided themselves).",
-    )
-    main_part: str | None = Field(
-        None, description="A divided account's main part: one of its parts, where what comes in lands."
-    )
     cards: list[Card] | None = Field(
         None,
         max_length=20,
-        description="An asset or liability account's payment cards (a divided account's on the whole); "
+        description="An asset or liability account's payment cards; "
         "each card is one account's.",
     )
     outflow: str | None = Field(
@@ -495,6 +487,12 @@ class CompactPosting(Api):
     flag: str | None = Field(None, description="`!`: a split still to confirm (M16).")
     memo: str | None = Field(None, description="What the split is, in words (a receipt's line) (M16).")
     tags: list[str] = Field(default_factory=list, description="Its tags, sorted.")
+    fund: str | None = Field(None, description="The fund named on it (its `fund:`), if any.")
+    funds: list[FundShare] = Field(
+        default_factory=list,
+        description="On an expense or income split (and one the outflows lens adds): who pays or gets it, a fund or "
+        "Unallocated, as the stream's lens reads it.",
+    )
     outflow_of: str | None = Field(
         None,
         description="In the outflows lens, a split that isn't in the books: spending paid into this account, which "
@@ -510,14 +508,13 @@ class CompactTransaction(Api):
     flag: str
     payee: str | None
     narration: str | None
-    budgeted: bool = Field(True, description="False with `budget: FALSE`: kept out of budgets (M11).")
     opening: bool = Field(
         False,
         description="True with `opening: TRUE`: it states a balance (an opening) rather than recording an event, "
         "so it's never spending.",
     )
     tags: list[str] = Field(default_factory=list, description="Every tag its splits have, sorted.")
-    funds: list[FundLine] = Field(default_factory=list, description="Its fund lines (Funds A).")
+    funds: list[FundLine] = Field(default_factory=list, description="What it does to each fund (Unallocated left out), all its splits together.")
     postings: list[CompactPosting]
 
 
@@ -545,13 +542,13 @@ class LedgerRow(Api):
     counterpart: str | None = Field(description="The other split's account, for a two-split transaction; None for more.")
     splits: int
     tags: list[str] = Field(default_factory=list, description="Every tag its splits have, sorted.")
-    funds: list[FundLine] = Field(default_factory=list, description="Its fund lines (Funds A).")
+    funds: list[FundLine] = Field(default_factory=list, description="What it does to each fund (Unallocated left out), all its splits together.")
     reconciled: datetime.date | None = Field(
         None, description="Once all its postings in the account are reconciled: the (latest) statement's date."
     )
     parts: list[CompactPosting] = Field(
         default_factory=list,
-        description="A node's ledger (a divided account's, say): each of its postings to an account under it (M15).",
+        description="A node's ledger: each of its postings to an account under it (M15).",
     )
     updated_at: str
 
@@ -564,84 +561,103 @@ class LedgerPage(Api):
     )
 
 
-# Budgets (M11)
+# Budgets (Budgets and goals): a budget is a fund that refills
 
 BudgetUnit = Literal["day", "week", "month", "year"]
 
 
-class BudgetIn(Strict):
-    start: datetime.date = Field(
-        description="Its first period's first day, where its periods count from. The account's version starting "
-        "then is replaced."
-    )
-    amount: DecimalStr = Field(description="Per period, in the operating currency. 0 ends the budget from `start`.")
+class FundBudgetIn(Strict):
+    """A version of a budget's amount, from `start`, replacing the one that starts then."""
+
+    start: datetime.date = Field(description="Its first period's first day, where its periods count from.")
+    amount: DecimalStr = Field(description="Per period, in the operating currency: what it takes from Unallocated. 0 ends its refills.")
     every: int = Field(1, ge=1, le=1000)
     unit: BudgetUnit
     target: DecimalStr | None = Field(
         None,
-        description="Optional, on a spending budget: a marker on its bar, short of the whole amount (more than 0, "
-        "no more than `amount`), where the bar turns amber. Only shown; what's left is still against `amount`. "
-        "Left out, the version has none.",
+        description="Optional: a marker on its bar, short of the whole amount (more than 0, no more than `amount`), "
+        "where the bar turns amber. Only shown.",
     )
-    updated_at: str | None = Field(
-        None, description="When a version starts on `start` already: the `updated_at` read (409 when stale)."
+    rollover: bool = Field(False, description="What's left at a period's end stays in it (else it goes to `leftover`).")
+    leftover: str | None = Field(
+        None, description="Where what's left at a period's end goes: a fund; null for Unallocated. Ignored with `rollover`."
     )
+    updated_at: str | None = Field(None, description="When a version starts on `start` already: the `updated_at` read.")
 
 
-class Budget(Api):
-    """One version of an account's budget: an amount per period, from `start` until its next version."""
+class FundBudgetVersion(Api):
+    """One version of a budget's amount: from `start` until its next one."""
 
     id: str
-    account: str
+    fund: str
     start: datetime.date
     amount: Amount
     every: int
     unit: BudgetUnit
+    target: Amount | None = None
+    rollover: bool = False
+    leftover: str | None = Field(None, description="Where what's left goes; None: Unallocated (or it stays, with `rollover`).")
     updated_at: str
-    target: Amount | None = Field(None, description="Its marker, if set: per period, as `amount` is.")
 
 
-class BudgetOther(Api):
-    """What a budgeted node keeps for itself: its budget less the budgets under it, and its flow less theirs."""
+class SpendingTotalIn(Strict):
+    """The monthly total: about how much the household spends a month, from `start`."""
 
-    budget: Amount
-    spent: Amount
-    left: Amount
+    start: datetime.date
+    amount: DecimalStr = Field(description="Per month, in the operating currency. 0 ends it.")
+    updated_at: str | None = Field(None, description="When a version starts on `start` already: the `updated_at` read.")
+
+
+class SpendingTotal(Api):
+    """A version of the monthly total (Expenses' own budget): Other is it less the budgets."""
+
+    id: str
+    start: datetime.date
+    amount: Amount
+    updated_at: str
 
 
 class BudgetLine(Api):
-    account: str
-    type: AccountType | None
-    kind: Literal["limit", "goal"] = Field(description="An expense budget is a limit; any other, a goal.")
-    version: Budget = Field(description="The version in force.")
+    """A budget this period."""
+
+    fund: str
+    muted: bool
+    accounts: list[str] = Field(description="The expense accounts it owns today.")
+    version: FundBudgetVersion = Field(description="The version in force.")
     period_start: datetime.date
     period_end: datetime.date = Field(description="The day after the period's last.")
-    budget: Amount = Field(description="Per period, or per month with `basis=month`.")
-    target: Amount | None = Field(None, description="The version's target, restated as `budget` is; None without one.")
-    spent: Amount = Field(
-        description="The account's flow over the period, its subtree and unconfirmed transactions included, as "
-        "it reads: spent, earned, put in or paid down."
-    )
+    budget: Amount = Field(description="Its amount per period, or per month with `basis=month`.")
+    target: Amount | None = Field(None, description="Its target, restated as `budget` is.")
+    carried: Amount = Field(description="What it had when the period began, before its refill (what rolled over).")
+    spent: Amount = Field(description="What it paid for this period (refunds back), unconfirmed included, read through the lens.")
     unconfirmed: Amount = Field(description="The part of `spent` not yet confirmed.")
-    left: Amount
-    other_currencies: list[Amount] = Field(description="Flows in other currencies, which don't count.")
-    other: BudgetOther | None = Field(description="When budgets under it take some of it.")
-    problems: list[str] = Field(description="More than a budget over it (after a move), or over-allocated.")
+    covered: Amount = Field(description="What Unallocated put in this period when it went below zero.")
+    left: Amount = Field(description="What it holds on `on`.")
+
+
+class BudgetOther(Api):
+    """What no budget pays for: the monthly total less the budgets, and what Unallocated paid for."""
+
+    budget: Amount | None = Field(description="The monthly total less the budgets per month; None without a total.")
+    spent: Amount
 
 
 class BudgetSummary(Api):
-    """The highest-level expense budgets, per month, against this calendar month's spending under them."""
+    """This calendar month: the monthly total, the budgets and Other. Goals' spending isn't on it."""
 
     month_start: datetime.date
-    budget: Amount
-    spent: Amount
+    total: Amount | None = Field(description="The monthly total in force; None without one.")
+    budgets: Amount = Field(description="Every budget, per month.")
+    spent: Amount = Field(description="What budgets and Unallocated paid for this month.")
+    other: BudgetOther
 
 
 class BudgetStatus(Api):
     on: datetime.date
     basis: Literal["period", "month"]
-    lines: list[BudgetLine] = Field(description="Every budget in force, by account.")
-    summary: BudgetSummary | None
+    lens: Literal["outflows", "expenses"] = Field(description="How spending is read: outflows when any account counts as spending.")
+    lines: list[BudgetLine] = Field(description="Every budget with an amount in force, by name.")
+    summary: BudgetSummary
 
 
 class JournalRow(Api):
@@ -652,9 +668,8 @@ class JournalRow(Api):
     flag: str
     payee: str | None
     narration: str | None
-    budgeted: bool
     tags: list[str] = Field(default_factory=list, description="Every tag its splits have, sorted.")
-    funds: list[FundLine] = Field(default_factory=list, description="Its fund lines (Funds A).")
+    funds: list[FundLine] = Field(default_factory=list, description="What it does to each fund (Unallocated left out), all its splits together.")
     postings: list[CompactPosting]
     reconciled: bool | None = Field(
         None, description="Whether its asset and liability postings are all reconciled; None when it has none."
@@ -761,21 +776,6 @@ class DayBalances(Api):
     days: list[DayBalance]
 
 
-class DividePart(Strict):
-    name: str = Field(description="The part's name (one segment: \"Padding\"), under the account.")
-    amount: DecimalStr = Field(description="What it starts with, moved from the main part, as stored.")
-
-
-class DivideIn(Strict):
-    """Divide an account (M15): it becomes a divided account of the same name, everything that was
-    its own going to its main part, and the other parts given their amounts by one transfer."""
-
-    main: str = Field("General", description="The main part's name (one segment), where its history goes.")
-    parts: list[DividePart] = Field(default_factory=list)
-    date: datetime.date = Field(description="When the other parts get their amounts.")
-    updated_at: Version
-
-
 class AccountIn(Strict):
     name: str = Field(
         description="The fully qualified name. Its root sets the type. Its nearest existing ancestor must be a "
@@ -877,9 +877,10 @@ class Backup(Api):
     )
 
 
-# Funds (Funds A)
+# Funds (Budgets and goals)
 
 FundName = Annotated[str, StringConstraints(min_length=1, max_length=60)]
+FundKind = Literal["budget", "goal"]
 
 
 class FundHolding(Api):
@@ -892,20 +893,30 @@ class FundHolding(Api):
 
 
 class Fund(Api):
-    """A fund: money set aside for something. What it holds is its lines, its moves, and what
-    the accounts it's the default fund of give it."""
+    """A budget (for spending: it refills) or a goal (for saving). What it holds is what its
+    splits, its accounts, its refills and moves give it."""
 
     name: str
+    kind: FundKind
     description: str | None = None
-    target: Amount | None = Field(None, description="What it's working toward, shown as progress: nothing fills it.")
+    target: Amount | None = Field(None, description="A goal's: what it's working toward, shown as progress.")
+    muted: bool = Field(False, description="Works, but kept out of the way: at the foot of its page, out of Reports.")
     created: datetime.date | None = Field(None, description="When it was made; None for one only used (an imported book).")
     archived: datetime.date | None = Field(None, description="When it was archived: out of the pickers, history kept.")
     holdings: list[FundHolding] = Field(description="What it holds, per commodity: the operating currency first.")
     value: Amount = Field(description="What it holds, in the operating currency (what has no price left out).")
     unpriced: list[str] = Field(default_factory=list, description="Commodities it holds with no price.")
-    accounts: list[str] = Field(default_factory=list, description="The accounts it's the default fund of today.")
-    entries: int = Field(description="How many transaction lines and moves it has: none, and it can be deleted.")
+    accounts: list[str] = Field(default_factory=list, description="The accounts that belong to it today.")
+    budget: FundBudgetVersion | None = Field(None, description="A budget's version in force today, if it has an amount.")
+    entries: int = Field(description="How much history it has: none, and it can be deleted.")
     updated_at: str | None = Field(None, description="Its directive's version; None for one only used.")
+
+
+class PooledAccount(Api):
+    """An account no fund owns: where Unallocated's money sits, with what funds hold that isn't theirs."""
+
+    account: str
+    value: Amount
 
 
 class Funds(Api):
@@ -920,14 +931,23 @@ class Funds(Api):
         default_factory=list,
         description="What Unallocated holds, per commodity: what the accounts hold that no fund does.",
     )
+    pooled: list[PooledAccount] = Field(
+        default_factory=list, description="The accounts no fund owns (the top-most of each), valued: where Unallocated sits."
+    )
+    set_aside: Amount = Field(
+        description="What funds hold besides their own accounts: Unallocated is the pooled accounts less this."
+    )
     funds: list[Fund] = Field(description="Active funds by name, then archived ones.")
-    defaults: list[FundDefault] = Field(default_factory=list, description="Every account's default funds, by account and date.")
+    owners: list[FundAccount] = Field(default_factory=list, description="Every account's belongs-to, by account and date.")
+    budgets: list[FundBudgetVersion] = Field(default_factory=list, description="Every budget's versions, by fund and start.")
 
 
 class FundIn(Strict):
     name: FundName
+    kind: FundKind = "goal"
     description: str | None = Field(None, max_length=200)
-    target: Amount | None = None
+    target: Amount | None = Field(None, description="A goal's.")
+    muted: bool = False
 
 
 class FundPatch(Strict):
@@ -936,6 +956,7 @@ class FundPatch(Strict):
     updated_at: Version
     description: str | None = Field(None, max_length=200)
     target: Amount | None = None
+    muted: bool | None = None
 
 
 class FundRename(Strict):
@@ -945,7 +966,7 @@ class FundRename(Strict):
 
 class FundArchive(Strict):
     updated_at: Version
-    date: datetime.date | None = Field(None, description="When; default today. What's left moves then.")
+    date: datetime.date | None = Field(None, description="When; default today. What's left moves then, and a budget's refills end.")
     to: str = Field("Unallocated", description="Where what's left goes: Unallocated, or an active fund.")
 
 
@@ -953,20 +974,30 @@ class FundVersion(Strict):
     updated_at: Version
 
 
-class FundEntry(Api):
-    """One change to a fund: a transaction's line, or a move."""
+EffectKind = Literal["spent", "earned", "outflow", "masked", "moved"]
 
-    id: str = Field(description="The transaction's or the move's ID.")
-    kind: Literal["transaction", "move"]
+
+class FundEntry(Api):
+    """One change to a fund: a transaction's, a move, or one worked out (a refill, what's left at a
+    period's end, a cover, an account joining or leaving it)."""
+
+    id: str | None = Field(description="The transaction's or the move's ID; None for one worked out.")
+    kind: Literal["transaction", "move", "refill", "leftover", "cover", "joined"]
+    reads: EffectKind | None = Field(
+        None,
+        description="A transaction's, how it reads: spent (or a refund back), earned, outflow (paid into an account "
+        "that counts as spending: spent under outflows, moved under expenses), masked (spent out of one: spent "
+        "under expenses only), or moved.",
+    )
     date: datetime.date
     flag: str | None = Field(None, description="A transaction's flag: `!` unconfirmed.")
     payee: str | None = None
     narration: str | None = None
     amount: Amount = Field(description="Signed: positive into the fund.")
     balance: Amount = Field(description="The fund's balance after it, in its commodity.")
-    other: str | None = Field(None, description="A move's other side: where it came from, or went.")
+    other: str | None = Field(None, description="A move's other side, where what's left went, or the account that joined.")
     note: str | None = None
-    updated_at: str
+    updated_at: str | None = None
 
 
 class FundHistory(Api):
@@ -998,9 +1029,9 @@ class FundMovesIn(Strict):
     moves: list[FundMoveIn] = Field(min_length=1)
 
 
-class FundDefault(Api):
-    """From `date`, what changes in `account` (and under it) with no line saying otherwise is
-    `fund`'s (Funds B). `fund` None: the account has none of its own from then on."""
+class FundAccount(Api):
+    """From `date`, `account` (and what's under it) belongs to `fund`. `fund` None: none of its own
+    from then on; Unallocated: kept out of any."""
 
     id: str
     account: str
@@ -1009,13 +1040,15 @@ class FundDefault(Api):
     updated_at: str
 
 
-class FundDefaultIn(Strict):
+class FundAccountIn(Strict):
     account: str
-    fund: str | None = Field(description="A fund, Unallocated, or null for none of its own.")
+    fund: str | None = Field(
+        description="A budget (for an expense account), a goal (for any other), Unallocated, or null for none of its own."
+    )
     date: datetime.date = Field(description="From when.")
 
 
-class FundDefaultPatch(Strict):
+class FundAccountPatch(Strict):
     """Change only the fields given."""
 
     updated_at: Version
@@ -1023,8 +1056,8 @@ class FundDefaultPatch(Strict):
     date: datetime.date | None = None
 
 
-class FundDefaultPreview(Strict):
-    """A default fund to be made (no `id`) or changed (`id`), or one to be deleted (`delete`)."""
+class FundAccountPreview(Strict):
+    """A belongs-to to be made (no `id`) or changed (`id`), or one to be deleted (`delete`)."""
 
     id: str | None = None
     account: str
@@ -1039,8 +1072,8 @@ class FundChange(Api):
     value: Amount = Field(description="Those amounts at today's prices.")
 
 
-class FundDefaultEffect(Api):
-    """What a default fund would do: each fund's change, and why it can't be saved, if it can't."""
+class FundAccountEffect(Api):
+    """What a belongs-to would do: each fund's change today, and why it can't be saved, if it can't."""
 
     changes: list[FundChange]
     problem: str | None = None
@@ -1064,6 +1097,14 @@ class ShortTransaction(Api):
     added: str = Field(description="When it was written (its created_at).")
     updated_at: str
     takes: list[ShortTake]
+
+
+class Cover(Api):
+    """Unallocated putting into a fund what spending took it below zero by, at that day's end."""
+
+    fund: str
+    date: datetime.date
+    amount: Amount
 
 
 class FundMovePatch(Strict):

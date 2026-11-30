@@ -40,10 +40,13 @@ export type ReconcileIn = components["schemas"]["ReconcileIn"];
 export type Funds = components["schemas"]["Funds"];
 export type Fund = components["schemas"]["Fund"];
 export type ShortTransaction = components["schemas"]["ShortTransaction"];
+export type Cover = components["schemas"]["Cover"];
+export type FundIn = components["schemas"]["FundIn"];
+export type FundAccount = components["schemas"]["FundAccount"];
+export type FundAccountIn = components["schemas"]["FundAccountIn"];
 export type Reconciled = components["schemas"]["Reconciled"];
 export type Reconciliations = components["schemas"]["Reconciliations"];
 export type DayBalances = components["schemas"]["DayBalances"];
-export type DivideIn = components["schemas"]["DivideIn"];
 
 export class LedgerError extends Error {
   constructor(
@@ -125,14 +128,19 @@ export interface LedgerPort {
   patch(
     book: string,
     id: string,
-    changes: Partial<
-      Pick<TransactionIn, "postings" | "payee" | "narration" | "flag" | "meta" | "funds">
-    >,
+    changes: Partial<Pick<TransactionIn, "postings" | "payee" | "narration" | "flag" | "meta">>,
     updated_at: string,
     options?: Staging
   ): Promise<Transaction>;
-  /** Every fund, with what it holds; net worth, and Unallocated (Funds A). */
+  /** Every budget and goal, with what it holds; net worth, Unallocated and where it sits, every
+   * account's belongs-to. */
   funds(book: string): Promise<Funds>;
+  /** What Unallocated covered of funds that spending took below zero, oldest first. */
+  covers(book: string, since?: string): Promise<Cover[]>;
+  /** A new budget or goal (a manager). */
+  createFund(book: string, fund: FundIn): Promise<Fund>;
+  /** From a day, an account belongs to a fund (a manager). */
+  createLink(book: string, link: FundAccountIn): Promise<FundAccount>;
   /** Transactions that take a share a fund doesn't have, oldest added first (Funds B). */
   shortTransactions(book: string): Promise<ShortTransaction[]>;
   /** Rename a fund everywhere it's named in the books, history included (a manager). */
@@ -153,7 +161,7 @@ export interface LedgerPort {
   accountTree(book: string): Promise<TreeAccount[]>;
   /** A commodity's prices, newest first. */
   priceHistory(book: string, commodity: string): Promise<PriceOut[]>;
-  /** Every budget in force on `on`, and the highest-level expense budgets' month (M11). */
+  /** Every budget in force on `on`, and this month's total, budgets and Other. */
   budgetStatus(book: string, on: string, basis: "period" | "month"): Promise<BudgetStatus>;
   /** Fetch the latest prices of commodities still held that name a source. */
   fetchPrices(book: string): Promise<FetchResult>;
@@ -165,8 +173,6 @@ export interface LedgerPort {
   ): Promise<Attachment>;
   /** An attachment's file, as it was attached. */
   attachmentFile(book: string, attachment: string): Promise<FileIn>;
-  /** Divide an account (M15): a divided account of the same name, its history in its main part. */
-  divide(book: string, account: string, d: DivideIn): Promise<Account>;
   /** Change an account's settings (only those given), against its version. */
   setAccount(book: string, account: string, patch: AccountPatch): Promise<Account>;
   /** What reconciling an account needs, with transactions to 14 days past `through` (M14). */
@@ -425,6 +431,26 @@ export function httpLedger(baseUrl: string, userId: string): LedgerPort {
       unwrap(
         client.GET("/api/ledger/v1/books/{book_id}/funds", { params: { path: { book_id: book } } })
       ),
+    covers: (book, since) =>
+      unwrap(
+        client.GET("/api/ledger/v1/books/{book_id}/funds/covers", {
+          params: { path: { book_id: book }, query: since ? { since } : {} },
+        })
+      ),
+    createFund: (book, fund) =>
+      unwrap(
+        client.POST("/api/ledger/v1/books/{book_id}/funds", {
+          params: { path: { book_id: book } },
+          body: fund,
+        })
+      ),
+    createLink: (book, link) =>
+      unwrap(
+        client.POST("/api/ledger/v1/books/{book_id}/fund-accounts", {
+          params: { path: { book_id: book } },
+          body: link,
+        })
+      ),
     renameFund: (book, fund, to, updated_at) =>
       unwrap(
         client.POST("/api/ledger/v1/books/{book_id}/funds/{name}/rename", {
@@ -497,13 +523,6 @@ export function httpLedger(baseUrl: string, userId: string): LedgerPort {
         bytes: new Uint8Array(await response.arrayBuffer()),
       };
     },
-    divide: (book, account, d) =>
-      unwrap(
-        client.POST("/api/ledger/v1/books/{book_id}/accounts/{account}/divide", {
-          params: { path: { book_id: book, account } },
-          body: d,
-        })
-      ),
     setAccount: (book, account, patch) =>
       unwrap(
         client.PATCH("/api/ledger/v1/books/{book_id}/accounts/{account}", {

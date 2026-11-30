@@ -48,8 +48,6 @@ def test_opened_accounts_are_leaves_with_their_open_close_and_constraints(book):
         "description": None,
         "booking": None,
         "revalue_every": None,
-        "divided": False,
-        "main_part": None,
         "cards": [],
         "outflow": None,
     }

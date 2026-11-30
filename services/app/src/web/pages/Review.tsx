@@ -8,12 +8,10 @@ import { BrokerageNote, ReceiptNote } from "../components/ReceiptNote.js";
 import { TagChips, TagInput } from "../components/Tags.js";
 import { filteredLabel, ListTools, useLedgerView } from "../components/LedgerFilter.js";
 import { useBulkActions, useBulkRun } from "../lib/bulk.js";
-import { ExcludeFromBudget, excludedFromBudget } from "../components/ExcludeFromBudget.js";
 import { More, moreSummary } from "../components/More.js";
-import { FundChoice } from "../components/Funds.js";
+import { FundChoice, useFundBook } from "../components/Funds.js";
 import { PairedTransfer } from "../components/PairedTransfer.js";
 import { BaseChoice } from "../components/BaseChoice.js";
-import { PartChoice } from "../components/PartChoice.js";
 import { Swipeable, type SwipeHandle } from "../components/Swipeable.js";
 import { postable, preferredRoots, shortName } from "../lib/accounts.js";
 import { add, formatMoney, isNegative, isZero, negate } from "../lib/decimal.js";
@@ -55,7 +53,7 @@ import {
 import { HSA_FSA_ELIGIBLE, tagsOf, withTags, type TagSource } from "../../shared/tags.js";
 import { aiCostSentence } from "../lib/ai.js";
 import { holdingsOf, suggestedFund } from "../lib/funds.js";
-import { shapesFor, wholeLines } from "../../shared/funds.js";
+import { typeOf } from "../../shared/funds.js";
 import type { ShortTransaction } from "../lib/ledger.js";
 import { Loading } from "../components/Loading.js";
 import { Crumbs } from "../components/Crumbs.js";
@@ -314,9 +312,6 @@ function QueueItem({
   const [narration, setNarration] = useState(t.narration);
   const [nudge, setNudge] = useState(0);
   useEffect(() => setNarration(t.narration), [t.narration]);
-  // Shown as changed right away, like the description, while the edit saves.
-  const [meta, setMeta] = useState(t.meta);
-  useEffect(() => setMeta(t.meta), [t.meta]);
   // Its tags are its splits' together (shown changed right away, while the edit saves).
   const theirs = useMemo(() => tagsOf(t.postings), [t.postings]);
   const [tags, setTags] = useState(theirs);
@@ -349,9 +344,9 @@ function QueueItem({
   // it confirms the transaction if it's unconfirmed, and any matches proposed with it.
   // A sale that takes shares no fund has: the only fund that could have made it is suggested, and
   // confirming writes it; with none, confirming waits for a fund.
-  const listing = useFunds(book).data;
+  const { listing, book: fundBook } = useFundBook(book);
   const suggested =
-    short && listing && !t.funds?.length
+    short && listing && !t.postings.some((p) => p.fund)
       ? suggestedFund(
           short.takes.map((s) => ({
             fund: s.fund,
@@ -368,10 +363,17 @@ function QueueItem({
       setError("Say which fund's shares it sells first.");
       return false;
     }
-    const lines = suggested ? wholeLines(shapesFor(t.postings, listing?.currency), suggested) : [];
+    // The suggested fund on its balance-sheet splits: the shares it sells, and what they bring.
+    const named =
+      suggested && fundBook
+        ? t.postings.map((p) => {
+            const type = typeOf(fundBook, p.account);
+            return type === "asset" || type === "liability" ? { ...p, fund: suggested } : p;
+          })
+        : null;
     if (
       t.flag === "!" &&
-      !(await save({ flag: "*", narration, ...(lines.length ? { funds: lines } : {}) }))
+      !(await save({ flag: "*", narration, ...(named ? { postings: named } : {}) }))
     )
       return false;
     try {
@@ -568,13 +570,6 @@ function QueueItem({
 
           <PairedTransfer book={book} transaction={t} />
 
-          <PartChoice
-            book={book}
-            postings={t.postings}
-            disabled={busy}
-            onChange={(postings) => void save({ postings })}
-          />
-
           <div className="review-tags">
             <TagInput
               label="Tags"
@@ -591,18 +586,14 @@ function QueueItem({
 
           {/* Used now and then: folded away, saying what's set (Kael, 2026-11-14: funds were
               too prominent). A sale that needs a fund opens it. */}
-          <More summary={moreSummary(t.funds, excludedFromBudget(meta))} open={!!short}>
+          <More summary={moreSummary(t.postings)} open={!!short}>
             <FundChoice
               book={book}
               transaction={t}
               here={here}
               disabled={busy}
               suggested={suggested}
-              onChange={(funds) => void save({ funds })}
-            />
-            <ExcludeFromBudget
-              meta={meta}
-              onChange={(changed) => (setMeta(changed), void save({ meta: changed }))}
+              onChange={(postings) => void save({ postings: postings as Transaction["postings"] })}
             />
           </More>
 

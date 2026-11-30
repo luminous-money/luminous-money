@@ -19,10 +19,6 @@
  * - **start-over:** delete every transaction posting to the account, then as **new**.
  * - **from-date:** just sync from a date, reconciling nothing.
  *
- * A divided account (M15) is linked as the whole: its parts' transactions are the account's,
- * the opening balance is its main part's (where the bank's transactions land), and moves
- * between its parts are left alone (the bank knows nothing of them).
- *
  * The reconcile (or start-over) is one atomic ledger write; the import after it is an ordinary
  * batch, which the next sync would bring in anyway if it failed.
  * `plan` works it all out first: its `preview` is what the user confirms, `apply` does it.
@@ -32,7 +28,6 @@ import { randomUUID } from "node:crypto";
 import type { LedgerRow, TransactionIn } from "@luminous-money/ledger-client";
 
 import { add, isZero, negate } from "../../shared/decimal.js";
-import { isInternal, landsIn, partOf, within } from "../../shared/divided.js";
 import type { ImportRow } from "../../shared/imports.js";
 import { now } from "@luminous-money/db";
 import { STAGING, type LedgerPort, type TransactionEdit } from "../ledger.js";
@@ -147,12 +142,6 @@ export async function precheck(deps: SimplefinDeps, input: LinkInput): Promise<v
   if (mode === "from-date" && !/^\d{4}-\d{2}-\d{2}$/.test(input.from ?? ""))
     throw new LinkProblem(422, "choose the first date to bring in");
   const accounts = await ledger.accounts(book);
-  const whole = partOf(accounts, account);
-  if (whole)
-    throw new LinkProblem(
-      409,
-      `${account} is part of ${whole}, a divided account: it isn't linked to a bank on its own`
-    );
   const names = new Set(accounts.filter((a) => !a.implicit).map((a) => a.name));
   if (mode === "new" && (names.has(account) || names.has(`${account}:Cash`)))
     throw new LinkProblem(409, `${account} already exists: reconcile with it, or start it over`);
@@ -186,15 +175,11 @@ export async function plan(
   const kind = kindOf(snapshot);
   const cash = cashAccountOf({ account, kind });
   const accounts = await ledger.accounts(book);
-  // A divided account (M15) is linked as the whole; what the bank brings lands in its main part.
-  const whole = accounts.find((a) => a.name === cash && !a.implicit);
-  const landing = landsIn(accounts, cash) ?? cash;
+  const landing = cash;
   const existing = accounts.find((a) => a.name === landing && !a.implicit);
   if (mode === "new" && accounts.some((a) => a.name === account || a.name === cash))
     throw new LinkProblem(409, `${account} already exists: reconcile with it, or start it over`);
   if (mode !== "new") {
-    if (whole?.divided && !whole.main_part)
-      throw new LinkProblem(422, `${cash} has no main part yet: choose where new money lands`);
     if (!existing || existing.kind !== "leaf" || existing.close)
       throw new LinkProblem(422, `${cash} isn't an open account that holds transactions`);
     if (existing.currencies?.length && !existing.currencies.includes(snapshot.currency))
@@ -324,8 +309,7 @@ export async function plan(
     };
   }
 
-  // Moves between a divided account's parts are yours alone: the bank knows nothing of them.
-  const mine = (await allRows(ledger, book, cash)).filter((r) => !isInternal(r.parts ?? [], cash));
+  const mine = await allRows(ledger, book, cash);
   const opening = mine.filter(isOpening).sort((a, b) => a.date.localeCompare(b.date))[0];
 
   if (mode === "start-over") {
@@ -394,7 +378,7 @@ export async function plan(
     }));
   const schedules = db.schedulesOf(candidates.map((t) => t.id));
   for (const t of candidates) {
-    const split = schedules.get(t.id)?.template.postings.find((p) => within(p.account, cash));
+    const split = schedules.get(t.id)?.template.postings.find((p) => p.account === cash);
     if (split?.tolerance) t.tolerance = split.tolerance;
   }
   const resolutions = new Map<number, ImportRow["candidates"]>();
@@ -435,7 +419,7 @@ export async function plan(
             updated_at: r.updated_at,
             flag: "*",
             postings: t.postings.map((p) =>
-              within(p.account, cash) && p.units
+              p.account === cash && p.units
                 ? { ...p, units: { ...p.units, number: bankAmount } }
                 : p
             ),
@@ -453,7 +437,7 @@ export async function plan(
           updated_at: opening.updated_at,
           ...(opening.date < S ? {} : { date: opensOn }),
           postings: t.postings.map((p) =>
-            within(p.account, cash) ? { ...p, units: { number: target, currency } } : p
+            p.account === cash ? { ...p, units: { number: target, currency } } : p
           ),
         });
       } else {

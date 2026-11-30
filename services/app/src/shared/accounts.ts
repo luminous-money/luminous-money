@@ -3,7 +3,6 @@
  * alike. The ledger protects the system accounts (its `chart.PROTECTED`).
  */
 import { negate } from "./decimal.js";
-import { partOf } from "./divided.js";
 
 /** Where money in or out goes until it's categorized. */
 export const UNCATEGORIZED = { out: "Expenses:Uncategorized", in: "Income:Uncategorized" };
@@ -20,12 +19,22 @@ type Named = {
   type?: string | null;
   implicit?: boolean;
   close?: string | null;
-  divided?: boolean;
-  main_part?: string | null;
 };
 
-/** Accounts money comes from or goes to: open asset and liability accounts that take postings
- * (a divided account itself, not its parts), but not the placeholder. */
+/** Whether an account is reconciled itself (M14): an asset or liability that holds transactions
+ * (a leaf); a node's accounts reconcile themselves. */
+export function reconcilable(accounts: Named[], name: string): boolean {
+  const account = accounts.find((a) => a.name === name);
+  return (
+    !!account &&
+    (account.type === "asset" || account.type === "liability") &&
+    account.kind === "leaf" &&
+    !account.implicit
+  );
+}
+
+/** Accounts money comes from or goes to: open asset and liability accounts that take postings,
+ * but not the placeholder. */
 export function baseAccounts(accounts: Named[]): string[] {
   return accounts
     .filter(
@@ -33,7 +42,8 @@ export function baseAccounts(accounts: Named[]): string[] {
         (a.type === "asset" || a.type === "liability") &&
         !a.close &&
         a.name !== UNKNOWN &&
-        ((a.kind === "leaf" && !a.implicit && !partOf(accounts, a.name)) || a.divided)
+        a.kind === "leaf" &&
+        !a.implicit
     )
     .map((a) => a.name);
 }

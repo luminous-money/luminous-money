@@ -6,7 +6,7 @@ import datetime
 import pytest
 from conftest import USER, http
 
-from ledger import budgets, chart, engine, models, outflows
+from ledger import budgets, chart, engine, funds, models, outflows
 
 BOOK = "book"
 TEXT = """option "operating_currency" "USD"
@@ -173,19 +173,26 @@ def test_a_setting_covers_the_subtree():
 
 
 def test_budgets_count_outflows(book):
-    budgets.put(
-        book,
-        BOOK,
-        "Expenses:Housing",
-        models.BudgetIn(start=datetime.date(2026, 10, 1), amount="2000", unit="month", every=1, updated_at=None),
+    """A Housing budget owning Expenses:Housing pays for what's paid into an account that counts
+    as spending under it (principal, escrow), and not again for what escrow pays out."""
+    funds.create(book, BOOK, models.FundIn(name="Housing", kind="budget"))
+    funds.put_budget(
+        book, BOOK, "Housing", models.FundBudgetIn(start=datetime.date(2026, 10, 1), amount="2000", unit="month")
     )
-    before = {line.account: line for line in budgets.status(book, BOOK, ON, "period").lines}
-    assert before["Expenses:Housing"].spent.number == "3637.50"  # interest and both tax bills
+    funds.create_link(
+        book, BOOK, models.FundAccountIn(account="Expenses:Housing", fund="Housing", date=datetime.date(2026, 1, 1))
+    )
+    before = {line.fund: line for line in budgets.status(book, BOOK, ON, "period").lines}
+    assert before["Housing"].spent.number == "3637.50"  # interest and both tax bills
     count(book, "Liabilities:Loans:Mortgage", "Expenses:Housing:Mortgage-Principal")
     count(book, "Assets:Escrow:Mortgage", "Expenses:Housing:Escrow")
-    after = {line.account: line for line in budgets.status(book, BOOK, ON, "period").lines}
+    after = budgets.status(book, BOOK, ON, "period")
     # Interest 937.50 + principal 451.85 + escrow 450.00 + the 50.00 of tax from checking.
-    assert after["Expenses:Housing"].spent.number == "1889.35"
+    assert after.lens == "outflows"
+    assert {line.fund: line for line in after.lines}["Housing"].spent.number == "1889.35"
+    # What escrow paid out was spent as it went in: Unallocated's, not Housing's again.
+    assert after.lines[0].left.number == "110.65"
+    assert after.summary.other.spent.number == "120.00"  # the groceries
 
 
 def test_a_renamed_target_is_followed(book):

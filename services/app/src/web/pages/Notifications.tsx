@@ -1,16 +1,26 @@
 /**
  * Notifications (Funds B): what needs attention in the book, in the order it was added, oldest
  * first. Each says what happened, when, and what to do, and opens what needs fixing. Some can be
- * dismissed (a bank feed's problem, which its accounts' pages and Bank connections go on saying);
+ * dismissed (a bank feed's problem, which its accounts' pages and Bank connections go on saying;
+ * Unallocated covering a fund, which Take it from… replaces with a move from another fund);
  * others go once what's wrong is fixed (a sale that needs a fund, a shop's login).
  */
 import type { Notification } from "../../shared/notifications.js";
+import { useState } from "react";
 import { Link } from "wouter";
 
+import { MoveMoneyDialog } from "../components/Funds.js";
 import { displayName } from "../lib/accounts.js";
 import { formatDay } from "../lib/format.js";
 import { withBack } from "../lib/navigation.js";
-import { explain, useAccounts, useDismissNotification, useNotifications } from "../lib/queries.js";
+import { pickable } from "../lib/funds.js";
+import {
+  explain,
+  useAccounts,
+  useDismissNotification,
+  useFunds,
+  useNotifications,
+} from "../lib/queries.js";
 import { Loading } from "../components/Loading.js";
 import { Crumbs } from "../components/Crumbs.js";
 
@@ -19,6 +29,11 @@ export function NotificationsPage({ book }: { book: string }) {
   const dismiss = useDismissNotification(book);
   const here = `/books/${book}/notifications`;
   const items = queue.data ?? [];
+  const [replacing, setReplacing] = useState<Notification | null>(null);
+  const listing = useFunds(
+    book,
+    items.some((n) => n.kind === "cover")
+  ).data;
   return (
     <main>
       <header className="page-head">
@@ -40,7 +55,22 @@ export function NotificationsPage({ book }: { book: string }) {
                 <span className="small muted">{formatDay(n.added.slice(0, 10))}</span>
               </div>
               <p>{n.detail}</p>
-              {n.kind === "bank-feed" ? (
+              {n.kind === "cover" && n.cover ? (
+                <p className="small">
+                  {/* Once the funds are read, so it starts from another fund. */}
+                  <button type="button" disabled={!listing} onClick={() => setReplacing(n)}>
+                    Take it from…
+                  </button>{" "}
+                  <Link
+                    href={withBack(
+                      `/books/${book}/funds/${encodeURIComponent(n.cover.fund)}`,
+                      here
+                    )}
+                  >
+                    See {n.cover.fund}
+                  </Link>
+                </p>
+              ) : n.kind === "bank-feed" ? (
                 <BankFeedLinks book={book} here={here} notification={n} />
               ) : n.kind === "bank-account" && n.href ? (
                 <p className="small">
@@ -84,6 +114,20 @@ export function NotificationsPage({ book }: { book: string }) {
         </ol>
       )}
       {dismiss.error && <p className="card error">{explain(dismiss.error)}</p>}
+      {replacing?.cover && (
+        <MoveMoneyDialog
+          book={book}
+          start={{
+            to: replacing.cover.fund,
+            // Another fund than Unallocated, which is what covered it.
+            from: pickable(listing).find((f) => f.name !== replacing.cover!.fund)?.name,
+            amount: replacing.cover.amount,
+            date: replacing.date,
+            note: `In place of Unallocated's cover`,
+          }}
+          onClose={() => setReplacing(null)}
+        />
+      )}
     </main>
   );
 }

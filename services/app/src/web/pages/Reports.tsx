@@ -2,6 +2,7 @@ import type { Breakdown } from "@luminous-money/ledger-graphs-api";
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 
+import { UNALLOCATED } from "../../shared/funds.js";
 import { hasTags } from "../../shared/tags.js";
 
 import {
@@ -25,6 +26,7 @@ import {
   useAccounts,
   useBreakdownReport,
   useCashFlowReport,
+  useFunds,
   useJournal,
   useLargestReport,
   useNetWorthReport,
@@ -49,8 +51,8 @@ const PALETTE = [
 /**
  * Reports: cash flow over 6 months, where the money goes (or comes from) as a donut you can
  * drill into, this month's largest expenses, and net worth over 24 months. Each counts
- * unconfirmed transactions, and those kept out of budgets unless asked to leave them out
- * (`?budgeted=only`: a once-in-decades roof, say, as budgets leave it out).
+ * unconfirmed transactions, and what goals paid for unless asked to leave it out
+ * (`?goals=without`: a once-in-decades roof from its goal, say, as budgets leave it out).
  *
  * Filtered by tags (M17, `?tag=`, repeated): cash flow, the breakdown and the largest count only
  * the splits with every one (a receipt's tagged item, not the rest of it); the breakdown starts on All time and the largest covers all
@@ -61,24 +63,27 @@ const PALETTE = [
  * spending is spending, and what escrow pays for isn't counted again), or as the expense accounts
  * are booked (`?lens=expenses`), the traditional P&L view.
  *
- * Where the breakdown is (`?side=income`, `?of=` the account drilled into, `?from=` and
- * `?through=` its months, and `?chart=bars`) is in the address, so coming back from one of its transactions finds it where
- * it was.
+ * The breakdown is of expenses, income, or spending by the fund that paid (`?side=funds`:
+ * budgets, goals and Unallocated, muted funds as one "Muted" slice; a slice opens its fund).
+ * Where it is (`?side=`, `?of=` the account drilled into, `?from=` and `?through=` its months, and
+ * `?chart=bars`) is in the address, so coming back from one of its transactions finds it where it
+ * was.
  */
 export function Reports({ book }: { book: string }) {
   const [, navigate] = useLocation();
+  const sideParam = useParam("side");
   const where: Where = {
     tags: useParams("tag").filter(Boolean),
     lens: useParam("lens") === "expenses" ? "expenses" : "outflows",
-    budgeted: useParam("budgeted") === "only",
-    side: useParam("side") === "income" ? "income" : "expenses",
+    noGoals: useParam("goals") === "without",
+    side: (["income", "funds"] as const).find((side) => side === sideParam) ?? "expenses",
     of: useParam("of") ?? undefined,
     from: monthParam(useParam("from"), true),
     through: monthParam(useParam("through")),
     chart: useParam("chart") === "bars" ? "bars" : "pie",
   };
-  const { tags, lens, budgeted } = where;
-  const reading = { tags, lens, budgeted };
+  const { tags, lens, noGoals } = where;
+  const reading = { tags, lens, noGoals };
   const bookTags = useTags(book);
   const base = `/books/${book}/reports`;
   const query = (change: Partial<Where> = {}) => {
@@ -86,8 +91,8 @@ export function Reports({ book }: { book: string }) {
     return [
       ...at.tags.map((tag) => `tag=${encodeURIComponent(tag)}`),
       ...(at.lens === "expenses" ? ["lens=expenses"] : []),
-      ...(at.budgeted ? ["budgeted=only"] : []),
-      ...(at.side === "income" ? ["side=income"] : []),
+      ...(at.noGoals ? ["goals=without"] : []),
+      ...(at.side !== "expenses" ? [`side=${at.side}`] : []),
       ...(at.of ? [`of=${encodeURIComponent(at.of)}`] : []),
       ...(at.from ? [`from=${at.from}`] : []),
       ...(at.through ? [`through=${at.through}`] : []),
@@ -134,10 +139,10 @@ export function Reports({ book }: { book: string }) {
           <label className="check small">
             <input
               type="checkbox"
-              checked={budgeted}
-              onChange={(e) => go({ budgeted: e.target.checked })}
+              checked={noGoals}
+              onChange={(e) => go({ noGoals: e.target.checked })}
             />
-            Leave out what's excluded from budgets
+            Leave out what goals paid for
           </label>
         </section>
         <section className="card report-filter" aria-label="Filter by tag">
@@ -156,7 +161,7 @@ export function Reports({ book }: { book: string }) {
               Only splits tagged {tagList(tags)}.{" "}
               <Link
                 href={withBack(
-                  `/books/${book}/transactions?${query({ lens: "outflows", budgeted: false, side: "expenses", of: undefined, from: undefined, through: undefined, chart: "pie" })}`,
+                  `/books/${book}/transactions?${query({ lens: "outflows", noGoals: false, side: "expenses", of: undefined, from: undefined, through: undefined, chart: "pie" })}`,
                   here
                 )}
               >
@@ -185,7 +190,7 @@ export function Reports({ book }: { book: string }) {
 }
 
 /** Where Reports are: how they read the books, and where the breakdown is. */
-type Where = Required<Pick<ReportReading, "tags" | "lens" | "budgeted">> & BreakdownView;
+type Where = Required<Pick<ReportReading, "tags" | "lens" | "noGoals">> & BreakdownView;
 
 function Pending({ error, height }: { error: unknown; height: number }) {
   return error ? (
@@ -329,7 +334,15 @@ function BreakdownCard({
   });
   const theme = useChartTheme();
   const d = report.data;
-  const drill = (account: string) => onView({ ...view, of: account });
+  const [, navigate] = useLocation();
+  const byFund = side === "funds";
+  // By fund, a slice opens its fund (but Muted's and Unallocated's, which aren't one).
+  const drill = (account: string) => {
+    if (!byFund) return onView({ ...view, of: account });
+    const fund = account.split(":").slice(1).join(":");
+    if (fund !== "Muted" && fund !== UNALLOCATED)
+      navigate(withBack(`/books/${book}/funds/${encodeURIComponent(fund)}`, here));
+  };
   const { caption, summed: over, nothing } = covers(span, d?.from ?? span.from);
   // A bar a month: tapping one narrows to its month; at one month, to the category tapped.
   const narrow =
@@ -344,7 +357,7 @@ function BreakdownCard({
       <h2 className="section-title">Breakdown</h2>
       <div className="breakdown-controls">
         <div className="segmented" role="radiogroup" aria-label="Breakdown of">
-          {(["expenses", "income"] as const).map((s) => (
+          {(["expenses", "income", "funds"] as const).map((s) => (
             <button
               key={s}
               type="button"
@@ -353,7 +366,7 @@ function BreakdownCard({
               className={side === s ? "on" : ""}
               onClick={() => onView({ ...view, side: s, of: undefined })}
             >
-              {s === "expenses" ? "Expenses" : "Income"}
+              {s === "expenses" ? "Expenses" : s === "income" ? "Income" : "Funds"}
             </button>
           ))}
         </div>
@@ -374,7 +387,9 @@ function BreakdownCard({
             </button>
           ))}
         </div>
-        {path.length === 0 ? (
+        {byFund ? (
+          <p className="small muted">Spending by the fund that paid.</p>
+        ) : path.length === 0 ? (
           <div className="breakdown-level small">
             <span className="muted" id="breakdown-level">
               Level
@@ -441,7 +456,7 @@ function BreakdownCard({
           <BreakdownList data={listed} onSelect={drill} />
         </>
       )}
-      {d && (
+      {d && !byFund && (
         <BreakdownTransactions book={book} side={side} of={d.of} reading={reading} here={here} />
       )}
     </section>
@@ -483,9 +498,9 @@ function BreakdownTransactions({
       filter={{
         accounts: [of, ...counted],
         tags: reading.tags ?? [],
-        ...(reading.budgeted ? { budgeted: true } : {}),
         ...(outflows ? { lens: "outflows" as const } : {}),
       }}
+      noGoals={!!reading.noGoals}
       here={here}
     />
   );
@@ -496,23 +511,32 @@ function BreakdownJournal({
   side,
   of,
   filter,
+  noGoals = false,
   here,
 }: {
   book: string;
   side: BreakdownOptions["side"];
   of: string;
   filter: JournalFilter;
+  /** Leave out the splits goals paid all of. */
+  noGoals?: boolean;
   here: string;
 }) {
   const [, navigate] = useLocation();
   const pages = useJournal(book, undefined, filter);
   const { rows, list, end } = usePaging(pages);
+  const listing = useFunds(book, noGoals).data;
+  const goals = new Set((listing?.funds ?? []).filter((f) => f.kind === "goal").map((f) => f.name));
+  const goalsPaid = (p: { funds?: { fund: string }[] }) =>
+    noGoals && !!p.funds?.length && p.funds.every((share) => goals.has(share.fund));
   const name = of.split(":").at(-1)!;
   const splits = rows.flatMap((row) =>
     row.postings
       .filter(
         (p) =>
-          (p.account === of || p.account.startsWith(`${of}:`)) && hasTags(p.tags, filter.tags ?? [])
+          (p.account === of || p.account.startsWith(`${of}:`)) &&
+          hasTags(p.tags, filter.tags ?? []) &&
+          !goalsPaid(p)
       )
       .map((p, i) => ({ row, split: p, key: `${row.id}:${i}` }))
   );

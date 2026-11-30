@@ -12,8 +12,8 @@ import threading
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from . import engine, fundlines, investments, models, outflows
-from .store import Row, Store, split_funds, split_tags
+from . import engine, fundbook, investments, models, outflows
+from .store import Row, Store, split_tags
 
 # New books: dollars, and sales draw on the oldest lots first (US tax reporting's default).
 DEFAULT_HEADER = ['option "operating_currency" "USD"', 'option "booking_method" "FIFO"']
@@ -269,7 +269,7 @@ class Ledger:
 
     def create_transaction(self, book_id: str, t: models.TransactionIn, *, staging: bool = False) -> engine.Directive:
         header = self._header(book_id)
-        t = fundlines.checked(self.store, book_id, header, _marked(t))
+        t = fundbook.checked(self, book_id, _marked(t))
         directive = self._postable(book_id, engine.transaction_directive(t))
         self._guard(book_id, header, [(None, directive.text)], staging=staging)
         return self._insert(book_id, directive)
@@ -288,7 +288,7 @@ class Ledger:
             raise ValueError(f"directive {directive_id} is not a transaction")
         current = self.transaction(book_id, directive_id)
         header = self._header(book_id)
-        t = fundlines.checked(self.store, book_id, header, _marked(t, current), current)
+        t = fundbook.checked(self, book_id, _marked(t, current), current)
         directive = self._postable(book_id, engine.transaction_directive(t, directive_id))
         self._guard(book_id, header, [(row.text, directive.text)], [(row, directive)], staging=staging)
         return self._put(book_id, directive, expected)
@@ -315,7 +315,7 @@ class Ledger:
         if staging:
             return
         confirming = [d.text for row, d in updates if row.flag == "!" and d.flag == "*"]
-        fundlines.guard(self.store, book_id, header, changes, confirming)
+        fundbook.guard(self, book_id, changes, confirming)
 
     def _patched(self, book_id: str, directive_id: str, patch: models.TransactionPatch) -> models.TransactionIn:
         """The transaction with `patch`'s fields applied (not written)."""
@@ -419,37 +419,16 @@ class Ledger:
 
     def set_account(self, book_id: str, name: str, patch: models.AccountPatch) -> models.Account:
         """Change an account's settings (only those given), against its version: how its sales
-        pick lots, whether it's a revalued asset (and how often), its display name and description, and whether
-        it's a divided account (an implicit node is opened for that) and its main part, and its
-        payment cards."""
+        pick lots, whether it's a revalued asset (and how often), its display name and
+        description, its payment cards, and what it counts as spending as."""
         changes = patch.model_dump(exclude_unset=True, exclude={"updated_at"})
         accounts = {a.name: a for a in self.accounts(book_id)}
-        opened_now = False
-        if changes.get("divided"):
-            self._check_divided(accounts, name)
-            if accounts[name].implicit:  # it needs an `open` to hold the setting (no version to check)
-                self.create_account(book_id, models.AccountIn(name=name, kind="node"))
-                accounts = {a.name: a for a in self.accounts(book_id)}
-                opened_now = True
         account = accounts.get(name)
         if account is None or account.implicit:
             raise NotFound(name)
-        # A divided account's main part (M15): one of its open leaves. Dividing picks the first
-        # if it has none; undivided, it has none.
-        parts = sorted(a.name for a in accounts.values() if a.name.startswith(name + ":") and a.kind == "leaf" and not a.close)
-        divided = changes.get("divided", account.divided)
-        if "main_part" in changes and changes["main_part"] is not None:
-            if not divided:
-                raise engine.ParseFailure([f"{name} isn't a divided account"])
-            if changes["main_part"] not in parts:
-                raise engine.ParseFailure([f"{changes['main_part']} isn't one of {name}'s parts"])
-        elif changes.get("divided") and not account.main_part and parts:
-            changes["main_part"] = parts[0]
-        if "divided" in changes and not changes["divided"]:
-            changes["main_part"] = None
         if "cards" in changes:
             changes["cards"] = patch.cards or []
-            self._check_cards(accounts, name, changes["cards"], divided)
+            self._check_cards(accounts, name, changes["cards"])
         if changes.get("outflow"):
             self._check_outflow(accounts, account, changes["outflow"])
         row = next(r for r in self.store.find(book_id, kind="open", limit=None) if engine.opened(r.text) == name)
@@ -459,16 +438,10 @@ class Ledger:
             revalue_every=changes.get("revalue_every", account.revalue_every),
             **({"display_name": changes["display_name"]} if "display_name" in changes else {}),
             **({"description": changes["description"]} if "description" in changes else {}),
-            **(
-                {"divided": changes["divided"]}
-                if "divided" in changes
-                else {}
-            ),
-            **({"main_part": changes["main_part"]} if "main_part" in changes else {}),
             **({"cards": changes["cards"]} if "cards" in changes else {}),
             **({"outflow": changes["outflow"]} if "outflow" in changes else {}),
         )
-        self._put(book_id, engine.parse_one(directive.text, row.id), None if opened_now else patch.updated_at)
+        self._put(book_id, engine.parse_one(directive.text, row.id), patch.updated_at)
         return self._account(book_id, name)
 
     # The kinds of account reconciled (M14), by root.
@@ -487,18 +460,15 @@ class Ledger:
         if found is None or found.type != "expense" or found.kind != "leaf" or found.implicit or found.close:
             raise engine.ParseFailure([f"{target} isn't an open expense account that holds transactions"])
 
-    def _check_cards(self, accounts: dict[str, models.Account], name: str, cards: list[models.Card], divided: bool) -> None:
-        """Cards go on an asset or liability account that's a real account (a leaf, or a divided
-        account; not one's part), and a card is one account's: the same last four with the same
-        brand, or with either brand left open."""
+    def _check_cards(self, accounts: dict[str, models.Account], name: str, cards: list[models.Card]) -> None:
+        """Cards go on an asset or liability account that holds transactions (a leaf), and a card
+        is one account's: the same last four with the same brand, or with either brand left
+        open."""
         if not cards:
             return
         account = accounts[name]
-        if account.type not in self.RECONCILED_TYPES or (account.kind == "node" and not divided):
+        if account.type not in self.RECONCILED_TYPES or account.kind == "node":
             raise engine.ParseFailure(["only an asset or liability account takes payment cards"])
-        whole = next((a.name for a in accounts.values() if a.divided and name.startswith(a.name + ":")), None)
-        if whole:
-            raise engine.ParseFailure([f"it's part of {whole}: its cards go on {whole}"])
 
         def same(a: models.Card, b: models.Card) -> bool:
             return a.last_four == b.last_four and (a.brand is None or b.brand is None or a.brand == b.brand)
@@ -509,22 +479,6 @@ class Ledger:
             for other in accounts.values():
                 if other.name != name and any(same(card, theirs) for theirs in other.cards):
                     raise engine.ParseFailure([f"the card ending {card.last_four} is {other.name}'s already"])
-
-    def _check_divided(self, accounts: dict[str, models.Account], name: str) -> None:
-        """Only an asset or liability node is divided, and not one with a divided account above
-        or below it: an account is part of one real account at most."""
-        account = accounts.get(name)
-        if account is None:
-            raise NotFound(name)
-        if account.kind != "node" or account.type not in self.RECONCILED_TYPES or ":" not in name:
-            raise engine.ParseFailure(["only an asset or liability account with sub-accounts can be divided"])
-        parts = name.split(":")
-        for other in [":".join(parts[:i]) for i in range(1, len(parts))]:
-            if other in accounts and accounts[other].divided:
-                raise engine.ParseFailure([f"it's part of {other}, a divided account"])
-        for other in accounts.values():
-            if other.name.startswith(name + ":") and other.divided:
-                raise engine.ParseFailure([f"{other.name}, under it, is a divided account already"])
 
     def create_account(self, book_id: str, a: models.AccountIn) -> models.Account:
         """Open an account by its fully qualified name. Its root sets the type.
@@ -658,7 +612,7 @@ class Ledger:
         so a long window stays fast. With `tags`, only those with a split that has all of them
         (M17), every split kept: each says its own tags. With `lens`
         "outflows", as outflows read them (outflows.py, Loans step 2)."""
-        out = self._compact(book_id, date_from, tags)
+        out = self.with_funds(book_id, self._compact(book_id, date_from, tags), lens)
         return self.outflows(book_id, out) if lens == "outflows" else out
 
     def outflows(
@@ -677,7 +631,26 @@ class Ledger:
         def is_expense(name: str) -> bool:
             return types.get(name.split(":")[0]) == "expense"
 
-        return [outflows.lensed(t, found, is_expense, currency) for t in transactions]
+        out = []
+        for t in transactions:
+            lensed = outflows.lensed(t, found, is_expense, currency)
+            if lensed is not t:
+                paid_in: dict[str, list[models.FundShare]] = {}
+                for p in t.postings:
+                    if outflows.target_of(p.account, found) and p.funds:
+                        paid_in.setdefault(outflows.target_of(p.account, found)[0], []).extend(p.funds)
+                lensed = lensed.model_copy(
+                    update={
+                        "postings": [
+                            p.model_copy(update={"funds": _merged(paid_in.get(p.outflow_of, []))})
+                            if p.outflow_of and not p.funds
+                            else p
+                            for p in lensed.postings
+                        ]
+                    }
+                )
+            out.append(lensed)
+        return out
 
     def _compact(
         self, book_id: str, date_from: datetime.date | None, tags: list[str] | None = None
@@ -693,10 +666,8 @@ class Ledger:
                         flag=r["flag"],
                         payee=r["payee"],
                         narration=r["narration"],
-                        budgeted=bool(r["budgeted"]),
                         opening=bool(r["opening"]),
                         tags=split_tags(r["tags"]),
-                        funds=_funds(r["funds"]),
                         postings=[],
                     )
                 )
@@ -711,8 +682,52 @@ class Ledger:
                     flag=r["posting_flag"],
                     memo=r["memo"],
                     tags=split_tags(r["split_tags"]),
+                    fund=r["fund"],
                 )
             )
+        return out
+
+    def fund_effects(self, book_id: str, ids: list[str]) -> dict[str, list[models.FundLine]]:
+        """What each of these transactions does to each fund, Unallocated left out."""
+        if not ids:
+            return {}
+        book, txns = fundbook.loaded(self, book_id)
+        # A book with no funds, links or splits naming one: everything is Unallocated's, which
+        # rows leave out.
+        if not book.declared and not book.owners.entries and not self.store.names_funds(book_id):
+            return {}
+        wanted = set(ids)
+        return {t.id: _net(fundbook.flows(t, book)[0]) for t in txns if t.id in wanted}
+
+    def with_funds(
+        self, book_id: str, transactions: list[models.CompactTransaction], lens: str | None = None
+    ) -> list[models.CompactTransaction]:
+        """Compact transactions with what they do to funds (`funds`, Unallocated left out) and who
+        pays or gets each expense and income split (each posting's `funds`), as the lens reads it:
+        with "outflows", what an account that counts as spending paid out of it is masked, and
+        what's paid into one is a share of the split the lens adds for it."""
+        if not transactions:
+            return transactions
+        book, txns = fundbook.loaded(self, book_id)
+        wanted = {t.id for t in transactions}
+        read = {t.id: t for t in txns if t.id in wanted}
+        dropped = "masked" if lens == "outflows" else "outflow"
+        out = []
+        for t in transactions:
+            found = read.get(t.id)
+            if found is None:
+                out.append(t)
+                continue
+            effects, shares = fundbook.flows(found, book)
+            by_split: dict[int, dict[tuple[str, str], Decimal]] = {}
+            for share in shares:
+                if share.reads != dropped:
+                    mine = by_split.setdefault(share.split, {})
+                    mine[(share.fund, share.currency)] = mine.get((share.fund, share.currency), Decimal(0)) + share.number
+            postings = [
+                p.model_copy(update={"funds": _shares(by_split.get(i, {}))}) for i, p in enumerate(t.postings)
+            ]
+            out.append(t.model_copy(update={"funds": _net(effects), "postings": postings}))
         return out
 
     def tags(self, book_id: str) -> list[models.TagUse]:
@@ -827,7 +842,6 @@ class Ledger:
                         counterpart=others[0] if entry["splits"] == 2 and len(others) == 1 else None,
                         splits=entry["splits"],
                         tags=split_tags(entry["tags"]),
-                        funds=_funds(entry["funds"]),
                         reconciled=entry["reconciled"] if not entry["unreconciled"] else None,
                         parts=_parts(entry["parts"]) if is_node else [],
                         updated_at=entry["updated_at"],
@@ -858,8 +872,9 @@ class Ledger:
                 top = 0
             end = min(top + limit, len(rows))
         page = rows[top:end]
+        nets = self.fund_effects(book_id, [r[1].id for r in page])
         return models.LedgerPage(
-            rows=[r[1] for r in page],
+            rows=[r[1].model_copy(update={"funds": nets.get(r[1].id, [])}) for r in page],
             next_cursor=_ledger_cursor(page[-1][0]) if page and end < len(rows) else None,
             # Past the oldest row, every row is newer than the page.
             prev_cursor=(_ledger_cursor(page[0][0]) if page else _BEFORE_ALL) if top > 0 else None,
@@ -877,7 +892,6 @@ class Ledger:
         tags: list[str] | None = None,
         search: str | None = None,
         accounts: list[str] | None = None,
-        budgeted: bool | None = None,
         attached: bool | None = None,
         lens: str | None = None,
     ) -> models.JournalPage:
@@ -887,7 +901,6 @@ class Ledger:
         postings all are, or those with one that isn't; with `tags`, only those with a split that
         has all of them (M17); with `search`, only those whose payee, narration or a split's memo has every word
         of it; with `accounts`, only those with a split in any of them or under one; with
-        `budgeted`, only those counted in budgets (True) or kept out of them (False); with
         `attached`, only those holding a file, a receipt say (True), or none (False). With `lens`
         "outflows", each one's splits as outflows read them, as reports do (outflows.py): what
         filters them and whether they're reconciled is as booked."""
@@ -902,7 +915,6 @@ class Ledger:
                 tags=tags,
                 search=search,
                 accounts=accounts,
-                budgeted=budgeted,
                 attached=attached,
                 **where,
             )
@@ -940,8 +952,29 @@ class Ledger:
                     flag=p["posting_flag"],
                     memo=p["memo"],
                     tags=split_tags(p["split_tags"]),
+                    fund=p["fund"],
                 )
             )
+        read = {
+            t.id: t
+            for t in self.with_funds(
+                book_id,
+                [
+                    models.CompactTransaction(
+                        id=r["id"],
+                        date=datetime.date.fromisoformat(r["date"]),
+                        flag=r["flag"],
+                        payee=r["payee"],
+                        narration=r["narration"],
+                        opening=bool(r["opening"]),
+                        postings=postings.get(r["id"], []),
+                    )
+                    for r in page
+                ],
+                lens,
+            )
+        }
+        postings = {i: t.postings for i, t in read.items()}
         shown = postings
         if lens == "outflows" and page:
             read = self.outflows(
@@ -973,9 +1006,8 @@ class Ledger:
                     flag=r["flag"],
                     payee=r["payee"],
                     narration=r["narration"],
-                    budgeted=bool(r["budgeted"]),
                     tags=split_tags(r["tags"]),
-                    funds=_funds(r["funds"]),
+                    funds=read[r["id"]].funds if r["id"] in read else [],
                     postings=shown.get(r["id"], []),
                     reconciled=is_reconciled(postings.get(r["id"], [])),
                     updated_at=r["updated_at"],
@@ -993,7 +1025,7 @@ class Ledger:
         header = self._header(book_id)
         kinds = self._kinds(book_id)
         directives = [
-            self._postable(book_id, engine.transaction_directive(fundlines.checked(self.store, book_id, header, _marked(t))), kinds)
+            self._postable(book_id, engine.transaction_directive(fundbook.checked(self, book_id, _marked(t))), kinds)
             for t in batch
         ]
         self._guard(book_id, header, [(None, d.text) for d in directives], staging=staging)
@@ -1010,7 +1042,7 @@ class Ledger:
         header = self._header(book_id)
         kinds = self._kinds(book_id)
         created = [
-            self._postable(book_id, engine.transaction_directive(fundlines.checked(self.store, book_id, header, _marked(t))), kinds)
+            self._postable(book_id, engine.transaction_directive(fundbook.checked(self, book_id, _marked(t))), kinds)
             for t in changes.create
         ]
         with self.store.transaction():
@@ -1023,7 +1055,7 @@ class Ledger:
             rows = []
             for u in changes.update:
                 current = self.transaction(book_id, u.id)
-                t = fundlines.checked(self.store, book_id, header, _marked(self._patched(book_id, u.id, u), current), current)
+                t = fundbook.checked(self, book_id, _marked(self._patched(book_id, u.id, u), current), current)
                 updated.append(self._postable(book_id, engine.transaction_directive(t, u.id), kinds))
                 rows.append(self.store.get(book_id, u.id))
             deleted = [self.store.get(book_id, d.id) for d in changes.delete]
@@ -1149,9 +1181,29 @@ def _marked(t: models.TransactionIn, current: models.TransactionIn | None = None
     return t.model_copy(update={"postings": postings})
 
 
-def _funds(text: str | None) -> list[models.FundLine]:
-    """A row's fund lines, from the store's `FUNDS` column."""
-    return [models.FundLine(fund=f, amount=models.Amount(number=n, currency=c)) for f, n, c in split_funds(text)]
+def _net(effects: list[fundbook.Effect]) -> list[models.FundLine]:
+    """What a transaction does to each fund, Unallocated left out."""
+    return [
+        models.FundLine(fund=f, amount=models.Amount(number=engine.decimal_text(n), currency=c))
+        for (f, c), n in sorted(fundbook.net(effects).items())
+        if f != fundbook.UNALLOCATED
+    ]
+
+
+def _shares(found: dict[tuple[str, str], Decimal]) -> list[models.FundShare]:
+    return [
+        models.FundShare(fund=f, amount=models.Amount(number=engine.decimal_text(n), currency=c))
+        for (f, c), n in sorted(found.items())
+        if n != 0
+    ]
+
+
+def _merged(shares: list[models.FundShare]) -> list[models.FundShare]:
+    found: dict[tuple[str, str], Decimal] = {}
+    for s in shares:
+        key = (s.fund, s.amount.currency)
+        found[key] = found.get(key, Decimal(0)) + Decimal(s.amount.number)
+    return _shares(found)
 
 
 def _amount(value: tuple[Decimal, str] | None) -> models.Amount | None:

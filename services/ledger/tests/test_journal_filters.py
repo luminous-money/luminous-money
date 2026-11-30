@@ -112,18 +112,15 @@ def test_search_and_accounts_page_and_combine_over_http(ledger, book, made):
     assert [r["id"] for r in rest["rows"]] == [made["barn"]] and rest["next_cursor"] is None
 
 
-def test_budgeted_keeps_those_counted_in_budgets_or_those_kept_out(ledger, book, made):
+def test_budget_false_isnt_read_any_more(ledger, book, made):
+    """Budgets and goals (2026-11-29): what goals pay for is the one exclusion, so `budget: FALSE`
+    goes. A transaction given it doesn't keep it, and the journal has no such filter."""
     roof = spend(D(2026, 3, 5), "Roofer", "", [("Expenses:Home:Garden", "9000.00", None)])
-    kept_out = ledger.create_transaction(book, roof.model_copy(update={"meta": {"budget": False}})).id
-
-    def found(budgeted):
-        return [r.id for r in ledger.journal(book, budgeted=budgeted, accounts=["Expenses:Home"]).rows]
-
-    assert found(None) == [kept_out, made["megamart"], made["barn"]]
-    assert found(True) == [made["megamart"], made["barn"]]
-    assert found(False) == [kept_out]
+    made_id = ledger.create_transaction(book, roof.model_copy(update={"meta": {"budget": False}})).id
+    assert "budget" not in ledger.transaction(book, made_id).meta
+    assert "budget:" not in ledger.get(book, made_id).text
     rows = http(ledger).get(f"/api/ledger/v1/books/{book}/journal", params={"budgeted": "true"}).json()["rows"]
-    assert kept_out not in [r["id"] for r in rows]
+    assert made_id in [r["id"] for r in rows]
 
 
 def test_an_account_ledger_searches_as_the_journal_does_and_keeps_its_balances(ledger, book, made):

@@ -1,7 +1,7 @@
 /**
  * Account names from words: the one normalization for every name the app makes from what
- * someone wrote (a picker's suggestion, a divided account's parts, an imported chart of
- * accounts, another system's history), and for typing one. Shared by the server and the PWA.
+ * someone wrote (a picker's suggestion, an imported chart of accounts, another system's
+ * history), and for typing one. Shared by the server and the PWA.
  */
 
 // Short joining words, lowercase inside a name as in a title: "Gifts-and-Giving".
@@ -9,8 +9,8 @@ const SMALL_WORDS = new Set("a an and as at but by for in nor of on or per the t
 
 /**
  * Turn a human name into one valid part of an account name, title-cased: the standard
- * normalization for every name the app makes from words (a picker's suggestion, a divided
- * account's parts, an imported chart of accounts). Spaces, underscores and dashes separate
+ * normalization for every name the app makes from words (a picker's suggestion, an imported
+ * chart of accounts). Spaces, underscores and dashes separate
  * words, which are joined by dashes; characters Beancount doesn't allow are dropped; each word
  * starts with a capital, the rest kept as written ("PNC", "401k"); and short joining words
  * inside it are lowercase: "gifts and giving" becomes "Gifts-and-Giving".

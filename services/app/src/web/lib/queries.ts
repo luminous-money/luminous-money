@@ -64,9 +64,9 @@ import {
   api,
   ApiError,
   type BudgetBasis,
-  type BudgetIn,
-  type FundDefaultIn,
-  type FundDefaultPatch,
+  type FundBudgetIn,
+  type FundAccountIn,
+  type FundAccountPatch,
   type FundIn,
   type FundMoveIn,
   type FundMovePatch,
@@ -114,7 +114,6 @@ export const keys = {
   summary: (book: string, accounts: string[]) => ["book", book, "summary", ...accounts] as const,
   stars: (book: string) => ["book", book, "stars"] as const,
   fundStars: (book: string) => ["book", book, "fund-stars"] as const,
-  budgetStars: (book: string) => ["book", book, "budget-stars"] as const,
   lastImports: (book: string) => ["book", book, "last-imports"] as const,
   ledger: (book: string, account: string) => ["book", book, "ledger", account] as const,
   profiles: (book: string, account: string) => ["book", book, "profiles", account] as const,
@@ -360,7 +359,7 @@ export function useSetStar(book: string) {
   });
 }
 
-/** The user's starred funds: home's Funds card. */
+/** The user's starred funds, budgets and goals alike: home's Budgets and Goals cards. */
 export function useFundStars(book: string) {
   return useQuery({ queryKey: keys.fundStars(book), queryFn: () => appApi.fundStars(book) });
 }
@@ -374,8 +373,9 @@ export function useSetFundStar(book: string) {
   });
 }
 
-/** The book's active funds the user starred, in the book's order (and the listing). */
-export function useStarredFunds(book: string) {
+/** The book's active funds the user starred (`kind`: only budgets, or only goals), in the
+ * book's order (and the listing). */
+export function useStarredFunds(book: string, kind?: "budget" | "goal") {
   const listing = useFunds(book);
   const stars = useFundStars(book);
   const starred = new Set(stars.data?.map((s) => s.toLowerCase()));
@@ -383,33 +383,21 @@ export function useStarredFunds(book: string) {
     listing: listing.data,
     funds:
       listing.data && stars.data
-        ? listing.data.funds.filter((f) => !f.archived && starred.has(f.name.toLowerCase()))
+        ? listing.data.funds.filter(
+            (f) => !f.archived && starred.has(f.name.toLowerCase()) && (!kind || f.kind === kind)
+          )
         : undefined,
   };
 }
 
-/** The user's starred budgets, by account: home's Budgets card. */
-export function useBudgetStars(book: string) {
-  return useQuery({ queryKey: keys.budgetStars(book), queryFn: () => appApi.budgetStars(book) });
-}
-
-export function useSetBudgetStar(book: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({ account, starred }: { account: string; starred: boolean }) =>
-      appApi.setBudgetStar(book, account, starred),
-    onSuccess: (stars) => client.setQueryData(keys.budgetStars(book), stars),
-  });
-}
-
 /** The budgets the user starred, each over its own period, in the order they were starred. A
- * star whose budget has ended (or whose account is archived) shows nothing. */
+ * star whose budget has no amount now (or is archived) shows nothing. */
 export function useStarredBudgets(book: string) {
   const status = useBudgetStatus(book);
-  const stars = useBudgetStars(book);
-  const lines = new Map(status.data?.lines.map((l) => [l.account, l]));
+  const stars = useFundStars(book);
+  const lines = new Map(status.data?.lines.map((l) => [l.fund.toLowerCase(), l]));
   return status.data && stars.data
-    ? stars.data.flatMap((account) => lines.get(account) ?? [])
+    ? stars.data.flatMap((fund) => lines.get(fund.toLowerCase()) ?? [])
     : undefined;
 }
 
@@ -476,7 +464,6 @@ export const useJournal = (book: string, date?: string, filter: JournalFilter = 
       filter.tags ?? [],
       filter.q?.trim() ?? "",
       filter.accounts ?? [],
-      filter.budgeted ?? null,
       filter.attached ?? null,
       filter.lens ?? null,
     ],
@@ -490,8 +477,9 @@ export const useJournal = (book: string, date?: string, filter: JournalFilter = 
 export const useTags = (book: string) =>
   useQuery({ queryKey: [...keys.book(book), "tags"], queryFn: () => api.tags(book) });
 
-/** The book's funds (Funds A): balances, net worth and Unallocated. Under the book's key, so
- * every edit refreshes it. */
+/** The book's budgets and goals: balances, net worth, Unallocated and where it sits, every
+ * account's belongs-to and every budget's versions. Under the book's key, so every edit
+ * refreshes it. */
 export const useFunds = (book: string, enabled = true) =>
   useQuery({ queryKey: [...keys.book(book), "funds"], queryFn: () => api.funds(book), enabled });
 
@@ -577,16 +565,16 @@ export function useDismissNotification(book: string) {
   });
 }
 
-/** Default funds (Funds B; managers): made, changed and deleted. */
-export const useCreateDefault = (book: string) =>
-  useFundChange(book, (d: FundDefaultIn) => api.createDefault(book, d));
-export const usePatchDefault = (book: string) =>
-  useFundChange(book, ({ id, patch }: { id: string; patch: FundDefaultPatch }) =>
-    api.patchDefault(book, id, patch)
+/** Belongs-to (managers): made, changed and deleted. */
+export const useCreateLink = (book: string) =>
+  useFundChange(book, (d: FundAccountIn) => api.createLink(book, d));
+export const usePatchLink = (book: string) =>
+  useFundChange(book, ({ id, patch }: { id: string; patch: FundAccountPatch }) =>
+    api.patchLink(book, id, patch)
   );
-export const useDeleteDefault = (book: string) =>
+export const useDeleteLink = (book: string) =>
   useFundChange(book, ({ id, updated_at }: { id: string; updated_at: string }) =>
-    api.deleteDefault(book, id, updated_at)
+    api.deleteLink(book, id, updated_at)
   );
 export const usePatchMove = (book: string) =>
   useFundChange(book, ({ id, patch }: { id: string; patch: FundMovePatch }) =>
@@ -1376,9 +1364,10 @@ export const useTypicalReport = (book: string, account: string, enabled = true) 
     enabled,
   });
 
-// Budgets (M11)
+// Budgets (Budgets and goals): funds that refill, and the monthly total
 
-/** Every budget in force today: each over its own period, or all per month. */
+/** Every budget with an amount today: each over its own period, or all per month; and this
+ * month's total, budgets and Other. */
 export function useBudgetStatus(book: string, basis: BudgetBasis = "period") {
   const on = today();
   return useQuery({
@@ -1387,9 +1376,24 @@ export function useBudgetStatus(book: string, basis: BudgetBasis = "period") {
   });
 }
 
-/** Set (or, with 0, end) an account's budget from a period on. */
-export const useSetBudget = (book: string, account: string) =>
-  useChartChange(book, (b: BudgetIn) => api.setBudget(book, account, b));
+/** Set (or, with 0, end) a budget's amount from a period on. */
+export const useSetBudget = (book: string) =>
+  useFundChange(book, ({ name, ...b }: FundBudgetIn & { name: string }) =>
+    api.setBudget(book, name, b)
+  );
+
+/** The monthly total's versions (about what the household spends a month). */
+export const useSpendingTotals = (book: string) =>
+  useQuery({
+    queryKey: [...keys.book(book), "spending-total"],
+    queryFn: () => api.spendingTotals(book),
+  });
+
+/** Set (or, with 0, end) the monthly total from a month on (managers). */
+export const useSetSpendingTotal = (book: string) =>
+  useFundChange(book, (t: { start: string; amount: string; updated_at?: string | null }) =>
+    api.setSpendingTotal(book, t)
+  );
 
 /** The book's settings: its time zone, and the day its weeks start. */
 export function useBookSettings(book: string) {
@@ -1537,15 +1541,6 @@ export function useDetach(book: string, transaction: string) {
     onSuccess: () => client.invalidateQueries({ queryKey: keys.transaction(book, transaction) }),
   });
 }
-
-export const useDivide = (book: string, account: string) =>
-  useChartChange(book, (d: Parameters<typeof accountChanges.divide>[2]) =>
-    accountChanges.divide(book, account, d)
-  );
-export const useSetDivided = (book: string, account: string) =>
-  useChartChange(book, ({ divided, updated_at }: { divided: boolean; updated_at: string | null }) =>
-    accountChanges.divided(book, account, divided, updated_at)
-  );
 
 // Reconciliation (M14)
 

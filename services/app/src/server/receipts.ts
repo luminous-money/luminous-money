@@ -5,8 +5,7 @@
  * 1. **Keep** it as images are kept (`normalized`: an iPhone's HEIC becomes a JPEG).
  * 2. **Extract** what the receipt says (the ai service, if the book's AI is ready).
  * 3. **Build** the transaction. The paying account is the one holding the receipt's card, else
- *    the hint (the page it was captured from; a divided account's main part, as for imports),
- *    else `Assets:Unknown`, chosen in review. What was typed wins over what was read, the total
+ *    the hint (the page it was captured from), else `Assets:Unknown`, chosen in review. What was typed wins over what was read, the total
  *    above all. Itemized, each line is a split to place (its `memo:` the line as printed), with
  *    one more for any difference from the total; else one split of the whole.
  * 4. **Match** it: if the bank's copy is already here (`matching`), the receipt is read into
@@ -36,8 +35,8 @@ import { isUncategorized, UNCATEGORIZED, UNKNOWN } from "../shared/accounts.js";
 import { add, isNegative, isZero, negate } from "../shared/decimal.js";
 import { hasOrder } from "../shared/orders.js";
 import { hasReceipt } from "../shared/receipts.js";
-import { landsIn } from "../shared/divided.js";
 import { addDays } from "../shared/schedule.js";
+import { inheritingFund } from "../shared/funds.js";
 import { inheriting } from "../shared/tags.js";
 import type { AiPort } from "./ai.js";
 import { aiCategorizer } from "./categorize/ai.js";
@@ -120,15 +119,13 @@ export function receiptTransaction(
   const leaves = new Set(
     accounts.filter((a) => a.kind === "leaf" && !a.implicit && !a.close).map((a) => a.name)
   );
-  // The paying account is an asset or liability that takes postings: a leaf (a part, if named),
-  // or a divided account's main part. Never the placeholder: that's for when there's none.
+  // The paying account is an asset or liability that takes postings (a leaf). Never the
+  // placeholder: that's for when there's none.
   const types = new Map(accounts.map((a) => [a.name, a.type]));
   const base = (name: string | null | undefined) => {
     if (!name || name === UNKNOWN || !["asset", "liability"].includes(types.get(name) ?? ""))
       return null;
-    if (leaves.has(name)) return name;
-    const into = landsIn(accounts, name);
-    return into && leaves.has(into) ? into : null;
+    return leaves.has(name) ? name : null;
   };
   const account = base(paidWith(accounts, facts?.payment)) ?? base(hints.account) ?? UNKNOWN;
 
@@ -413,11 +410,11 @@ async function read({
     request && chain.length ? ((await categorize(chain, request)).get(incoming.id) ?? {}) : {};
   const staged = placed(built.transaction.postings, incoming, decision);
   // Read into a transaction, its paying side stays as it is (its part, its reconciliation), and
-  // the items take the tags of the splits they replace.
+  // the items take the tags and fund of the splits they replace.
   const postings = keeps
     ? target!.postings
     : ownPosting
-      ? [ownPosting, ...inheriting(staged.slice(1), others)]
+      ? [ownPosting, ...inheritingFund(inheriting(staged.slice(1), others), others)]
       : staged;
 
   onStep?.("saving");

@@ -217,27 +217,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/ledger/v1/books/{book_id}/accounts/{account}/divide": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Divide Account
-     * @description Divide an asset or liability account (M15): a divided account of the same name, its
-     *     history in its main part, the other parts given their amounts by one transfer.
-     */
-    post: operations["divide_account_api_ledger_v1_books__book_id__accounts__account__divide_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/ledger/v1/books/{book_id}/accounts/{account}/holdings": {
     parameters: {
       query?: never;
@@ -493,26 +472,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/ledger/v1/books/{book_id}/budgets": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List Budgets
-     * @description Every version of every budget, by account, then start.
-     */
-    get: operations["list_budgets_api_ledger_v1_books__book_id__budgets_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/ledger/v1/books/{book_id}/budgets/status": {
     parameters: {
       query?: never;
@@ -522,31 +481,11 @@ export interface paths {
     };
     /**
      * Budget Status
-     * @description Every budget in force, measured over its current period, with what's left.
+     * @description Every budget with an amount in force, measured over its current period (spent, carried
+     *     in, covered, left), and this calendar month's total, budgets and Other.
      */
     get: operations["budget_status_api_ledger_v1_books__book_id__budgets_status_get"];
     put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/ledger/v1/books/{book_id}/budgets/{account}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    /**
-     * Put Budget
-     * @description Set the account's budget from `start` on (an amount of 0 ends it). Refused if it would
-     *     be more than one above it, or less than one under it. None when ending it left nothing.
-     */
-    put: operations["put_budget_api_ledger_v1_books__book_id__budgets__account__put"];
     post?: never;
     delete?: never;
     options?: never;
@@ -653,7 +592,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/ledger/v1/books/{book_id}/fund-defaults": {
+  "/api/ledger/v1/books/{book_id}/fund-accounts": {
     parameters: {
       query?: never;
       header?: never;
@@ -663,18 +602,20 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Create Fund Default
-     * @description From a day, what changes in an account with no line saying otherwise is a fund's (a
-     *     manager). Refused if it would leave a fund below zero in a share.
+     * Create Fund Account
+     * @description From a day, an account (and what's under it) belongs to a fund (a manager): a budget
+     *     for an expense account, a goal for any other, or Unallocated to keep it out. An asset's or
+     *     liability's balance joins the fund that day. Refused if it would leave a fund below zero
+     *     in a share.
      */
-    post: operations["create_fund_default_api_ledger_v1_books__book_id__fund_defaults_post"];
+    post: operations["create_fund_account_api_ledger_v1_books__book_id__fund_accounts_post"];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  "/api/ledger/v1/books/{book_id}/fund-defaults/preview": {
+  "/api/ledger/v1/books/{book_id}/fund-accounts/preview": {
     parameters: {
       query?: never;
       header?: never;
@@ -684,17 +625,17 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Preview Fund Default
-     * @description What making, changing or deleting a default fund would do to each fund.
+     * Preview Fund Account
+     * @description What making, changing or deleting a belongs-to would do to each fund today.
      */
-    post: operations["preview_fund_default_api_ledger_v1_books__book_id__fund_defaults_preview_post"];
+    post: operations["preview_fund_account_api_ledger_v1_books__book_id__fund_accounts_preview_post"];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  "/api/ledger/v1/books/{book_id}/fund-defaults/{default_id}": {
+  "/api/ledger/v1/books/{book_id}/fund-accounts/{link_id}": {
     parameters: {
       query?: never;
       header?: never;
@@ -704,12 +645,12 @@ export interface paths {
     get?: never;
     put?: never;
     post?: never;
-    /** Delete Fund Default */
-    delete: operations["delete_fund_default_api_ledger_v1_books__book_id__fund_defaults__default_id__delete"];
+    /** Delete Fund Account */
+    delete: operations["delete_fund_account_api_ledger_v1_books__book_id__fund_accounts__link_id__delete"];
     options?: never;
     head?: never;
-    /** Patch Fund Default */
-    patch: operations["patch_fund_default_api_ledger_v1_books__book_id__fund_defaults__default_id__patch"];
+    /** Patch Fund Account */
+    patch: operations["patch_fund_account_api_ledger_v1_books__book_id__fund_accounts__link_id__patch"];
     trace?: never;
   };
   "/api/ledger/v1/books/{book_id}/fund-moves": {
@@ -780,7 +721,8 @@ export interface paths {
     };
     /**
      * List Funds
-     * @description Every fund with what it holds, net worth, and Unallocated (net worth less every fund).
+     * @description Every budget and goal with what it holds, net worth, Unallocated (net worth less every
+     *     fund) and where it sits, every account's belongs-to and every budget's versions.
      */
     get: operations["list_funds_api_ledger_v1_books__book_id__funds_get"];
     put?: never;
@@ -789,6 +731,27 @@ export interface paths {
      * @description Make a fund (a manager).
      */
     post: operations["create_fund_api_ledger_v1_books__book_id__funds_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/ledger/v1/books/{book_id}/funds/covers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Fund Covers
+     * @description What Unallocated put into funds that spending took below zero, oldest first: what
+     *     Notifications says, so a move from another fund can take its place.
+     */
+    get: operations["fund_covers_api_ledger_v1_books__book_id__funds_covers_get"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -835,7 +798,7 @@ export interface paths {
     head?: never;
     /**
      * Patch Fund
-     * @description Change a fund's description or target (a manager).
+     * @description Change a fund's description, target or muting (a manager).
      */
     patch: operations["patch_fund_api_ledger_v1_books__book_id__funds__name__patch"];
     trace?: never;
@@ -851,9 +814,32 @@ export interface paths {
     put?: never;
     /**
      * Archive Fund
-     * @description Archive a fund (a manager): what's left moves to Unallocated or another fund that day.
+     * @description Archive a fund (a manager): what's left moves to Unallocated or another fund that day, and
+     *     a budget's refills end. Refused while an account belongs to it.
      */
     post: operations["archive_fund_api_ledger_v1_books__book_id__funds__name__archive_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/ledger/v1/books/{book_id}/funds/{name}/budget": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Put Fund Budget
+     * @description Set a budget's amount from `start` on (a manager): per period, what's left at a
+     *     period's end staying or going elsewhere. 0 ends its refills; None when that left
+     *     nothing.
+     */
+    put: operations["put_fund_budget_api_ledger_v1_books__book_id__funds__name__budget_put"];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -869,8 +855,8 @@ export interface paths {
     };
     /**
      * Fund History
-     * @description A fund and its history (transaction lines and moves), newest first, with a running
-     *     balance.
+     * @description A fund and its history (what transactions did, moves, refills, covers, what was left at a
+     *     period's end, accounts joining or leaving), newest first, with a running balance.
      */
     get: operations["fund_history_api_ledger_v1_books__book_id__funds__name__entries_get"];
     put?: never;
@@ -1103,6 +1089,31 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/ledger/v1/books/{book_id}/spending-total": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Spending Totals
+     * @description The monthly total's versions (about what the household spends a month), oldest first.
+     */
+    get: operations["spending_totals_api_ledger_v1_books__book_id__spending_total_get"];
+    /**
+     * Put Spending Total
+     * @description Set the monthly total from `start` on (0 ends it; a manager). None when ending it left
+     *     nothing.
+     */
+    put: operations["put_spending_total_api_ledger_v1_books__book_id__spending_total_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/ledger/v1/books/{book_id}/tags": {
     parameters: {
       query?: never;
@@ -1282,12 +1293,6 @@ export interface components {
        */
       display_name?: string | null;
       /**
-       * Divided
-       * @description A divided account: a node that's one real account (at a bank, say), its sub-accounts dividing what's in it. It's reconciled and linked as one; they can't be themselves.
-       * @default false
-       */
-      divided: boolean;
-      /**
        * Implicit
        * @description Never opened: a top-level account, or a parent that exists because accounts exist under it. Always a node.
        * @default false
@@ -1299,11 +1304,6 @@ export interface components {
        * @enum {string}
        */
       kind: "leaf" | "node";
-      /**
-       * Main Part
-       * @description A divided account's part that what comes in from the bank or a file lands in (M15).
-       */
-      main_part?: string | null;
       /** Name */
       name: string;
       /** Open */
@@ -1399,7 +1399,7 @@ export interface components {
       booking?: ("FIFO" | "LIFO" | "HIFO" | "STRICT" | "NONE") | null;
       /**
        * Cards
-       * @description An asset or liability account's payment cards (a divided account's on the whole); each card is one account's.
+       * @description An asset or liability account's payment cards; each card is one account's.
        */
       cards?: components["schemas"]["Card"][] | null;
       /**
@@ -1412,16 +1412,6 @@ export interface components {
        * @description A human name; None or "": the name's last part.
        */
       display_name?: string | null;
-      /**
-       * Divided
-       * @description An asset or liability node: make it a divided account, one real account its sub-accounts divide (they can't be reconciled, linked or divided themselves).
-       */
-      divided?: boolean | null;
-      /**
-       * Main Part
-       * @description A divided account's main part: one of its parts, where what comes in lands.
-       */
-      main_part?: string | null;
       /**
        * Outflow
        * @description An asset or liability: count what's paid into it as spending, as this expense account (an open leaf), and mask the expenses paid out of it (Loans). None or "": it doesn't count.
@@ -1490,12 +1480,6 @@ export interface components {
        * @description A human name, from `display-name` metadata if set.
        */
       display_name?: string | null;
-      /**
-       * Divided
-       * @description A divided account: a node that's one real account (at a bank, say), its sub-accounts dividing what's in it. It's reconciled and linked as one; they can't be themselves.
-       * @default false
-       */
-      divided: boolean;
       /** @description Unrealized gain (or loss) on holdings with a cost basis. */
       gain?: components["schemas"]["Amount"] | null;
       /**
@@ -1510,11 +1494,6 @@ export interface components {
        * @enum {string}
        */
       kind: "leaf" | "node";
-      /**
-       * Main Part
-       * @description A divided account's part that what comes in from the bank or a file lands in (M15).
-       */
-      main_part?: string | null;
       /** Name */
       name: string;
       /** Open */
@@ -1661,86 +1640,27 @@ export interface components {
       updated_at: string;
     };
     /**
-     * Budget
-     * @description One version of an account's budget: an amount per period, from `start` until its next version.
+     * BudgetLine
+     * @description A budget this period.
      */
-    Budget: {
-      /** Account */
-      account: string;
-      amount: components["schemas"]["Amount"];
-      /** Every */
-      every: number;
-      /** Id */
-      id: string;
-      /**
-       * Start
-       * Format: date
-       */
-      start: string;
-      /** @description Its marker, if set: per period, as `amount` is. */
-      target?: components["schemas"]["Amount"] | null;
-      /**
-       * Unit
-       * @enum {string}
-       */
-      unit: "day" | "week" | "month" | "year";
-      /** Updated At */
-      updated_at: string;
-    };
-    /** BudgetIn */
-    BudgetIn: {
-      /**
-       * Amount
-       * @description Per period, in the operating currency. 0 ends the budget from `start`.
-       */
-      amount: string;
-      /**
-       * Every
-       * @default 1
-       */
-      every: number;
-      /**
-       * Start
-       * Format: date
-       * @description Its first period's first day, where its periods count from. The account's version starting then is replaced.
-       */
-      start: string;
-      /**
-       * Target
-       * @description Optional, on a spending budget: a marker on its bar, short of the whole amount (more than 0, no more than `amount`), where the bar turns amber. Only shown; what's left is still against `amount`. Left out, the version has none.
-       */
-      target?: string | null;
-      /**
-       * Unit
-       * @enum {string}
-       */
-      unit: "day" | "week" | "month" | "year";
-      /**
-       * Updated At
-       * @description When a version starts on `start` already: the `updated_at` read (409 when stale).
-       */
-      updated_at?: string | null;
-    };
-    /** BudgetLine */
     BudgetLine: {
-      /** Account */
-      account: string;
-      /** @description Per period, or per month with `basis=month`. */
+      /**
+       * Accounts
+       * @description The expense accounts it owns today.
+       */
+      accounts: string[];
+      /** @description Its amount per period, or per month with `basis=month`. */
       budget: components["schemas"]["Amount"];
-      /**
-       * Kind
-       * @description An expense budget is a limit; any other, a goal.
-       * @enum {string}
-       */
-      kind: "limit" | "goal";
+      /** @description What it had when the period began, before its refill (what rolled over). */
+      carried: components["schemas"]["Amount"];
+      /** @description What Unallocated put in this period when it went below zero. */
+      covered: components["schemas"]["Amount"];
+      /** Fund */
+      fund: string;
+      /** @description What it holds on `on`. */
       left: components["schemas"]["Amount"];
-      /** @description When budgets under it take some of it. */
-      other: components["schemas"]["BudgetOther"] | null;
-      /**
-       * Other Currencies
-       * @description Flows in other currencies, which don't count.
-       */
-      other_currencies: components["schemas"]["Amount"][];
+      /** Muted */
+      muted: boolean;
       /**
        * Period End
        * Format: date
@@ -1752,29 +1672,22 @@ export interface components {
        * Format: date
        */
       period_start: string;
-      /**
-       * Problems
-       * @description More than a budget over it (after a move), or over-allocated.
-       */
-      problems: string[];
-      /** @description The account's flow over the period, its subtree and unconfirmed transactions included, as it reads: spent, earned, put in or paid down. */
+      /** @description What it paid for this period (refunds back), unconfirmed included, read through the lens. */
       spent: components["schemas"]["Amount"];
-      /** @description The version's target, restated as `budget` is; None without one. */
+      /** @description Its target, restated as `budget` is. */
       target?: components["schemas"]["Amount"] | null;
-      /** Type */
-      type: ("asset" | "liability" | "equity" | "income" | "expense") | null;
       /** @description The part of `spent` not yet confirmed. */
       unconfirmed: components["schemas"]["Amount"];
       /** @description The version in force. */
-      version: components["schemas"]["Budget"];
+      version: components["schemas"]["FundBudgetVersion"];
     };
     /**
      * BudgetOther
-     * @description What a budgeted node keeps for itself: its budget less the budgets under it, and its flow less theirs.
+     * @description What no budget pays for: the monthly total less the budgets, and what Unallocated paid for.
      */
     BudgetOther: {
-      budget: components["schemas"]["Amount"];
-      left: components["schemas"]["Amount"];
+      /** @description The monthly total less the budgets per month; None without a total. */
+      budget: components["schemas"]["Amount"] | null;
       spent: components["schemas"]["Amount"];
     };
     /** BudgetStatus */
@@ -1785,8 +1698,14 @@ export interface components {
        */
       basis: "period" | "month";
       /**
+       * Lens
+       * @description How spending is read: outflows when any account counts as spending.
+       * @enum {string}
+       */
+      lens: "outflows" | "expenses";
+      /**
        * Lines
-       * @description Every budget in force, by account.
+       * @description Every budget with an amount in force, by name.
        */
       lines: components["schemas"]["BudgetLine"][];
       /**
@@ -1794,20 +1713,25 @@ export interface components {
        * Format: date
        */
       on: string;
-      summary: components["schemas"]["BudgetSummary"] | null;
+      summary: components["schemas"]["BudgetSummary"];
     };
     /**
      * BudgetSummary
-     * @description The highest-level expense budgets, per month, against this calendar month's spending under them.
+     * @description This calendar month: the monthly total, the budgets and Other. Goals' spending isn't on it.
      */
     BudgetSummary: {
-      budget: components["schemas"]["Amount"];
+      /** @description Every budget, per month. */
+      budgets: components["schemas"]["Amount"];
       /**
        * Month Start
        * Format: date
        */
       month_start: string;
+      other: components["schemas"]["BudgetOther"];
+      /** @description What budgets and Unallocated paid for this month. */
       spent: components["schemas"]["Amount"];
+      /** @description The monthly total in force; None without one. */
+      total: components["schemas"]["Amount"] | null;
     };
     /**
      * Card
@@ -1884,6 +1808,16 @@ export interface components {
        */
       flag?: string | null;
       /**
+       * Fund
+       * @description The fund named on it (its `fund:`), if any.
+       */
+      fund?: string | null;
+      /**
+       * Funds
+       * @description On an expense or income split (and one the outflows lens adds): who pays or gets it, a fund or Unallocated, as the stream's lens reads it.
+       */
+      funds?: components["schemas"]["FundShare"][];
+      /**
        * Memo
        * @description What the split is, in words (a receipt's line) (M16).
        */
@@ -1910,12 +1844,6 @@ export interface components {
      */
     CompactTransaction: {
       /**
-       * Budgeted
-       * @description False with `budget: FALSE`: kept out of budgets (M11).
-       * @default true
-       */
-      budgeted: boolean;
-      /**
        * Date
        * Format: date
        */
@@ -1924,7 +1852,7 @@ export interface components {
       flag: string;
       /**
        * Funds
-       * @description Its fund lines (Funds A).
+       * @description What it does to each fund (Unallocated left out), all its splits together.
        */
       funds?: components["schemas"]["FundLine"][];
       /** Id */
@@ -1968,6 +1896,20 @@ export interface components {
        * @description Total cost, as in `{{...}}`.
        */
       total?: string | null;
+    };
+    /**
+     * Cover
+     * @description Unallocated putting into a fund what spending took it below zero by, at that day's end.
+     */
+    Cover: {
+      amount: components["schemas"]["Amount"];
+      /**
+       * Date
+       * Format: date
+       */
+      date: string;
+      /** Fund */
+      fund: string;
     };
     /** DayBalance */
     DayBalance: {
@@ -2033,45 +1975,6 @@ export interface components {
       updated_at: string;
     };
     /**
-     * DivideIn
-     * @description Divide an account (M15): it becomes a divided account of the same name, everything that was
-     *     its own going to its main part, and the other parts given their amounts by one transfer.
-     */
-    DivideIn: {
-      /**
-       * Date
-       * Format: date
-       * @description When the other parts get their amounts.
-       */
-      date: string;
-      /**
-       * Main
-       * @description The main part's name (one segment), where its history goes.
-       * @default General
-       */
-      main: string;
-      /** Parts */
-      parts?: components["schemas"]["DividePart"][];
-      /**
-       * Updated At
-       * @description The `updated_at` this edit was based on. If the stored one differs, the edit is refused with 409 Conflict.
-       */
-      updated_at: string;
-    };
-    /** DividePart */
-    DividePart: {
-      /**
-       * Amount
-       * @description What it starts with, moved from the main part, as stored.
-       */
-      amount: string;
-      /**
-       * Name
-       * @description The part's name (one segment: "Padding"), under the account.
-       */
-      name: string;
-    };
-    /**
      * DrawnLot
      * @description A lot a sale draws on.
      */
@@ -2108,13 +2011,13 @@ export interface components {
     };
     /**
      * Fund
-     * @description A fund: money set aside for something. What it holds is its lines, its moves, and what
-     *     the accounts it's the default fund of give it.
+     * @description A budget (for spending: it refills) or a goal (for saving). What it holds is what its
+     *     splits, its accounts, its refills and moves give it.
      */
     Fund: {
       /**
        * Accounts
-       * @description The accounts it's the default fund of today.
+       * @description The accounts that belong to it today.
        */
       accounts?: string[];
       /**
@@ -2122,6 +2025,8 @@ export interface components {
        * @description When it was archived: out of the pickers, history kept.
        */
       archived?: string | null;
+      /** @description A budget's version in force today, if it has an amount. */
+      budget?: components["schemas"]["FundBudgetVersion"] | null;
       /**
        * Created
        * @description When it was made; None for one only used (an imported book).
@@ -2131,7 +2036,7 @@ export interface components {
       description?: string | null;
       /**
        * Entries
-       * @description How many transaction lines and moves it has: none, and it can be deleted.
+       * @description How much history it has: none, and it can be deleted.
        */
       entries: number;
       /**
@@ -2139,9 +2044,20 @@ export interface components {
        * @description What it holds, per commodity: the operating currency first.
        */
       holdings: components["schemas"]["FundHolding"][];
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "budget" | "goal";
+      /**
+       * Muted
+       * @description Works, but kept out of the way: at the foot of its page, out of Reports.
+       * @default false
+       */
+      muted: boolean;
       /** Name */
       name: string;
-      /** @description What it's working toward, shown as progress: nothing fills it. */
+      /** @description A goal's: what it's working toward, shown as progress. */
       target?: components["schemas"]["Amount"] | null;
       /**
        * Unpriced
@@ -2156,43 +2072,12 @@ export interface components {
       /** @description What it holds, in the operating currency (what has no price left out). */
       value: components["schemas"]["Amount"];
     };
-    /** FundArchive */
-    FundArchive: {
-      /**
-       * Date
-       * @description When; default today. What's left moves then.
-       */
-      date?: string | null;
-      /**
-       * To
-       * @description Where what's left goes: Unallocated, or an active fund.
-       * @default Unallocated
-       */
-      to: string;
-      /**
-       * Updated At
-       * @description The `updated_at` this edit was based on. If the stored one differs, the edit is refused with 409 Conflict.
-       */
-      updated_at: string;
-    };
-    /** FundChange */
-    FundChange: {
-      /**
-       * Amounts
-       * @description What it gains (positive) or loses, per commodity.
-       */
-      amounts: components["schemas"]["Amount"][];
-      /** Fund */
-      fund: string;
-      /** @description Those amounts at today's prices. */
-      value: components["schemas"]["Amount"];
-    };
     /**
-     * FundDefault
-     * @description From `date`, what changes in `account` (and under it) with no line saying otherwise is
-     *     `fund`'s (Funds B). `fund` None: the account has none of its own from then on.
+     * FundAccount
+     * @description From `date`, `account` (and what's under it) belongs to `fund`. `fund` None: none of its own
+     *     from then on; Unallocated: kept out of any.
      */
-    FundDefault: {
+    FundAccount: {
       /** Account */
       account: string;
       /**
@@ -2208,17 +2093,17 @@ export interface components {
       updated_at: string;
     };
     /**
-     * FundDefaultEffect
-     * @description What a default fund would do: each fund's change, and why it can't be saved, if it can't.
+     * FundAccountEffect
+     * @description What a belongs-to would do: each fund's change today, and why it can't be saved, if it can't.
      */
-    FundDefaultEffect: {
+    FundAccountEffect: {
       /** Changes */
       changes: components["schemas"]["FundChange"][];
       /** Problem */
       problem?: string | null;
     };
-    /** FundDefaultIn */
-    FundDefaultIn: {
+    /** FundAccountIn */
+    FundAccountIn: {
       /** Account */
       account: string;
       /**
@@ -2229,15 +2114,15 @@ export interface components {
       date: string;
       /**
        * Fund
-       * @description A fund, Unallocated, or null for none of its own.
+       * @description A budget (for an expense account), a goal (for any other), Unallocated, or null for none of its own.
        */
       fund: string | null;
     };
     /**
-     * FundDefaultPatch
+     * FundAccountPatch
      * @description Change only the fields given.
      */
-    FundDefaultPatch: {
+    FundAccountPatch: {
       /** Date */
       date?: string | null;
       /** Fund */
@@ -2249,10 +2134,10 @@ export interface components {
       updated_at: string;
     };
     /**
-     * FundDefaultPreview
-     * @description A default fund to be made (no `id`) or changed (`id`), or one to be deleted (`delete`).
+     * FundAccountPreview
+     * @description A belongs-to to be made (no `id`) or changed (`id`), or one to be deleted (`delete`).
      */
-    FundDefaultPreview: {
+    FundAccountPreview: {
       /** Account */
       account: string;
       /**
@@ -2270,9 +2155,125 @@ export interface components {
       /** Id */
       id?: string | null;
     };
+    /** FundArchive */
+    FundArchive: {
+      /**
+       * Date
+       * @description When; default today. What's left moves then, and a budget's refills end.
+       */
+      date?: string | null;
+      /**
+       * To
+       * @description Where what's left goes: Unallocated, or an active fund.
+       * @default Unallocated
+       */
+      to: string;
+      /**
+       * Updated At
+       * @description The `updated_at` this edit was based on. If the stored one differs, the edit is refused with 409 Conflict.
+       */
+      updated_at: string;
+    };
+    /**
+     * FundBudgetIn
+     * @description A version of a budget's amount, from `start`, replacing the one that starts then.
+     */
+    FundBudgetIn: {
+      /**
+       * Amount
+       * @description Per period, in the operating currency: what it takes from Unallocated. 0 ends its refills.
+       */
+      amount: string;
+      /**
+       * Every
+       * @default 1
+       */
+      every: number;
+      /**
+       * Leftover
+       * @description Where what's left at a period's end goes: a fund; null for Unallocated. Ignored with `rollover`.
+       */
+      leftover?: string | null;
+      /**
+       * Rollover
+       * @description What's left at a period's end stays in it (else it goes to `leftover`).
+       * @default false
+       */
+      rollover: boolean;
+      /**
+       * Start
+       * Format: date
+       * @description Its first period's first day, where its periods count from.
+       */
+      start: string;
+      /**
+       * Target
+       * @description Optional: a marker on its bar, short of the whole amount (more than 0, no more than `amount`), where the bar turns amber. Only shown.
+       */
+      target?: string | null;
+      /**
+       * Unit
+       * @enum {string}
+       */
+      unit: "day" | "week" | "month" | "year";
+      /**
+       * Updated At
+       * @description When a version starts on `start` already: the `updated_at` read.
+       */
+      updated_at?: string | null;
+    };
+    /**
+     * FundBudgetVersion
+     * @description One version of a budget's amount: from `start` until its next one.
+     */
+    FundBudgetVersion: {
+      amount: components["schemas"]["Amount"];
+      /** Every */
+      every: number;
+      /** Fund */
+      fund: string;
+      /** Id */
+      id: string;
+      /**
+       * Leftover
+       * @description Where what's left goes; None: Unallocated (or it stays, with `rollover`).
+       */
+      leftover?: string | null;
+      /**
+       * Rollover
+       * @default false
+       */
+      rollover: boolean;
+      /**
+       * Start
+       * Format: date
+       */
+      start: string;
+      target?: components["schemas"]["Amount"] | null;
+      /**
+       * Unit
+       * @enum {string}
+       */
+      unit: "day" | "week" | "month" | "year";
+      /** Updated At */
+      updated_at: string;
+    };
+    /** FundChange */
+    FundChange: {
+      /**
+       * Amounts
+       * @description What it gains (positive) or loses, per commodity.
+       */
+      amounts: components["schemas"]["Amount"][];
+      /** Fund */
+      fund: string;
+      /** @description Those amounts at today's prices. */
+      value: components["schemas"]["Amount"];
+    };
     /**
      * FundEntry
-     * @description One change to a fund: a transaction's line, or a move.
+     * @description One change to a fund: a transaction's, a move, or one worked out (a refill, what's left at a
+     *     period's end, a cover, an account joining or leaving it).
      */
     FundEntry: {
       /** @description Signed: positive into the fund. */
@@ -2291,27 +2292,32 @@ export interface components {
       flag?: string | null;
       /**
        * Id
-       * @description The transaction's or the move's ID.
+       * @description The transaction's or the move's ID; None for one worked out.
        */
-      id: string;
+      id: string | null;
       /**
        * Kind
        * @enum {string}
        */
-      kind: "transaction" | "move";
+      kind: "transaction" | "move" | "refill" | "leftover" | "cover" | "joined";
       /** Narration */
       narration?: string | null;
       /** Note */
       note?: string | null;
       /**
        * Other
-       * @description A move's other side: where it came from, or went.
+       * @description A move's other side, where what's left went, or the account that joined.
        */
       other?: string | null;
       /** Payee */
       payee?: string | null;
+      /**
+       * Reads
+       * @description A transaction's, how it reads: spent (or a refund back), earned, outflow (paid into an account that counts as spending: spent under outflows, moved under expenses), masked (spent out of one: spent under expenses only), or moved.
+       */
+      reads?: ("spent" | "earned" | "outflow" | "masked" | "moved") | null;
       /** Updated At */
-      updated_at: string;
+      updated_at?: string | null;
     };
     /** FundHistory */
     FundHistory: {
@@ -2339,14 +2345,25 @@ export interface components {
     FundIn: {
       /** Description */
       description?: string | null;
+      /**
+       * Kind
+       * @default goal
+       * @enum {string}
+       */
+      kind: "budget" | "goal";
+      /**
+       * Muted
+       * @default false
+       */
+      muted: boolean;
       /** Name */
       name: string;
+      /** @description A goal's. */
       target?: components["schemas"]["Amount"] | null;
     };
     /**
      * FundLine
-     * @description What a transaction does to one fund (Funds A): `+` puts money into it, `-` takes it out.
-     *     Unallocated is never a line: it's what isn't in a fund.
+     * @description What a transaction does to one fund, all its splits together: `+` into it, `-` out of it.
      */
     FundLine: {
       /** @description Signed: positive into the fund, negative out of it. */
@@ -2430,6 +2447,8 @@ export interface components {
     FundPatch: {
       /** Description */
       description?: string | null;
+      /** Muted */
+      muted?: boolean | null;
       target?: components["schemas"]["Amount"] | null;
       /**
        * Updated At
@@ -2447,6 +2466,16 @@ export interface components {
        */
       updated_at: string;
     };
+    /**
+     * FundShare
+     * @description Who pays (or gets) part of an expense or income split: a fund, or Unallocated.
+     */
+    FundShare: {
+      /** @description Signed as the split is: spending positive, income negative. */
+      amount: components["schemas"]["Amount"];
+      /** Fund */
+      fund: string;
+    };
     /** FundVersion */
     FundVersion: {
       /**
@@ -2461,15 +2490,15 @@ export interface components {
      */
     Funds: {
       /**
+       * Budgets
+       * @description Every budget's versions, by fund and start.
+       */
+      budgets?: components["schemas"]["FundBudgetVersion"][];
+      /**
        * Currency
        * @description The book's operating currency, what values are in.
        */
       currency: string;
-      /**
-       * Defaults
-       * @description Every account's default funds, by account and date.
-       */
-      defaults?: components["schemas"]["FundDefault"][];
       /**
        * Funds
        * @description Active funds by name, then archived ones.
@@ -2482,6 +2511,18 @@ export interface components {
        * Format: date
        */
       on: string;
+      /**
+       * Owners
+       * @description Every account's belongs-to, by account and date.
+       */
+      owners?: components["schemas"]["FundAccount"][];
+      /**
+       * Pooled
+       * @description The accounts no fund owns (the top-most of each), valued: where Unallocated sits.
+       */
+      pooled?: components["schemas"]["PooledAccount"][];
+      /** @description What funds hold besides their own accounts: Unallocated is the pooled accounts less this. */
+      set_aside: components["schemas"]["Amount"];
       /** @description Net worth less every fund's value: what isn't in a fund. */
       unallocated: components["schemas"]["Amount"];
       /**
@@ -2568,8 +2609,6 @@ export interface components {
      * @description One transaction in the book's journal (every account's), compactly.
      */
     JournalRow: {
-      /** Budgeted */
-      budgeted: boolean;
       /**
        * Date
        * Format: date
@@ -2579,7 +2618,7 @@ export interface components {
       flag: string;
       /**
        * Funds
-       * @description Its fund lines (Funds A).
+       * @description What it does to each fund (Unallocated left out), all its splits together.
        */
       funds?: components["schemas"]["FundLine"][];
       /** Id */
@@ -2654,7 +2693,7 @@ export interface components {
       flag: string;
       /**
        * Funds
-       * @description Its fund lines (Funds A).
+       * @description What it does to each fund (Unallocated left out), all its splits together.
        */
       funds?: components["schemas"]["FundLine"][];
       /** Id */
@@ -2663,7 +2702,7 @@ export interface components {
       narration: string | null;
       /**
        * Parts
-       * @description A node's ledger (a divided account's, say): each of its postings to an account under it (M15).
+       * @description A node's ledger: each of its postings to an account under it (M15).
        */
       parts?: components["schemas"]["CompactPosting"][];
       /** Payee */
@@ -2788,6 +2827,15 @@ export interface components {
       /** Units */
       units: string;
     };
+    /**
+     * PooledAccount
+     * @description An account no fund owns: where Unallocated's money sits, with what funds hold that isn't theirs.
+     */
+    PooledAccount: {
+      /** Account */
+      account: string;
+      value: components["schemas"]["Amount"];
+    };
     /** Posting */
     Posting: {
       /** Account */
@@ -2795,6 +2843,11 @@ export interface components {
       cost?: components["schemas"]["Cost"] | null;
       /** Flag */
       flag?: string | null;
+      /**
+       * Fund
+       * @description The fund it's for (a budget, a goal, or Unallocated): on an expense or income, the fund that pays or gets it; on an account's split, what that money is. Blank: what its account belongs to. Refused on a split in an account that belongs to a fund (that's the owner's). In the books, its `fund:`; checked only when it changes.
+       */
+      fund?: string | null;
       /** Meta */
       meta?: {
         [key: string]:
@@ -3141,6 +3194,43 @@ export interface components {
       updated_at: string;
     };
     /**
+     * SpendingTotal
+     * @description A version of the monthly total (Expenses' own budget): Other is it less the budgets.
+     */
+    SpendingTotal: {
+      amount: components["schemas"]["Amount"];
+      /** Id */
+      id: string;
+      /**
+       * Start
+       * Format: date
+       */
+      start: string;
+      /** Updated At */
+      updated_at: string;
+    };
+    /**
+     * SpendingTotalIn
+     * @description The monthly total: about how much the household spends a month, from `start`.
+     */
+    SpendingTotalIn: {
+      /**
+       * Amount
+       * @description Per month, in the operating currency. 0 ends it.
+       */
+      amount: string;
+      /**
+       * Start
+       * Format: date
+       */
+      start: string;
+      /**
+       * Updated At
+       * @description When a version starts on `start` already: the `updated_at` read.
+       */
+      updated_at?: string | null;
+    };
+    /**
      * TagUse
      * @description A tag the book's splits have (M17): a tag exists while one does.
      */
@@ -3190,10 +3280,10 @@ export interface components {
       /** Fees */
       fees?: string | null;
       /**
-       * Funds
-       * @description The trade's fund lines (Funds B), checked as any transaction's are.
+       * From Fund
+       * @description The fund its side going out is (the cash a buy pays, the shares a sale gives): its split's `fund`.
        */
-      funds?: components["schemas"]["FundLine"][] | null;
+      from_fund?: string | null;
       /**
        * Holding Account
        * @description Default: the account itself (a leaf), or <node>:<COMMODITY>.
@@ -3216,6 +3306,11 @@ export interface components {
        * @description Per unit, in the operating currency.
        */
       price?: string | null;
+      /**
+       * To Fund
+       * @description The fund its side coming in is (the shares a buy gets, a sale's or dividend's cash).
+       */
+      to_fund?: string | null;
       /**
        * Units
        * @description Bought or sold; for a dividend, units reinvested (if any).
@@ -3254,11 +3349,6 @@ export interface components {
        * @default !
        */
       flag: string;
-      /**
-       * Funds
-       * @description Its fund lines (Funds A). Money in goes to funds (`+`), money out comes from them (`-`), and a transfer puts money toward them (`+`, and with More options `-` too); together they're no more than the transaction. Checked only when they change.
-       */
-      funds?: components["schemas"]["FundLine"][] | null;
       /** Id */
       id: string;
       /** Links */
@@ -3314,11 +3404,6 @@ export interface components {
       date?: string | null;
       /** Flag */
       flag?: string | null;
-      /**
-       * Funds
-       * @description Replaces all its fund lines (Funds A); [] or null clears them.
-       */
-      funds?: components["schemas"]["FundLine"][] | null;
       /** Id */
       id: string;
       /** Links */
@@ -3357,11 +3442,6 @@ export interface components {
        * @default !
        */
       flag: string;
-      /**
-       * Funds
-       * @description Its fund lines (Funds A). Money in goes to funds (`+`), money out comes from them (`-`), and a transfer puts money toward them (`+`, and with More options `-` too); together they're no more than the transaction. Checked only when they change.
-       */
-      funds?: components["schemas"]["FundLine"][] | null;
       /** Links */
       links?: string[];
       /** Meta */
@@ -3392,11 +3472,6 @@ export interface components {
       date?: string | null;
       /** Flag */
       flag?: string | null;
-      /**
-       * Funds
-       * @description Replaces all its fund lines (Funds A); [] or null clears them.
-       */
-      funds?: components["schemas"]["FundLine"][] | null;
       /** Links */
       links?: string[] | null;
       /** Meta */
@@ -3436,11 +3511,6 @@ export interface components {
        * @default !
        */
       flag: string;
-      /**
-       * Funds
-       * @description Its fund lines (Funds A). Money in goes to funds (`+`), money out comes from them (`-`), and a transfer puts money toward them (`+`, and with More options `-` too); together they're no more than the transaction. Checked only when they change.
-       */
-      funds?: components["schemas"]["FundLine"][] | null;
       /** Links */
       links?: string[];
       /** Meta */
@@ -3505,12 +3575,6 @@ export interface components {
        */
       display_name?: string | null;
       /**
-       * Divided
-       * @description A divided account: a node that's one real account (at a bank, say), its sub-accounts dividing what's in it. It's reconciled and linked as one; they can't be themselves.
-       * @default false
-       */
-      divided: boolean;
-      /**
        * Implicit
        * @description Never opened: a top-level account, or a parent that exists because accounts exist under it. Always a node.
        * @default false
@@ -3522,11 +3586,6 @@ export interface components {
        * @enum {string}
        */
       kind: "leaf" | "node";
-      /**
-       * Main Part
-       * @description A divided account's part that what comes in from the bank or a file lands in (M15).
-       */
-      main_part?: string | null;
       /** Name */
       name: string;
       /** Open */
@@ -4147,47 +4206,6 @@ export interface operations {
       };
     };
   };
-  divide_account_api_ledger_v1_books__book_id__accounts__account__divide_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        account: string;
-        book_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["DivideIn"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Account"];
-        };
-      };
-      /** @description Stale version */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Not allowed */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
   holdings_api_ledger_v1_books__book_id__accounts__account__holdings_get: {
     parameters: {
       query?: {
@@ -4714,37 +4732,6 @@ export interface operations {
       };
     };
   };
-  list_budgets_api_ledger_v1_books__book_id__budgets_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        book_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Budget"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
   budget_status_api_ledger_v1_books__book_id__budgets_status_get: {
     parameters: {
       query?: {
@@ -4778,47 +4765,6 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
         };
-      };
-    };
-  };
-  put_budget_api_ledger_v1_books__book_id__budgets__account__put: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        account: string;
-        book_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["BudgetIn"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Budget"] | null;
-        };
-      };
-      /** @description Stale version */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Not allowed */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
       };
     };
   };
@@ -5122,7 +5068,7 @@ export interface operations {
       };
     };
   };
-  create_fund_default_api_ledger_v1_books__book_id__fund_defaults_post: {
+  create_fund_account_api_ledger_v1_books__book_id__fund_accounts_post: {
     parameters: {
       query?: never;
       header?: never;
@@ -5133,7 +5079,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["FundDefaultIn"];
+        "application/json": components["schemas"]["FundAccountIn"];
       };
     };
     responses: {
@@ -5143,7 +5089,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["FundDefault"];
+          "application/json": components["schemas"]["FundAccount"];
         };
       };
       /** @description Stale version */
@@ -5162,7 +5108,7 @@ export interface operations {
       };
     };
   };
-  preview_fund_default_api_ledger_v1_books__book_id__fund_defaults_preview_post: {
+  preview_fund_account_api_ledger_v1_books__book_id__fund_accounts_preview_post: {
     parameters: {
       query?: never;
       header?: never;
@@ -5173,7 +5119,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["FundDefaultPreview"];
+        "application/json": components["schemas"]["FundAccountPreview"];
       };
     };
     responses: {
@@ -5183,7 +5129,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["FundDefaultEffect"];
+          "application/json": components["schemas"]["FundAccountEffect"];
         };
       };
       /** @description Stale version */
@@ -5202,7 +5148,7 @@ export interface operations {
       };
     };
   };
-  delete_fund_default_api_ledger_v1_books__book_id__fund_defaults__default_id__delete: {
+  delete_fund_account_api_ledger_v1_books__book_id__fund_accounts__link_id__delete: {
     parameters: {
       query: {
         /** @description The `updated_at` this edit was based on. */
@@ -5210,7 +5156,7 @@ export interface operations {
       };
       header?: never;
       path: {
-        default_id: string;
+        link_id: string;
         book_id: string;
       };
       cookie?: never;
@@ -5240,19 +5186,19 @@ export interface operations {
       };
     };
   };
-  patch_fund_default_api_ledger_v1_books__book_id__fund_defaults__default_id__patch: {
+  patch_fund_account_api_ledger_v1_books__book_id__fund_accounts__link_id__patch: {
     parameters: {
       query?: never;
       header?: never;
       path: {
-        default_id: string;
+        link_id: string;
         book_id: string;
       };
       cookie?: never;
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["FundDefaultPatch"];
+        "application/json": components["schemas"]["FundAccountPatch"];
       };
     };
     responses: {
@@ -5262,7 +5208,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["FundDefault"];
+          "application/json": components["schemas"]["FundAccount"];
         };
       };
       /** @description Stale version */
@@ -5514,6 +5460,40 @@ export interface operations {
       };
     };
   };
+  fund_covers_api_ledger_v1_books__book_id__funds_covers_get: {
+    parameters: {
+      query?: {
+        /** @description Only those on or after this day. */
+        since?: string | null;
+      };
+      header?: never;
+      path: {
+        book_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Cover"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   short_transactions_api_ledger_v1_books__book_id__funds_short_get: {
     parameters: {
       query?: never;
@@ -5647,6 +5627,47 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Fund"];
+        };
+      };
+      /** @description Stale version */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not allowed */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  put_fund_budget_api_ledger_v1_books__book_id__funds__name__budget_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        name: string;
+        book_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FundBudgetIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FundBudgetVersion"] | null;
         };
       };
       /** @description Stale version */
@@ -5832,8 +5853,6 @@ export interface operations {
         q?: string | null;
         /** @description Only transactions with a split in any account given, or under one; repeat it for several. */
         account?: string[] | null;
-        /** @description Only those counted in budgets (true), or only those kept out of them (false). */
-        budgeted?: boolean | null;
         /** @description Only those holding a file, a receipt say (true), or only those holding none (false). */
         attached?: boolean | null;
         /** @description `outflows`: each one's splits as outflows read them, as reports do (Loans): what's paid into an account that counts as spending is added as spending (`outflow_of`), and the expenses paid out of one are masked. What filters them is as booked. */
@@ -6168,6 +6187,77 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
         };
+      };
+    };
+  };
+  spending_totals_api_ledger_v1_books__book_id__spending_total_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        book_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SpendingTotal"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  put_spending_total_api_ledger_v1_books__book_id__spending_total_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        book_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SpendingTotalIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SpendingTotal"] | null;
+        };
+      };
+      /** @description Stale version */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not allowed */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

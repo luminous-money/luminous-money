@@ -1,4 +1,4 @@
-/** M14: reconciling a statement, the ledger filter, and divided accounts. */
+/** M14: reconciling a statement, and the ledger filter. */
 import { expect } from "@playwright/test";
 
 import { test } from "./fixtures.js";
@@ -73,27 +73,4 @@ test("a statement is ticked off, saved for later, and finished; ledgers show and
   await expect(page.getByRole("alertdialog", { name: "Reconciled" })).toBeVisible();
   await page.getByRole("button", { name: "Save anyway" }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-});
-
-test("a divided account is reconciled as one; its parts point to it", async ({ page }) => {
-  const { session, book } = await setUpUser(page);
-  for (const name of ["Assets:PNC:General", "Assets:PNC:Padding"])
-    await session.ledger.POST("/api/ledger/v1/books/{book_id}/accounts", {
-      params: { path: { book_id: book.id } },
-      body: { name, kind: "leaf" },
-    });
-
-  await page.goto(`/ui/books/${book.id}/accounts/${encodeURIComponent("Assets:PNC")}/edit`);
-  const card = page.getByRole("region", { name: "Divided account" });
-  // Shown at once; saved a moment later.
-  const saved = page.waitForResponse((r) => r.url().endsWith("/divided") && r.ok());
-  await card.getByRole("checkbox", { name: "One real account, divided" }).check();
-  await saved;
-  await expect(card.getByRole("link", { name: "Reconcile" })).toBeVisible();
-
-  await page.goto(`/ui/books/${book.id}/accounts/${encodeURIComponent("Assets:PNC:General")}`);
-  await expect(page.getByText("a divided account: it's reconciled with it")).toBeVisible();
-  await page.getByRole("button", { name: "Account actions" }).click();
-  await expect(page.getByRole("link", { name: "Edit" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Reconcile" })).toHaveCount(0);
 });

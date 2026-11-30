@@ -12,13 +12,10 @@
   liability whose payments count as spending, as an expense account: a mortgage's principal),
   revaluing. Against its `updated_at`.
 - **Renaming or moving** (`write_rename_account`) carries everything under it, and rules,
-  schedules, budgets and bank links follow.
+  schedules, fund links and bank links follow.
 - **Archiving** closes it (and its subtree) on a date; a balance left goes to `transfer_to`.
   Archived accounts leave the pickers; their history stays.
-- **Divided accounts:** `write_divide_account` turns an asset or liability leaf into parts (it
-  becomes a node with the same name, its history moving to its main part); `write_set_divided`
-  makes an existing node with sub-accounts one real account. Parts can't be reconciled or linked
-  to a bank themselves: the divided account is.
+- **What it belongs to** (a budget or a goal) is the funds skill's (`write_add_fund_account`).
 - **Deleting:** `delete_account` for an account with no transactions, or moving them to a
   `substitute`; `delete_account_and_transactions` deletes what's in it too. Check
   `read_purge_preview` first and tell the user what would go.

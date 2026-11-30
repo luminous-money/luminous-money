@@ -58,15 +58,17 @@ def _backfill_derived_columns(conn: sqlite3.Connection) -> None:
 
 
 def _backfill_budgeted(conn: sqlite3.Connection) -> None:
-    """Fill in migration 7's column for transactions written before it."""
-    from . import engine
+    """Fill in migration 7's column for transactions written before it, read with Beancount's
+    parser: the engine stopped reading `budget:` with migration 16, which drops the column."""
+    from beancount.parser import parser
 
     rows = conn.execute(
         "SELECT id, text FROM directive WHERE deleted = 0 AND kind = 'transaction' AND text LIKE '%budget:%'"
     ).fetchall()
     for row in rows:
-        directive = engine.parse_one(row[1], row[0])
-        conn.execute("UPDATE directive SET budgeted = ? WHERE id = ?", (int(directive.budgeted), row[0]))
+        entries, _, _ = parser.parse_string(row[1])
+        budgeted = not (entries and entries[0].meta.get("budget") is False)
+        conn.execute("UPDATE directive SET budgeted = ? WHERE id = ?", (int(budgeted), row[0]))
 
 
 def _backfill_opening(conn: sqlite3.Connection) -> None:
@@ -153,23 +155,41 @@ def _backfill_split_tags(conn: sqlite3.Connection) -> None:
 
 
 def _backfill_funds(conn: sqlite3.Connection) -> None:
-    """Fill in migration 13's table from the transactions and fund moves written before it."""
+    """Fill in migration 13's table from the fund moves written before it (transactions' fund
+    lines aren't read since migration 16, which drops the table)."""
     from . import engine
 
     rows = conn.execute(
-        "SELECT id, book_id, text FROM directive WHERE deleted = 0"
-        " AND ((kind = 'transaction' AND text LIKE '%funds:%') OR (kind = 'custom' AND text LIKE '%fund-move%'))"
+        "SELECT id, book_id, text FROM directive WHERE deleted = 0 AND kind = 'custom' AND text LIKE '%fund-move%'"
     ).fetchall()
     for row in rows:
         stamp = now()
+        move = engine.move_of(row[2])
+        if move is None:
+            continue
+        sides = [(move.from_fund, -move.number), (move.to_fund, move.number)]
         conn.executemany(
             "INSERT INTO fund_line (directive_id, idx, book_id, fund, amount, currency, created_at, updated_at)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             [
-                (row[0], i, row[1], fund, str(number), currency, stamp, stamp)
-                for i, (fund, number, currency) in enumerate(engine.parse_one(row[2], row[0]).funds)
+                (row[0], i, row[1], fund, str(number), move.currency, stamp, stamp)
+                for i, (fund, number) in enumerate(side for side in sides if side[0] != engine.UNALLOCATED)
             ],
         )
+
+
+def _backfill_posting_funds(conn: sqlite3.Connection) -> None:
+    """Fill in migration 16's columns for the transactions written before it: each posting's
+    named fund (`fund:`) and its weight, as booking would weigh it."""
+    from . import engine
+
+    rows = conn.execute("SELECT id, text FROM directive WHERE deleted = 0 AND kind = 'transaction'").fetchall()
+    for row in rows:
+        for idx, p in enumerate(engine.parse_one(row[1], row[0]).postings):
+            conn.execute(
+                "UPDATE posting SET fund = ?, weight = ?, weight_currency = ? WHERE directive_id = ? AND idx = ?",
+                (p.fund, None if p.weight is None else str(p.weight), p.weight_currency, row[0], idx),
+            )
 
 
 def _backfill_prices(conn: sqlite3.Connection) -> None:
@@ -366,6 +386,20 @@ MIGRATIONS: list[list[str | Callable[[sqlite3.Connection], None]]] = [
     # opening balance, what a loan owes or escrow holds when it comes into the books) rather than
     # recording something that happened, so outflows never count it as spending.
     ["ALTER TABLE directive ADD COLUMN opening INTEGER NOT NULL DEFAULT 0", _backfill_opening],
+    # 16: budgets and goals (2026-11-29). A split names its fund (`fund:`), and funds read each
+    # split's weight to work out who paid for what, so both are posting columns. Transactions'
+    # fund lines and `budget: FALSE` aren't read any more: their table and column go.
+    [
+        "ALTER TABLE posting ADD COLUMN fund TEXT",
+        "ALTER TABLE posting ADD COLUMN weight TEXT",
+        "ALTER TABLE posting ADD COLUMN weight_currency TEXT",
+        _backfill_posting_funds,
+        "DROP TABLE fund_line",
+        "ALTER TABLE directive DROP COLUMN budgeted",
+    ],
+    # 17: a book's latest change, found by index (funds keep what they work out of a book while
+    # it hasn't changed, and ask on every read).
+    ["CREATE INDEX change_book ON change(book_id, seq)"],
 ]
 
 

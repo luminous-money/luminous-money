@@ -1,23 +1,36 @@
 # Luminous Money: funds
 
-Funds say what money is **for**, beside the accounts that say where it is: Emergency, Travel,
-a Wedding. **Unallocated** is net worth less every fund: worked out, never written.
+Funds say what money is **for**, beside the accounts that say where it is. A fund is a **budget**
+(for spending: it refills every period; the budgets skill) or a **goal** (for saving: Emergency,
+a Wedding, Retirement; an optional `target` is only shown as progress). **Unallocated** is net
+worth less every fund: worked out, never written, and the slush fund.
 
-- **Money reaches or leaves a fund only when something says so:** a transaction's fund lines,
-  a move between funds, or an account's default fund.
-- **Fund lines** are on the transaction (`funds`: `[{"fund": "Emergency", "amount": {"number":
-  "-200.00", "currency": "USD"}}]`): positive into the fund, negative out of it. What a
-  transaction is to funds comes from its change in net worth: money in goes to funds, money out
-  comes from them, a transfer between the user's accounts (or paying a card) puts money toward
-  them. Lines add up to no more than the transaction, each way.
-- **Moves** (`write_move_funds`) shift money between funds, or to and from Unallocated, on a
-  date.
-- **Default funds** (`write_add_fund_default`): from a date, what changes in an account (and
-  under it) with no line saying otherwise is that fund's (an IRA's is Retirement).
-  `read_fund_default_preview` says what setting one would do first.
-- **Shares:** a fund can hold shares (`Retirement +10 VTI`) as well as dollars; a fund appears
-  once per commodity. No fund may go below zero in a share by hand; what came in by itself and
-  took a share a fund didn't have is **short** (`read_short_transactions`) until it's fixed.
-  Dollars may go below zero.
-- **Archiving** a fund moves what it holds to another fund (or Unallocated). Deleting is only for
-  a fund never used. Renaming carries rules and schedules naming it.
+- **Belongs to** (`write_add_fund_account`): from a date, an account (and what's under it) is a
+  fund's, the nearest link up the tree winning. An expense account belongs to a budget (what's
+  spent there is the budget's); any other to a goal (money in an IRA is Retirement's; what comes
+  in is the goal's, and spending from it spends the goal). A link to `Unallocated` keeps a
+  subtree out. An asset's balance joins its goal on the link's date.
+  `read_fund_account_preview` says what one would do first.
+- **A split's fund** (`fund` on a posting): on an expense or income split, the fund that pays or
+  gets it ("this pharmacy charge is Healthcare's", even from the HSA); on an account's split,
+  what that money is (setting money aside: a transfer to savings with a split per fund, each
+  naming its goal). Blank, it's what its account belongs to. A split in an account that belongs
+  to a fund is always its owner's: name another fund on what it pays for instead. A budget holds
+  dollars only. `"Unallocated"` can be named.
+- **What a transaction does** is worked out from its splits: money flows from what gives to what
+  takes, each flow some fund's. Groceries on a card is Groceries' spending; a paycheck lands in
+  Unallocated (and a 401(k) deduction in Retirement); a contribution to an IRA moves money from
+  Unallocated to Retirement. Rows (`read_transactions`, ledgers) list each transaction's net
+  effects (`funds`, Unallocated left out).
+- **Moves** (`write_move_funds`) shift money between funds, or to and from Unallocated, on a date.
+- **Covers:** when spending takes a fund below zero (one that owns no accounts), Unallocated
+  covers it at the day's end (`read_covers`; the notifications list them). A move from another
+  fund on that day takes the cover's place.
+- **Shares:** a goal can hold shares (`Retirement +10 VTI`) as well as dollars. No fund may go
+  below zero in a share by hand; what came in by itself and took a share a fund didn't have is
+  **short** (`read_short_transactions`) until its splits name whose shares they are.
+- **Muted** funds work but are kept out of the way (escrow, a house): last in pickers, no cover
+  notifications, one "Muted" slice in Reports.
+- **Archiving** a fund moves what it holds to another fund (or Unallocated) and ends a budget's
+  refills; it waits until no account belongs to it. Deleting is only for a fund never used.
+  Renaming carries splits, moves, links, budgets, rules and schedules naming it.

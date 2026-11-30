@@ -10,7 +10,7 @@ import { Loading } from "../components/Loading.js";
 /**
  * The chart of accounts: one card, a section per account type, every account in a tree under
  * it with balances rolled up through the nodes. Tapping a node opens or closes it (remembered per
- * device), and its › opens its editor (a divided account's, its ledger); tapping a leaf opens its ledger. Find narrows the tree;
+ * device), and its › opens its editor; tapping a leaf opens its ledger. Find narrows the tree;
  * archived accounts wait behind "Show archived".
  */
 export function ChartOfAccounts({ book }: { book: string }) {

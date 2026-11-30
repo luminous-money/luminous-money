@@ -1,15 +1,14 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 
-import { partOf } from "../../shared/divided.js";
-import { shapesOf } from "../../shared/funds.js";
+import { UNALLOCATED } from "../../shared/funds.js";
 import { payeeKey } from "../../shared/payees.js";
 import { AccountPicker } from "../components/AccountPicker.js";
-import { alphabetical, displayName, postable, shortName, sortedBy } from "../lib/accounts.js";
+import { alphabetical, postable, shortName } from "../lib/accounts.js";
 import type { CategoryRule, CategoryRuleIn } from "../lib/appApi.js";
 import { isDecimal } from "../lib/decimal.js";
 import { today } from "../lib/format.js";
-import { wholeFund } from "../lib/funds.js";
+import { pickable } from "../lib/funds.js";
 import { useBack, useParam } from "../lib/navigation.js";
 import {
   explain,
@@ -31,7 +30,6 @@ const BLANK: CategoryRuleIn = {
   conditions: { account: null, key: null, contains: null, min: null, max: null },
   account: "",
   payee: null,
-  part: null,
   fund: null,
   auto_confirm: false,
 };
@@ -51,19 +49,13 @@ export function RuleEditor({ book, id }: { book: string; id?: string }) {
   const view = t && simple(t);
   if (!existing.data && t && view) {
     const key = payeeKey(t.narration || t.payee || "");
-    // A part of a divided account (M15): the rule matches the whole, and lands in that part.
-    const whole = accounts.data && partOf(accounts.data, view.anchor.account);
-    const main = accounts.data?.find((a) => a.name === whole)?.main_part;
     initial = {
       name: t.payee || key || "New rule",
-      conditions: { ...BLANK.conditions, account: whole ?? view.anchor.account, key: key || null },
+      conditions: { ...BLANK.conditions, account: view.anchor.account, key: key || null },
       account: view.counterpart.account,
       payee: t.payee ?? null,
-      part: whole && view.anchor.account !== main ? view.anchor.account : null,
-      // A fund it was all for (Funds A): a rule's fund is always the whole amount.
-      fund:
-        (t.funds?.[0] && wholeFund(t.funds, shapesOf(t.postings, t.funds[0].amount.currency))) ||
-        null,
+      // The fund its category split named: a rule names it on the category split.
+      fund: t.postings.find((p) => p.account === view.counterpart.account)?.fund ?? null,
       auto_confirm: false,
     };
   }
@@ -114,31 +106,26 @@ function Form({
   const [max, setMax] = useState(initial.conditions.max ?? "");
   const [category, setCategory] = useState(initial.account);
   const [payee, setPayee] = useState(initial.payee ?? "");
-  const [part, setPart] = useState(initial.part ?? "");
   const [fund, setFund] = useState(initial.fund ?? "");
   const listing = useFunds(book).data;
-  const activeFunds = listing?.funds.filter((f) => !f.archived).map((f) => f.name) ?? [];
+  const activeFunds = pickable(listing).map((f) => f.name);
   // A fund it names that's been archived since (or isn't there): imports leave it off.
-  const fundGone = !!fund && !!listing && !activeFunds.includes(fund);
+  const fundGone = !!fund && fund !== UNALLOCATED && !!listing && !activeFunds.includes(fund);
   const [autoConfirm, setAutoConfirm] = useState(initial.auto_confirm);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<{ id: string; covers: number } | null>(null);
   const leaves = accounts.data ? postable(accounts.data, today()) : [];
   const chart = accounts.data ?? [];
-  // What can be imported into: open asset and liability leaves, and divided accounts (M15),
-  // whose parts are chosen with "Lands in".
+  // What can be imported into: open asset and liability leaves.
   const importable = chart
     .filter(
       (a) =>
         (a.type === "asset" || a.type === "liability") &&
         !a.close &&
-        ((a.kind === "leaf" && !a.implicit && !partOf(chart, a.name)) || a.divided)
+        a.kind === "leaf" &&
+        !a.implicit
     )
     .map((a) => a.name);
-  const whole = chart.find((a) => a.name === account && a.divided);
-  const parts = whole
-    ? chart.filter((a) => a.name.startsWith(`${whole.name}:`) && a.kind === "leaf" && !a.close)
-    : [];
 
   const conditions = {
     account: account || null,
@@ -164,7 +151,6 @@ function Form({
       conditions,
       account: category,
       payee: payee.trim() || null,
-      part: (whole && part) || null,
       // Unchanged, it's left out: a fund archived since stays on the rule rather than refusing
       // the rest of the edit.
       ...(rule && fund === (rule.fund ?? "") ? {} : { fund: fund || null }),
@@ -236,25 +222,6 @@ function Form({
             ))}
           </select>
         </label>
-        {whole && (
-          <label>
-            Lands in
-            <select aria-label="Lands in" value={part} onChange={(e) => setPart(e.target.value)}>
-              <option value="">
-                {displayName(chart.find((a) => a.name === whole.main_part) ?? { name: "" }) ||
-                  "Its main part"}{" "}
-                (where new money lands)
-              </option>
-              {sortedBy(parts, displayName)
-                .filter((p) => p.name !== whole.main_part)
-                .map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {displayName(p)}
-                  </option>
-                ))}
-            </select>
-          </label>
-        )}
         <label>
           Has the payee key <span className="muted">(optional)</span>
           <input
@@ -317,7 +284,8 @@ function Form({
               Fund <span className="muted">(optional)</span>
             </span>
             <select value={fund} onChange={(e) => setFund(e.target.value)}>
-              <option value="">None</option>
+              <option value="">By its accounts</option>
+              <option value={UNALLOCATED}>{UNALLOCATED}</option>
               {activeFunds.map((f) => (
                 <option key={f} value={f}>
                   {f}
@@ -326,8 +294,8 @@ function Form({
               {fundGone && <option value={fund}>{fund} (archived)</option>}
             </select>
             <span className="small muted">
-              What it matches is taken from this fund (spending), or put toward it (money in, a
-              transfer): all of it.
+              Named on the category&apos;s split: what pays for it (spending), or what gets it
+              (money in, a transfer). Blank, it&apos;s what the accounts belong to.
             </span>
           </label>
         )}

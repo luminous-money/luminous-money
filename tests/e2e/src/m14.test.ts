@@ -1,5 +1,5 @@
-/** M14 through the real stack: reconciling a file-fed account with its statement, divided
- * accounts, and a bank-fed account reconciled automatically after a sync. */
+/** M14 through the real stack: reconciling a file-fed account with its statement, saving it for
+ * later, and a bank-fed account reconciled automatically after a sync. */
 import assert from "node:assert/strict";
 import { before, describe, it } from "node:test";
 
@@ -114,7 +114,7 @@ describe("M14: reconciliation", () => {
     );
   });
 
-  it("saves for later, then a divided account reconciles as one", async () => {
+  it("saves for later, then finishes; a node's accounts reconcile themselves", async () => {
     const user = await newUser();
     const book = await bookWith(
       user,
@@ -132,33 +132,16 @@ describe("M14: reconciliation", () => {
   Assets:PNC:Padding
 `
     );
-    const pnc = "Assets:PNC";
-    const [node] = (await (
-      await user.ledger.GET("/api/ledger/v1/books/{book_id}/accounts", {
-        params: { path: { book_id: book } },
-      })
-    ).data!.filter((a) => a.name === pnc))!;
-    assert.equal(
-      (
-        await json(user, `/books/${book}/accounts/${enc(pnc)}/divided`, "POST", {
-          divided: true,
-          updated_at: node!.updated_at,
-        })
-      ).status,
-      200
-    );
-    // Its parts aren't reconciled themselves.
-    assert.equal(
-      (await json(user, `/books/${book}/reconcile/${enc(`${pnc}:General`)}`)).status,
-      422
-    );
+    // A node isn't reconciled: its accounts are, each on its own.
+    assert.equal((await json(user, `/books/${book}/reconcile/${enc("Assets:PNC")}`)).status, 422);
+    const pnc = "Assets:PNC:General";
 
     const view = (await (
       await json(user, `/books/${book}/reconcile/${enc(pnc)}?through=2026-01-31`)
     ).json()) as {
-      state: { transactions: { id: string }[]; internal: number };
+      state: { transactions: { id: string }[] };
     };
-    assert.equal(view.state.internal, 1); // the transfer within it
+    assert.equal(view.state.transactions.length, 2);
     const [pay] = view.state.transactions;
     const draft = await json(user, `/books/${book}/reconcile/${enc(pnc)}/draft`, "PUT", {
       statement_date: "2026-01-31",

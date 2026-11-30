@@ -16,6 +16,7 @@ import {
   type LoanIn,
   type LoanOther,
   type LoanSetupAccount,
+  type LoanSetupFund,
   type LoanTable,
   type LoanTerms,
   type Payment,
@@ -85,6 +86,8 @@ export type LoanDraft = {
   accounts: Partial<Accounts>;
   /** Whether principal and escrow count as spending (opt-in). */
   spending: boolean;
+  /** Whether goals own what it bought and the loan (Home) and escrow (Escrow), muted. */
+  goals: boolean;
 };
 
 export const emptyDraft = (): LoanDraft => ({
@@ -110,6 +113,7 @@ export const emptyDraft = (): LoanDraft => ({
   name: "",
   accounts: {},
   spending: false,
+  goals: true,
 });
 
 /** The accounts a loan's setup names. `asset` is blank for none. */
@@ -306,6 +310,21 @@ export function outflowsOf(d: LoanDraft): { account: string; as: string }[] {
   ];
 }
 
+/** The goals its accounts belong to, if they're wanted: what it bought with the loan (Home, for a
+ * home; else the loan's name), and escrow (Escrow). From when it was borrowed, or today when its
+ * history comes in as it stands. Muted when made. */
+export function goalsOf(d: LoanDraft, today: string): LoanSetupFund[] {
+  if (!d.goals) return [];
+  const a = accountsOf(d);
+  const from = (d.history === "now" ? today : borrowedOn(d)) || today;
+  return [
+    ...(a.asset
+      ? [{ name: d.kind === "home" ? "Home" : loanName(d), accounts: [a.asset, a.liability], from }]
+      : []),
+    ...(escrowOf(d) ? [{ name: "Escrow", accounts: [a.escrow], from }] : []),
+  ];
+}
+
 /** What pays it: the draft's, else the default. */
 export const payingOf = (d: LoanDraft, fallback: string) => d.paying ?? fallback;
 
@@ -377,6 +396,7 @@ export function requestOf(d: LoanDraft, ctx: Context): LoanIn {
           : null,
       bills: billsOf(d, ctx.currency),
       outflows: outflowsOf(d).filter((o) => !ctx.chart.find((x) => x.name === o.account)?.outflow),
+      funds: goalsOf(d, ctx.today),
     },
   };
 }

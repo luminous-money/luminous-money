@@ -3,7 +3,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 /**
  * What's used now and then, folded away at the bottom of a form or card: "More", with what's
- * set inside it said beside (a fund, "Not in budgets"), so folded away isn't hidden. Opens by
+ * set inside it said beside (the funds its splits name), so folded away isn't hidden. Opens by
  * itself when what's inside needs attention (`open`), and never closes by itself: once that's
  * dealt with, it stays as it is, rather than folding away what's being worked on.
  */
@@ -34,11 +34,7 @@ export function More({
   );
 }
 
-/** What a transaction's "More" holds, said in a few words: its funds, and if it's kept out of
- * budgets. */
-export function moreSummary(
-  funds: { fund: string }[] | null | undefined,
-  excluded: boolean
-): string[] {
-  return [...new Set((funds ?? []).map((l) => l.fund)), ...(excluded ? ["Not in budgets"] : [])];
+/** What a transaction's "More" holds, said in a few words: the funds its splits name. */
+export function moreSummary(postings: { fund?: string | null }[] | null | undefined): string[] {
+  return [...new Set((postings ?? []).flatMap((p) => (p.fund ? [p.fund] : [])))];
 }

@@ -16,8 +16,6 @@ if several, ask which, unless they said.
   (`Expenses:Food:Groceries`); each part starts with a capital letter or digit, then letters,
   digits and dashes (no spaces: `Coffee-Shops`).
 - A **leaf** holds transactions; a **node** holds sub-accounts and never transactions.
-- A **divided account** is one real account (one bank account) its sub-accounts divide (Savings
-  into Emergency and Travel). What comes in lands in its main part.
 - `read_accounts` gives the chart with balances: `balance` is the account's own, `total` its
   subtree's.
 
@@ -38,9 +36,8 @@ if several, ask which, unless they said.
   502 counts it); Amazon's marked items get it by themselves, and it goes on the item's split,
   not the whole purchase. A claim needs its receipt: `read_transactions` with that tag and
   `attached: false` finds those still without one (Amazon's come with their invoice attached).
-- **Fund lines** (`funds` on the transaction) say what money is for; the funds skill explains.
-- `"meta": {"budget": false}` on a transaction keeps it out of budgets (a once-in-twenty-years
-  roof), while it counts everywhere else.
+- **A split's fund** (`fund` on a posting) says what pays for it, or what that money is; blank,
+  it's what its account belongs to. The funds skill explains budgets and goals.
 
 ## Changing things
 
@@ -68,11 +65,12 @@ Every tool says its domain first (`[review] …`), and refuses until its skill i
 
 - **review:** the review queue, categorizing and confirming, matches, transfers, rules,
   notifications.
-- **accounts:** opening, editing, renaming, archiving, dividing and deleting accounts;
+- **accounts:** opening, editing, renaming, archiving and deleting accounts;
   commodities.
-- **budgets:** budgets and how they're doing.
+- **budgets:** budgets (funds that refill), how they're doing, and the monthly total.
 - **reports:** spending, cash flow, breakdowns, net worth.
-- **funds:** what money is for: funds, moves, default funds.
+- **funds:** what money is for: budgets and goals, splits' funds, accounts belonging to funds,
+  moves, covers.
 - **investments:** brokerage holdings, trades, prices, revaluing a house or car.
 - **loans:** a mortgage or car loan: its payments, escrow, extra payments.
 - **schedules:** repeating transactions and what's coming up.

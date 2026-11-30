@@ -36,7 +36,7 @@ import { AddAccount } from "./pages/AddAccount.js";
 import { Books } from "./pages/Books.js";
 import { Budgets } from "./pages/Budgets.js";
 import { FundPage } from "./pages/FundPage.js";
-import { FundsPage } from "./pages/Funds.js";
+import { GoalsPage } from "./pages/Goals.js";
 import { Reports } from "./pages/Reports.js";
 import { InvitationPage } from "./pages/Invitation.js";
 import { Sharing } from "./pages/Sharing.js";
@@ -218,8 +218,8 @@ function Gate() {
             <Route path="/books/:book/budgets">
               {({ book: id }) => <Budgets key={id} book={id} />}
             </Route>
-            <Route path="/books/:book/funds">
-              {({ book: id }) => <FundsPage key={id} book={id} />}
+            <Route path="/books/:book/goals">
+              {({ book: id }) => <GoalsPage key={id} book={id} />}
             </Route>
             <Route path="/books/:book/notifications">
               {({ book: id }) => <NotificationsPage key={id} book={id} />}

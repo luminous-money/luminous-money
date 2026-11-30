@@ -146,6 +146,15 @@ function setupProblem(
     if (!as || as.type !== "expense" || as.kind !== "leaf" || as.close)
       return `${o.account} counts as spending as an open expense account, not ${o.as || "nothing"}`;
   }
+  for (const f of setup.funds ?? []) {
+    if (!f?.name?.trim() || !DATE.test(f.from ?? ""))
+      return "A goal for the loan has a name and a day";
+    for (const account of f.accounts ?? []) {
+      const found = byName.get(account);
+      if (!found || !["asset", "liability"].includes(found.type ?? ""))
+        return `Only an asset or a liability belongs to ${f.name}, not ${account}`;
+    }
+  }
   return null;
 }
 
@@ -261,6 +270,17 @@ export async function createLoan({
   const problem =
     loanProblem(loan) ?? accountsProblem(chart, loan) ?? setupProblem(setup, before, chart, loan);
   if (problem) throw new LoanProblem(422, problem);
+  if (setup.funds?.length) {
+    const funds = (await ledger.funds(book)).funds;
+    for (const goal of setup.funds) {
+      const found = funds.find((f) => f.name.toLowerCase() === goal.name.trim().toLowerCase());
+      if (found && (found.kind !== "goal" || found.archived))
+        throw new LoanProblem(
+          422,
+          `${found.name} is ${found.archived ? "archived" : "a budget"}: name the loan's goal otherwise`
+        );
+    }
+  }
   const currency = input.currency || "USD";
   const history = input.history;
   const first = loan.tables[0]!.rows[0]!.date;
@@ -393,6 +413,20 @@ export async function createLoan({
   });
   const made = db.loan(book, id)!;
   await syncSchedule(db, ledger, made, today);
+
+  // Goals owning its accounts (Home: the house and the loan; Escrow), muted: they work, but are
+  // kept out of the way. Made if they aren't there; their accounts' balances join them.
+  if (setup.funds?.length) {
+    const have = new Map((await ledger.funds(book)).funds.map((f) => [f.name.toLowerCase(), f]));
+    for (const goal of setup.funds) {
+      const found = have.get(goal.name.trim().toLowerCase());
+      const name =
+        found?.name ??
+        (await ledger.createFund(book, { name: goal.name, kind: "goal", muted: true })).name;
+      for (const account of goal.accounts)
+        await ledger.createLink(book, { account, fund: name, date: goal.from });
+    }
+  }
 
   // The bills paid from escrow, staged from their start (a past one included).
   for (const bill of setup.bills ?? [])

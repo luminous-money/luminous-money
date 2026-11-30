@@ -53,7 +53,7 @@ function sections(home: string | undefined, admin: boolean): Section[] {
       title: "Plan",
       items: inBook([
         ["/budgets", "Budgets", Target],
-        ["/funds", "Funds", PiggyBank],
+        ["/goals", "Goals", PiggyBank],
         ["/schedules", "Schedules", CalendarClock],
       ]),
     },

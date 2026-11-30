@@ -212,6 +212,19 @@ describe("what Confirm sends", () => {
     expect(opened).toContain("Expenses:Financing:Escrow:123-Main-St");
   });
 
+  it("gives the house and the loan a Home goal, and escrow an Escrow one, unless they're turned off", () => {
+    const sent = requestOf(draft, ctx());
+    expect(sent.setup?.funds).toEqual([
+      {
+        name: "Home",
+        accounts: ["Assets:Property:123-Main-St", "Liabilities:Loans:Mortgages:123-Main-St"],
+        from: sent.history.kind === "start" ? sent.history.on : expect.any(String),
+      },
+      { name: "Escrow", accounts: ["Assets:Escrow:123-Main-St"], from: expect.any(String) },
+    ]);
+    expect(requestOf({ ...draft, goals: false }, ctx()).setup?.funds).toEqual([]);
+  });
+
   it("from what's owed now, or nothing when its account already says so", () => {
     const { table } = tableOf(home());
     expect(historyOf(home({ history: "now" }), table!, TODAY, false)).toEqual({

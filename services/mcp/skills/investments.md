@@ -13,4 +13,6 @@
   `write_fetch_prices` to fetch the latest now (the book does each morning).
 - **Revalued assets** (a house, a car) aren't priced by the market: `write_revalue` records what
   one is worth on a date, and the change goes to its gains.
-- Funds can hold shares too (the funds skill).
+- Goals can hold shares too (the funds skill). A trade's `from_fund` is the goal whose cash (a
+  buy) or shares (a sale) it gives, `to_fund` the one that gets what it brings (following
+  `from_fund` if left out); in an account that belongs to a fund, the trade is that fund's.

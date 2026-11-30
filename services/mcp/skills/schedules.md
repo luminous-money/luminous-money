@@ -9,7 +9,7 @@ that matches one is matched to it rather than staged twice.
   month's end clamps to its last. `weekend` says where a Saturday or Sunday goes: `keep`,
   `before` (the Friday) or `after` (the Monday).
 - **Template:** the transaction without a date or flag: payee, narration, splits (one may leave
-  out `units` to balance), fund lines. A split's `tolerance` lets a bank amount that differs by
+  out `units` to balance), each with its tags and fund, if any. A split's `tolerance` lets a bank amount that differs by
   up to that still match (a utility bill that varies).
 - New schedules stage what's already due from their start. `write_run_schedules` stages
   what's due now (it's done hourly anyway). Changes apply to occurrences still to come; what was

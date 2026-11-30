@@ -25,23 +25,7 @@ describe("starred funds", () => {
   });
 });
 
-describe("starred budgets", () => {
-  it("are each user's own, by account, in the order they were starred, once each", () => {
-    const db = fresh();
-    db.starBudget("u", "b", "Expenses:Food");
-    db.starBudget("u", "b", "Expenses:Fun");
-    db.starBudget("u", "b", "Expenses:Food");
-    db.starBudget("v", "b", "Expenses:Home");
-
-    expect(db.budgetStars("u", "b")).toEqual(["Expenses:Food", "Expenses:Fun"]);
-    expect(db.budgetStars("v", "b")).toEqual(["Expenses:Home"]);
-
-    db.unstarBudget("u", "b", "Expenses:Food");
-    expect(db.budgetStars("u", "b")).toEqual(["Expenses:Fun"]);
-  });
-});
-
-describe("renaming a fund (Funds A)", () => {
+describe("renaming a fund", () => {
   it("follows into the rules, schedules and stars that name it", () => {
     const db = fresh();
     const rule = db.addRule("b", {
@@ -69,10 +53,9 @@ describe("renaming a fund (Funds A)", () => {
         narration: "To savings",
         links: [],
         meta: {},
-        funds: [{ fund: "Household", amount: { number: "200.00", currency: "USD" } }],
         postings: [
           { account: "Assets:PNC", units: { number: "-200.00", currency: "USD" } },
-          { account: "Assets:Savings", units: null },
+          { account: "Assets:Savings", units: null, fund: "Household" },
         ],
       },
       paused: false,
@@ -86,8 +69,9 @@ describe("renaming a fund (Funds A)", () => {
 
     expect(db.fundStars("u", "b")).toEqual(["Home and Family", "Emergency"]);
     expect(db.rule("b", rule)!.fund).toBe("Home and Family");
-    expect(db.schedule("b", schedule)!.template.funds).toEqual([
-      { fund: "Home and Family", amount: { number: "200.00", currency: "USD" } },
+    expect(db.schedule("b", schedule)!.template.postings.map((p) => p.fund)).toEqual([
+      undefined,
+      "Home and Family",
     ]);
   });
 });

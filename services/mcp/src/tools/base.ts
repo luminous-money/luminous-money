@@ -84,7 +84,6 @@ export const baseTools: Tool[] = [
       book: BOOK,
       ...PAGE,
       account: strs("Only transactions with a split in one of these accounts or under one."),
-      budgeted: bool("Only those counted in budgets (true), or only those kept out (false)."),
     },
     required: ["book"],
     run: (ctx, { book, limit, ...query }) =>
@@ -96,7 +95,9 @@ export const baseTools: Tool[] = [
   {
     name: "read_transaction",
     domain: "base",
-    description: "One transaction in full: its splits, tags, fund lines, meta and `updated_at`.",
+    description:
+      "One transaction in full: its splits (each with its tags and the fund it names, if any), " +
+      "meta and `updated_at`.",
     input: { book: BOOK, id: str("The transaction's ID.") },
     required: ["book", "id"],
     run: (ctx, { book, id }) => ctx.ledger.get(`/books/${seg(book)}/transactions/${seg(id)}`),
@@ -180,19 +181,17 @@ export const baseTools: Tool[] = [
     name: "write_star",
     domain: "base",
     description:
-      "Star an account, a budget (by its account) or a fund for your home page, or unstar it. " +
+      "Star an account, or a fund (a budget or a goal), for your home page, or unstar it. " +
       "Stars are yours alone.",
     input: {
       book: BOOK,
-      kind: oneOf(["account", "budget", "fund"], "What to star."),
+      kind: oneOf(["account", "fund"], "What to star."),
       name: str("The account's full name, or the fund's name."),
       starred: bool("true to star, false to unstar."),
     },
     required: ["book", "kind", "name", "starred"],
     run: (ctx, { book, kind, name, starred }) => {
-      const list = { account: "stars", budget: "budget-stars", fund: "fund-stars" }[
-        kind as "account" | "budget" | "fund"
-      ];
+      const list = { account: "stars", fund: "fund-stars" }[kind as "account" | "fund"];
       const path = `/books/${seg(book)}/${list}/${seg(name)}`;
       return starred ? ctx.app.put(path) : ctx.app.delete(path);
     },

@@ -23,6 +23,7 @@
  */
 import { isUncategorized } from "../../shared/accounts.js";
 import { add, isZero, negate } from "../../shared/decimal.js";
+import { inheritingFund } from "../../shared/funds.js";
 import { adding, inheriting, isTag, type TagSource } from "../../shared/tags.js";
 import type {
   Categorizer,
@@ -191,23 +192,24 @@ type PostingIn = {
  * category), else stays where it is. With one split the category is its other side, and
  * replaces it (several postings: a provider's split of a bank row, each taking its tags); with
  * several, the fallback only fills splits that are still uncategorized, never one placed by
- * name. A rule may land the transaction's own side (its first posting) in a part of the divided
- * account it came into (M15). Each open split gains the decision's tags for it, beside its own.
+ * name. Each open split gains the decision's tags for it, beside its own.
  */
 export function placed<P extends PostingIn>(postings: P[], t: Incoming, d: Decision): PostingIn[] {
   const open = new Set(t.splits.map((s) => s.index));
   const other = d.category?.postings;
   const tagsFor = (i: number) => d.tags?.flatMap((x) => (x.index === i ? [x.tag] : [])) ?? [];
   return postings.flatMap((p, i): PostingIn[] => {
-    if (i === 0 && d.category?.part) return [{ ...p, account: d.category.part }];
     if (!open.has(i)) return [p];
     const tagged = (out: PostingIn[]) => out.map((q) => adding(q, tagsFor(i)));
     const own = d.splits?.get(i)?.splits?.find((s) => s.index === i)?.account;
     if (own) return tagged([{ ...p, account: own, flag: "!" }]);
     if (other && other.length > 1 && t.splits.length === 1)
       return tagged(
-        inheriting(
-          other.map((x) => ({ account: x.account, units: x.amount ?? null, flag: "!" })),
+        inheritingFund(
+          inheriting(
+            other.map((x) => ({ account: x.account, units: x.amount ?? null, flag: "!" })),
+            [p]
+          ),
           [p]
         )
       );

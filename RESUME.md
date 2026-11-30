@@ -1,10 +1,105 @@
 Where We Left Off
 ==================================================================================================
 
-_Updated 2026-11-28._ Keep this current: every finalized change set updates it (see
+_Updated 2026-11-30._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-11-28): a budget's target, and budgets against funds
+## Latest (2026-11-30): Budgets and goals, built, `v1.12.0`
+
+Kael: pick up where the other agent left off, implement the whole milestone, commit, publish the
+release, upgrade Emmer and restore his funds as the milestone's docs say. All five steps of
+[the plan](docs/milestones/.archived/budgets-and-goals/PLAN.md) are done; design.md's "Budgets and goals"
+has the decisions and the calls made while building it.
+
+- **The model** (step 1): funds are budgets (`kind: "budget"`, refilled each period from
+  Unallocated, `custom "fund-budget"` versions with rollover or a leftover fund and a target) or
+  goals; accounts **belong to** funds (`custom "fund-account"`, nearest up the tree, budgets for
+  expense accounts and goals for the rest); a split names its fund (`fund:`). What a
+  transaction does, refills, covers and leftovers are worked out on every read (ledger
+  `fundbook.py`, ported to `services/app/src/shared/funds.ts` for the PWA's read-out). The
+  monthly total is Expenses' Fava budget; Other is it less the budgets. Old `funds:` lines,
+  `budget: FALSE`, default funds, account budgets and an open's `divided:`/`main-part:` aren't
+  read and drop out of a directive's text when it's next saved.
+- **Ledger:** `fundbook.py` (new), `funds.py`, `budgets.py`, `engine.py`, `models.py`,
+  `service.py`, `investments.py` (a trade's `from_fund`/`to_fund` on its splits), `api.py`
+  (`/budgets/status`, `/spending-total`, `/funds/{name}/budget`, `/fund-accounts*`,
+  `/funds/covers`), migration 16. Tests: `test_fundbook.py`, `test_funds.py`, `test_funds_b.py`
+  (shares), `test_budgets.py` rewritten; 275 pass.
+- **app:** `shared/funds.ts` (the flow rule, the whole-transaction rule, belongs-to),
+  `server/funds.ts` (a rule's fund on the category split, left off where the ledger would refuse
+  it), bulk Fund…, pairing, itemizing and schedules carrying split funds, covers in
+  Notifications (`kind: "cover"`, 45 days, not muted funds), reports' `side=funds` and
+  `goals=without`, the spending report against the monthly total, budget stars gone (migration
+  28 drops `budget_star` and a rule's `part`).
+- **PWA:** Budgets (the monthly total and Other with Set…, each budget's card and ☆, muted and
+  archived below, New budget), Goals (the Funds page renamed; where Unallocated sits), a fund's
+  page (`/funds/<name>`: a budget's period and Budget…, its accounts with Add…, Settings with
+  Muted, history with refills, covers, leftovers and accounts joining), home's Budgets and Goals
+  cards, the split editor's Fund, the transaction's Funds read-out (in More), a review card's
+  Fund (From and To on a trade), Select mode's Fund…, the Trade page's From and To fund, Belongs
+  to (account editor, bank connections), Take it from… on a cover. DefaultFund,
+  ExcludeFromBudget, the account budget editor, PartChoice, Parts and Divide are gone.
+- **Step 2, Reports:** Expenses, Income, Funds across the breakdown; "Leave out what goals paid
+  for". **Step 3:** New loan's confirm page gives what it bought and the loan a Home goal (the
+  loan's name for a car), and escrow an Escrow one, muted (`setup.funds`). **Step 4:** divided
+  accounts are gone everywhere (ledger, app, PWA, MCP, tests).
+- **MCP:** funds and budgets tools rewritten (`read_covers`, `write_add_fund_account` and its
+  kin, `write_set_budget` by fund, `read_spending_total`, `write_set_spending_total`;
+  `read_budgets`, budget stars, default funds and dividing gone), reports' `no_goals` and
+  `side: "funds"`, schedules' split funds; the funds, budgets, base, accounts, reconciling,
+  review, reports, schedules and investments skills.
+- **Measured** (call 9): on a 3-year demo book (3,540 postings), the funds listing takes 0.10 s
+  and budget status 0.08 s.
+- **Checked:** `pnpm test` and `pnpm e2e` pass (117 API, 148 in the browser, the command).
+  Two runs before that failed in the browser under load (200-row ledgers, a loan's Confirm, a
+  settings save raced by a reload): more pages read funds, and each worked the whole book out.
+  The ledger now keeps what it works out per book version (`fundbook.loaded`/`timeline_of`,
+  migration 17's index) and rows skip it for a book with no funds; the browser suite went from
+  1.8 to 1.1 minutes. The loan test waits 15 s for Confirm, and m10 waits for the save.
+- **Released** as `v1.12.0`, and Emmer upgraded: see the next commit's RESUME.
+- **Kael's book** (step 5, from `docs/milestones/.archived/budgets-and-goals/funds-before.private.md`):
+  restored after the upgrade.
+
+**Next:** the release, Emmer's upgrade and the restore (step 5).
+
+## Latest (2026-11-28, later): Lu, the in-app assistant, planned
+
+Kael: time for an in-app AI assistant, deeply integrated, named Lu (the brief is in
+[its plan](docs/milestones/lu/PLAN.md)). Kael asked for a new milestone with a detailed plan,
+questions as needed, and a visual explanation for a technical product manager. No code changed.
+
+- **The plan:** `docs/milestones/lu/PLAN.md`. **The overview:** `docs/milestones/lu/overview.html`
+  (self-contained, light and dark; open it in a browser). It was rendered at 1280 and 390 wide
+  under Playwright and fixed until nothing overlapped or overflowed.
+- **Kael's eight decisions** (asked 2026-11-28):
+  - a chat is the person's, across their books;
+  - Lu acts freely, as MCP does (no confirmations, no Undo);
+  - chats are private, and memories are yours or a book's (absorbing the AI page's guidance);
+  - routines are saved prompts with triggers (by hand, a schedule, an event);
+  - a key of yours, chosen for Lu, pays, and chats are their own cost bucket;
+  - Lu reaches all config but sharing, keys, connections, deleting books and the account;
+  - one attribution for every write, MCP's too (reversing the MCP server's "nothing marks its
+    writes");
+  - evals run locally or by a workflow started by hand, and CI only annotates when the
+    fingerprint of what the model sees changed.
+- **The shape:**
+  - a new `lu` service (chats, working sets, memories, skills, routines, the turn runner);
+  - model calls through `ai` (keys stay there; a new "chat step" operation);
+  - MCP's tools moved into a shared `@luminous-money/tools` package;
+  - attribution through `X-Acting-Via`, stamped by `/verify` and kept in the ledger's change rows
+    and an `app` activity table.
+
+  Eleven steps: attribution first and released alone; Lu's first release with step 7.
+- **design.md** has Kael's decisions with their reasons ("Lu, the in-app assistant"), and the MCP
+  section notes the reversal. docs/PLAN.md has it first in Ahead (Kael: "time to add"); move it if
+  Funds B's budget funds should come first.
+- **Nothing to test:** docs only.
+
+**Next:** Kael looks over the plan's 17 calls and 4 open questions, and the overview; then step 1,
+attribution. Still pending from before: releasing the budget target and upgrading Emmer if Kael
+wants it, and budgets against funds (Funds B).
+
+## Before that (2026-11-28): a budget's target, and budgets against funds
 
 Kael's case: a $1,000 a month Baby budget (`Expenses:Baby`), $400 of which goes each month to a
 Baby Future Expenses fund (preschool later), as one line of a monthly checking-to-savings
@@ -30,12 +125,13 @@ difference between budgets and funds is murky, and it needs hammering out. Funds
   refused over the budget, at 0 or on income, carried by a rename), `lib/budgets.test.ts`, and
   `m11.spec.ts` (the tick, amber at the target, cleared; no Target on an income budget).
   `pnpm test` and `pnpm e2e` pass (163 in the browser).
-- **Not released yet.** Kael sets the Baby budget's target ($600) once it is.
+- **Released** as `v1.11.0` (2026-11-29). Kael was to set the Baby budget's target ($600); it
+  wasn't set when Budgets and goals replaced account budgets, so the restore left it out.
 
 **Next:** release and upgrade Emmer if Kael wants it; then budgets against funds, with Kael
 (Funds B's "Budget funds"), and the order in docs/PLAN.md's Ahead.
 
-## Latest (2026-11-25, later): a photo shared to the installed app is a receipt, `v1.10.0`
+## Before that (2026-11-25, later): a photo shared to the installed app is a receipt, `v1.10.0`
 
 Kael: can the PWA accept shares, so a photo taken with the phone's camera can be shared to
 Luminous Money and uploaded as a receipt? Then: publish the next release, but don't upgrade

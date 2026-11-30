@@ -7,7 +7,6 @@ import {
   largestReport,
   netWorthReport,
   spendingReport,
-  topExpenseBudgets,
   typicalReport,
 } from "./reports.js";
 import { FakeLedger } from "./testing.js";
@@ -15,18 +14,18 @@ import { FakeLedger } from "./testing.js";
 const BANK = "Assets:Bank";
 let ledger: FakeLedger;
 const usd = (number: string) => ({ number, currency: "USD" });
-/** A purchase from the bank, its expense split tagged. */
-const spend = (date: string, account: string, amount: string, meta = {}, tags: string[] = []) =>
+/** A purchase from the bank, its expense split tagged, and paid by a fund if one's named. */
+const spend = (date: string, account: string, amount: string, fund?: string, tags: string[] = []) =>
   ledger.addTransaction({
     date,
     flag: "*",
     payee: null,
     narration: account,
     links: [],
-    meta,
+    meta: {},
     postings: [
       { account: BANK, units: usd(`-${amount}`) },
-      { account, units: usd(amount), tags },
+      { account, units: usd(amount), tags, ...(fund ? { fund } : {}) },
     ],
   });
 
@@ -39,18 +38,25 @@ beforeEach(() => {
   ledger.addAccount("Expenses:Home", { type: "expense" });
 });
 
-const status = (lines: [string, string][], budget: string | null): BudgetStatus =>
-  ({
-    on: "2026-10-15",
-    basis: "month",
-    lines: lines.map(([account, type]) => ({ account, type })),
-    summary: budget ? { month_start: "2026-10-01", budget: usd(budget), spent: usd("0") } : null,
-  }) as BudgetStatus;
+/** Budget status with a monthly total (or none). */
+const status = (total: string | null): BudgetStatus => ({
+  on: "2026-10-15",
+  basis: "month",
+  lens: "outflows",
+  lines: [],
+  summary: {
+    month_start: "2026-10-01",
+    total: total ? usd(total) : null,
+    budgets: usd("0"),
+    spent: usd("0"),
+    other: { budget: null, spent: usd("0") },
+  },
+});
 
 describe("reports", () => {
   it("count only what has every tag asked for, the largest and All time from the start", async () => {
-    spend("2025-04-03", "Expenses:Home", "600.00", {}, ["italy-2025", "reimbursable"]);
-    spend("2025-04-09", "Expenses:Food", "90.00", {}, ["italy-2025"]);
+    spend("2025-04-03", "Expenses:Home", "600.00", undefined, ["italy-2025", "reimbursable"]);
+    spend("2025-04-09", "Expenses:Food", "90.00", undefined, ["italy-2025"]);
     spend("2026-10-03", "Expenses:Food", "40.00");
 
     const all = await breakdownReport(ledger, "b", "2026-10-15", {
@@ -158,25 +164,56 @@ describe("reports", () => {
     ).rejects.toThrow(/after through/);
   });
 
-  it("count what's kept out of budgets unless asked to leave it out", async () => {
-    spend("2026-10-02", "Expenses:Home", "9000.00", { budget: false }); // a new roof
-    spend("2026-10-03", "Expenses:Food", "40.00");
+  it("count what goals paid for unless asked to leave it out", async () => {
+    ledger.fundList = [
+      { name: "Roof", kind: "goal" },
+      { name: "Food", kind: "budget" },
+    ];
+    spend("2026-10-02", "Expenses:Home", "9000.00", "Roof"); // a new roof, from its goal
+    spend("2026-10-03", "Expenses:Food", "40.00", "Food");
 
     const all = await breakdownReport(ledger, "b", "2026-10-15", {
       side: "expenses",
       from: "2026-10",
     });
     expect(all.total).toBe(9040);
-    const budgeted = await breakdownReport(ledger, "b", "2026-10-15", {
+    const without = await breakdownReport(ledger, "b", "2026-10-15", {
       side: "expenses",
       from: "2026-10",
-      budgeted: true,
+      noGoals: true,
     });
-    expect(budgeted.slices.map((s) => [s.label, s.amount])).toEqual([["Food", 40]]);
+    expect(without.slices.map((s) => [s.label, s.amount])).toEqual([["Food", 40]]);
     const largest = await largestReport(ledger, "b", "2026-10-15", 8, [], "outflows", true);
     expect(largest.transactions.map((t) => t.amount)).toEqual([40]);
     const flow = await cashFlowReport(ledger, "b", "2026-10-15", 6, [], "outflows", true);
     expect(flow.totals.expenses).toBe(40);
+  });
+
+  it("break spending down by the fund that paid, muted ones together", async () => {
+    ledger.fundList = [
+      { name: "Groceries", kind: "budget" },
+      { name: "Escrow", kind: "goal", muted: true },
+      { name: "Home", kind: "goal", muted: true },
+    ];
+    ledger.links = [{ account: "Expenses:Food", fund: "Groceries", date: "2020-01-01" }];
+    spend("2026-10-02", "Expenses:Food", "60.00");
+    spend("2026-10-03", "Expenses:Home", "25.00");
+    spend("2026-10-04", "Expenses:Home", "300.00", "Escrow");
+    spend("2026-10-05", "Expenses:Home", "100.00", "Home");
+
+    const byFund = await breakdownReport(ledger, "b", "2026-10-15", {
+      side: "funds",
+      from: "2026-10",
+      total: true,
+    });
+    expect(byFund.slices.map((s) => [s.label, s.amount])).toEqual([
+      ["Muted", 400],
+      ["Groceries", 60],
+      ["Unallocated", 25],
+    ]);
+    await expect(
+      breakdownReport(ledger, "b", "2026-10-15", { side: "funds", of: "Expenses:Food" })
+    ).rejects.toThrow(/no accounts under it/);
   });
 
   it("read spending as outflows unless asked for the expenses as booked; net worth as it is", async () => {
@@ -188,27 +225,20 @@ describe("reports", () => {
     expect(ledger.lenses).toEqual(["outflows", undefined, "outflows", undefined]);
   });
 
-  it("measure spending under the highest-level expense budgets, against them", async () => {
+  it("measure what budgets and Unallocated paid for against the monthly total", async () => {
+    ledger.fundList = [{ name: "Roof", kind: "goal" }];
     spend("2026-09-03", "Expenses:Food", "100.00");
     spend("2026-10-03", "Expenses:Food", "40.00");
     spend("2026-10-04", "Expenses:Home", "500.00");
-    spend("2026-10-05", "Expenses:Food", "900.00", { budget: false });
-    ledger.budgets = status(
-      [
-        ["Expenses:Food", "expense"],
-        ["Expenses:Food:Coffee", "expense"],
-        ["Income", "income"],
-      ],
-      "400.00"
-    );
-    expect(topExpenseBudgets(ledger.budgets)).toEqual(["Expenses:Food"]);
+    spend("2026-10-05", "Expenses:Home", "900.00", "Roof"); // a goal's: not this month's spending
+    ledger.budgets = status("4000.00");
 
     const report = await spendingReport(ledger, "b", "2026-10-15");
 
-    expect(report).toMatchObject({ spent: 40, budget: 400, month: "2026-10" });
+    expect(report).toMatchObject({ spent: 540, budget: 4000, month: "2026-10" });
     expect(report.projection).toHaveLength(31);
 
-    ledger.budgets = null; // no budgets: everything spent, and no line
+    ledger.budgets = null; // no monthly total: everything spent, and no line
     expect(await spendingReport(ledger, "b", "2026-10-15")).toMatchObject({
       spent: 540,
       budget: null,

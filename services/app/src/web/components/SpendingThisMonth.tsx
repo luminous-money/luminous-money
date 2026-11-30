@@ -6,9 +6,9 @@ import { explain, useSpendingReport } from "../lib/queries.js";
 import { SpendingChart } from "./Charts.js";
 
 /**
- * Home's chart: what's been spent this month, day by day, against the budget, and what 85% of
- * months stay under by each day (simulated from the last 12). Spending is what the highest-level
- * expense budgets cover (all expenses without budgets), as budgets count it.
+ * Home's chart: what's been spent this month, day by day, against the monthly total, and what 85%
+ * of months stay under by each day (simulated from the last 12). Spending is what budgets and
+ * Unallocated paid for: everything but what goals paid for, as budgets count it.
  */
 export function SpendingThisMonth({ book }: { book: string }) {
   const report = useSpendingReport(book);
@@ -30,7 +30,7 @@ export function SpendingThisMonth({ book }: { book: string }) {
           <p className="spending-figure num">{money(d.spent)}</p>
           <p className="small muted">
             {month}
-            {d.budget !== null && ` · of ${money(d.budget)} budgeted`}
+            {d.budget !== null && ` · of about ${money(d.budget)}`}
           </p>
         </div>
         <Link href={`/books/${book}/budgets`} className="small">

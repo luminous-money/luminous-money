@@ -30,7 +30,7 @@ import {
   type SchedulePatch,
   type UpcomingOccurrence,
 } from "../shared/schedule.js";
-import { linesProblem, shapesOf } from "../shared/funds.js";
+import { UNALLOCATED } from "../shared/funds.js";
 import { StaleVersion, type AppDb, type StoredSchedule } from "./db.js";
 import type { DailyJob } from "./daily.js";
 import { fundChoices, type FundChoices } from "./funds.js";
@@ -51,8 +51,8 @@ export const bookToday = (db: AppDb, book: string) => todayIn(db.timeZone(book))
 const DECIMAL = /^-?\d+(\.\d+)?$/;
 const AMOUNT = /^\d+(\.\d+)?$/;
 
-/** Why a schedule can't be saved, or null if it can. With `funds` (the book's active funds), its
- * fund lines must name them and fit its splits. The ledger checks the transaction again when an
+/** Why a schedule can't be saved, or null if it can. With `funds` (the book's active funds), the
+ * funds its splits name must be among them. The ledger checks the transaction again when an
  * occurrence is staged. */
 export function scheduleProblem(
   s: ScheduleIn,
@@ -78,19 +78,15 @@ export function scheduleProblem(
     if (!account || account.kind !== "leaf" || account.implicit || account.close)
       return `${p.account || "An account"} isn't an open account that holds transactions`;
   }
-  const lines = s.template?.funds ?? [];
-  if (lines.length && funds) {
-    const unknown = lines.find((l) => !funds.active.has(l.fund));
-    if (unknown) return `${unknown.fund} isn't an active fund`;
-    const problem = linesProblem(shapesOf(postings, funds.currency), lines);
-    if (problem) return problem[0]!.toUpperCase() + problem.slice(1);
-  }
+  const unknown =
+    funds && postings.find((p) => p.fund && p.fund !== UNALLOCATED && !funds.active.has(p.fund));
+  if (unknown) return `${unknown.fund} isn't an active fund`;
   return null;
 }
 
-/** The funds a schedule's lines may name, if it has any (Funds A). */
+/** The funds a schedule's splits may name, if they name any. */
 const fundsFor = (ledger: LedgerPort, book: string, s: ScheduleIn | null) =>
-  fundChoices(ledger, book, s?.template?.funds?.map((l) => l.fund) ?? []);
+  fundChoices(ledger, book, s?.template?.postings?.map((p) => p.fund) ?? []);
 
 /** Something the caller has to fix: 404 (no such book or schedule) or 422 (not a valid one). */
 export class ScheduleProblem extends Error {
@@ -213,7 +209,6 @@ export function occurrenceTransaction(
     payee: template.payee,
     narration: template.narration,
     links: template.links,
-    ...(template.funds?.length ? { funds: template.funds } : {}),
     meta: { ...template.meta, [SCHEDULE_KEY]: s.id, [SCHEDULE_DATE_KEY]: occurrence.nominal },
     postings: template.postings.map(
       ({ tolerance: _tolerance, ...p }) => p

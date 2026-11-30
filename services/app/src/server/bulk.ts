@@ -8,10 +8,11 @@
 import type { Transaction } from "@luminous-money/ledger-client";
 
 import type { BulkEdit, BulkResult } from "../shared/bulk.js";
-import { sameLines, shapesFor, UNALLOCATED, wholeLines } from "../shared/funds.js";
+import { UNALLOCATED, withFund } from "../shared/funds.js";
 import { simple, withCounterpart, withOtherSide } from "../shared/split.js";
 import { toTag, withoutTag, withTag } from "../shared/tags.js";
 import type { AppDb } from "./db.js";
+import { fundChoices, withChosenFund } from "./funds.js";
 import { withBankAmount } from "./imports.js";
 import type { LedgerPort, TransactionEdit } from "./ledger.js";
 
@@ -70,8 +71,9 @@ export function bulkEditFrom(body: unknown): BulkEdit | string {
       return { op: "tags", add, remove, transactions };
     }
     case "fund":
-      if (!isText(b["fund"])) return `send the fund, or ${UNALLOCATED} to clear them`;
-      return { op: "fund", fund: b["fund"], transactions };
+      if (b["fund"] !== null && !isText(b["fund"]))
+        return "send the fund (a budget, a goal or Unallocated), or null to clear it";
+      return { op: "fund", fund: b["fund"] as string | null, transactions };
     default:
       return "op is confirm, categorize, tags or fund";
   }
@@ -150,12 +152,22 @@ export async function bulkEdit(
       }
       break;
     case "fund": {
-      const currency = edit.fund === UNALLOCATED ? "" : (await ledger.funds(book)).currency;
+      // The whole-transaction rule (`shared/funds.ts`): on its expense and income splits, or a
+      // transfer's receiving side, in place of what its splits named. One it can't be named on
+      // (an account belonging to another fund, say) is skipped.
+      const choices = (await fundChoices(ledger, book, [edit.fund ?? UNALLOCATED]))!;
+      const fund =
+        edit.fund && edit.fund.trim().toLowerCase() === "unallocated" ? UNALLOCATED : edit.fund;
+      if (fund && fund !== UNALLOCATED && !choices.active.has(fund))
+        throw new BulkProblem(422, `there's no active fund called ${fund}`);
       for (const t of current) {
-        const whole =
-          edit.fund === UNALLOCATED ? [] : wholeLines(shapesFor(t.postings, currency), edit.fund);
-        if (edit.fund !== UNALLOCATED && !whole.length) put(t, null);
-        else put(t, sameLines(t.funds, whole) ? {} : { funds: whole });
+        const cleared = withFund(t.postings, null, choices.book);
+        const next = fund ? withChosenFund(cleared, fund, t.date, choices) : cleared;
+        if (fund && !next.some((p) => p.fund)) put(t, null);
+        else {
+          const same = next.every((p, i) => (p.fund ?? null) === (t.postings[i]!.fund ?? null));
+          put(t, same ? {} : { postings: next });
+        }
       }
       break;
     }

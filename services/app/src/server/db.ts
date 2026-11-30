@@ -477,6 +477,10 @@ export const MIGRATIONS: Migration[] = [
         insert.run(s.connection, s.book, JSON.stringify(s.accounts), stamp, stamp);
     },
   ],
+  // 28: budgets and goals (2026-11-29). A budget is a fund now, starred as any fund is
+  // (`fund_star`): budgets' own stars go. Divided accounts go too (funds took over what they
+  // were for), and with them a rule's part.
+  ["DROP TABLE budget_star", "ALTER TABLE category_rule DROP COLUMN part"],
 ];
 
 type StoredRow = ImportRow & { fingerprint: string | null };
@@ -774,32 +778,6 @@ export class AppDb {
     this.db
       .prepare("DELETE FROM fund_star WHERE user_id = ? AND book_id = ? AND fund = ?")
       .run(user, book, fund);
-  }
-
-  /** The user's starred budgets in the book (by account), in the order they were starred. */
-  budgetStars(user: string, book: string): string[] {
-    const rows = this.db
-      .prepare(
-        "SELECT account FROM budget_star WHERE user_id = ? AND book_id = ? ORDER BY created_at, rowid"
-      )
-      .all(user, book) as { account: string }[];
-    return rows.map((r) => r.account);
-  }
-
-  starBudget(user: string, book: string, account: string): void {
-    const stamp = now();
-    this.db
-      .prepare(
-        `INSERT INTO budget_star (user_id, book_id, account, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT DO NOTHING`
-      )
-      .run(user, book, account, stamp, stamp);
-  }
-
-  unstarBudget(user: string, book: string, account: string): void {
-    this.db
-      .prepare("DELETE FROM budget_star WHERE user_id = ? AND book_id = ? AND account = ?")
-      .run(user, book, account);
   }
 
   /** The notifications the user has dismissed in the book. */
@@ -1496,8 +1474,8 @@ export class AppDb {
   }
 
   /**
-   * Follow a fund renamed in the ledger (Funds A): the rules that name it, schedules' templates'
-   * fund lines, and its stars. One transaction.
+   * Follow a fund renamed in the ledger: the rules that name it, the splits of schedules'
+   * templates that name it, and its stars. One transaction.
    */
   renameFund(book: string, old: string, renamed: string): void {
     transaction(this.db, () => {
@@ -1513,8 +1491,10 @@ export class AppDb {
         .all(book) as { id: string; template: string }[];
       for (const r of rows) {
         const template = JSON.parse(r.template) as TransactionTemplate;
-        if (!template.funds?.some((l) => l.fund === old)) continue;
-        template.funds = template.funds.map((l) => (l.fund === old ? { ...l, fund: renamed } : l));
+        if (!template.postings.some((p) => p.fund === old)) continue;
+        template.postings = template.postings.map((p) =>
+          p.fund === old ? { ...p, fund: renamed } : p
+        );
         this.db
           .prepare("UPDATE schedule SET template = ?, updated_at = ? WHERE id = ?")
           .run(JSON.stringify(template), stamp, r.id);
@@ -1581,11 +1561,10 @@ export class AppDb {
       for (const r of each<{
         id: string;
         account: string;
-        part: string | null;
         conditions: string;
-      }>("SELECT id, account, part, conditions FROM category_rule WHERE book_id = ?", book)) {
+      }>("SELECT id, account, conditions FROM category_rule WHERE book_id = ?", book)) {
         const on = (JSON.parse(r.conditions) as { account?: string | null }).account;
-        if (gone.has(r.account) || (r.part && gone.has(r.part)) || (on && gone.has(on)))
+        if (gone.has(r.account) || (on && gone.has(on)))
           this.db.prepare("DELETE FROM category_rule WHERE id = ?").run(r.id);
       }
       for (const s of each<{ id: string; template: string }>(
@@ -1618,7 +1597,6 @@ export class AppDb {
     // Columns holding one account name: dropped (if `drop` says) or renamed.
     for (const [table, dropIt] of [
       ["star", true],
-      ["budget_star", true],
       ["simplefin_link", true],
       ["simplefin_attempt", true],
       ["reconcile_draft", true],
@@ -1661,29 +1639,6 @@ export class AppDb {
     }
   }
 
-  /**
-   * Follow an account divided in the ledger (M15): it's a divided account now, of the same name,
-   * its own postings in its main part. What's about the whole stays as it is (stars, CSV
-   * profiles, import batches, bank links, rules' conditions, a reconciliation in progress);
-   * what posts to it moves to the main part, since a node takes no postings: schedules'
-   * templates, rules' categories, open proposals, imported history. One transaction.
-   */
-  divideAccount(book: string, whole: string, main: string): void {
-    const to = (name: string) => (name === whole ? main : name);
-    transaction(this.db, () => {
-      this.db
-        .prepare(
-          "UPDATE category_rule SET account = ?, updated_at = ? WHERE book_id = ? AND account = ?"
-        )
-        .run(main, now(), book, whole);
-      this.remapAccountFields(book, to, [
-        ["schedule", "id", ["template"]],
-        ["proposal", "transaction_id", ["postings", "proposal"]],
-        ["reference_transaction", "id", ["postings"]],
-      ]);
-    });
-  }
-
   /** Every `account` field in these tables' JSON columns, through `to`. */
   private remapAccountFields(
     book: string,
@@ -1724,7 +1679,6 @@ export class AppDb {
         "DELETE FROM csv_profile WHERE book_id = ?",
         "DELETE FROM star WHERE book_id = ?",
         "DELETE FROM fund_star WHERE book_id = ?",
-        "DELETE FROM budget_star WHERE book_id = ?",
         "DELETE FROM notification_dismissal WHERE book_id = ?",
         "DELETE FROM schedule_occurrence WHERE schedule_id IN (SELECT id FROM schedule WHERE book_id = ?)",
         "DELETE FROM schedule WHERE book_id = ?",
@@ -1956,8 +1910,8 @@ export class AppDb {
     const stamp = now();
     this.db
       .prepare(
-        `INSERT INTO category_rule (id, book_id, name, conditions, account, payee, part, fund, auto_confirm, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO category_rule (id, book_id, name, conditions, account, payee, fund, auto_confirm, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         id,
@@ -1966,7 +1920,6 @@ export class AppDb {
         JSON.stringify(rule.conditions),
         rule.account,
         rule.payee,
-        rule.part ?? null,
         rule.fund ?? null,
         rule.auto_confirm ? 1 : 0,
         stamp,
@@ -1984,7 +1937,7 @@ export class AppDb {
         throw new StaleVersion("the rule changed since it was read");
       this.db
         .prepare(
-          `UPDATE category_rule SET name = ?, conditions = ?, account = ?, payee = ?, part = ?,
+          `UPDATE category_rule SET name = ?, conditions = ?, account = ?, payee = ?,
              fund = ?, auto_confirm = ?, updated_at = ? WHERE id = ?`
         )
         .run(
@@ -1992,7 +1945,6 @@ export class AppDb {
           JSON.stringify(rule.conditions),
           rule.account,
           rule.payee,
-          rule.part ?? null,
           rule.fund ?? null,
           rule.auto_confirm ? 1 : 0,
           after(current.updated_at),

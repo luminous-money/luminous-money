@@ -17,6 +17,8 @@ export type Known = {
   isNode(account: string): boolean;
   /** A fund's name, as shown. */
   fund?(name: string): string;
+  /** Whether a fund is a budget (its page is under Budgets) or a goal (under Goals). */
+  fundKind?(name: string): "budget" | "goal" | undefined;
 };
 
 const SECTIONS: Record<string, string> = {
@@ -24,7 +26,7 @@ const SECTIONS: Record<string, string> = {
   transactions: "Transactions",
   accounts: "Accounts",
   budgets: "Budgets",
-  funds: "Funds",
+  goals: "Goals",
   reports: "Reports",
   schedules: "Schedules",
   loans: "Loans",
@@ -62,7 +64,7 @@ const decode = (part: string) => {
   }
 };
 
-/** An account's page: a node's is its editor, a leaf's (or a divided one's) its ledger. */
+/** An account's page: a node's is its editor, a leaf's its ledger. */
 export const accountHref = (book: string, account: string, known: Known) =>
   `/books/${book}/accounts/${encodeURIComponent(account)}${known.isNode(account) ? "/edit" : ""}`;
 
@@ -107,7 +109,14 @@ export function placeOf(path: string, known: Known): { label: string; above: Cru
       above: [home, list, ...trail.slice(0, -1), { ...self, href: accountHref(book, item, known) }],
     };
   }
-  if (section === "funds") return { label: known.fund?.(item) ?? item, above: [home, list] };
+  if (section === "funds") {
+    // A fund's page is under Budgets or Goals, by its kind.
+    const budget = known.fundKind?.(item) === "budget";
+    const above: Crumb = budget
+      ? { label: "Budgets", href: `/books/${book}/budgets` }
+      : { label: "Goals", href: `/books/${book}/goals` };
+    return { label: known.fund?.(item) ?? item, above: [home, above] };
+  }
   const items = ITEMS[section];
   if (items) return { label: item === "new" ? items.fresh : items.item, above: [home, list] };
   return { label: item, above: [home, list] };

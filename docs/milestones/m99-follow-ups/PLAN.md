@@ -36,6 +36,10 @@ M99: Follow-ups
    could show the chosen accounts' sum instead (its sign as the account reads), so filtering
    to Groceries shows each receipt's groceries. (2026-11-17)
 
+5. **Budgets and goals, for later** ([its plan](../.archived/budgets-and-goals/PLAN.md#open-questions)):
+   goals' target dates; income filling goals by itself (percentages); dividends following the
+   funds that hold the shares (Funds B's theme 5); funds proposed by history or the AI.
+
 ## Calls made without asking, still to review
 
 Kael hasn't been recorded as going over these. Each is easy to change.
@@ -59,6 +63,10 @@ Kael hasn't been recorded as going over these. Each is easy to change.
   dismissals each person's own, a revoked connection (`gen.auth`) shown on its card and in the
   bell rather than on every account, and a fetched price's source shown beside a price that
   came otherwise.
+
+- **Budgets and goals:** 16 ([its
+  plan](../.archived/budgets-and-goals/PLAN.md#calls-to-review)): 9 made in planning, 7 while
+  building it (2026-11-30, at Kael's asking).
 
 Funds A's and Funds B step 1's are in [Funds B](../funds-b/PLAN.md#the-rest-of-b); Tags, more's
 are in [its plan](../tags-more/PLAN.md#decisions-to-review).

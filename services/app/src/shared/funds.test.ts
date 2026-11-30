@@ -2,199 +2,276 @@ import { describe, expect, it } from "vitest";
 
 import {
   effectsOf,
-  fundFor,
+  forWhole,
   fundName,
-  isTrade,
-  linesProblem,
-  mergedLines,
-  shapesOf,
-  wholeLines,
-  type FundLine,
+  inheritingFund,
+  ownerOf,
+  wholeFundOf,
+  withFund,
+  type FundBook,
 } from "./funds.js";
 
 const usd = (number: string) => ({ number, currency: "USD" });
-const vti = (number: string) => ({ number, currency: "VTI" });
-const line = (fund: string, number: string, currency = "USD"): FundLine => ({
-  fund,
-  amount: { number, currency },
-});
-const buy = [
-  { account: "Assets:Brokerage:Cash", units: usd("-3000.00") },
-  {
-    account: "Assets:Brokerage:VTI",
-    units: vti("10"),
-    cost: { number: "300.00", currency: "USD" },
-  },
-];
 
-describe("shapesOf", () => {
-  it("reads money in, money out and transfers from the asset and liability splits", () => {
+// The ledger's `tests/test_fundbook.py` book, as far as these cases need it: the same answers.
+const book: FundBook = {
+  operating: "USD",
+  accounts: [
+    { name: "Assets", type: "asset" },
+    { name: "Liabilities", type: "liability" },
+    { name: "Income", type: "income" },
+    { name: "Expenses", type: "expense" },
+    { name: "Equity", type: "equity" },
+    { name: "Assets:Escrow", type: "asset", outflow: "Expenses:Housing:Escrow" },
+    { name: "Liabilities:Mortgage", type: "liability", outflow: "Expenses:Housing:Principal" },
+  ],
+  links: [
+    { account: "Expenses:Groceries", fund: "Groceries", date: "2026-01-01" },
+    { account: "Expenses:Baby", fund: "Baby", date: "2026-01-01" },
+    { account: "Expenses:Healthcare", fund: "Healthcare", date: "2026-01-01" },
+    { account: "Expenses:Healthcare:Pediatrician", fund: "Baby", date: "2026-01-01" },
+    { account: "Expenses:Housing", fund: "Housing", date: "2026-01-01" },
+    { account: "Income:Dividends:Brokerage", fund: "Emergency", date: "2026-01-01" },
+    { account: "Assets:IRA", fund: "Retirement", date: "2026-01-01" },
+    { account: "Assets:Retirement-401k", fund: "Retirement", date: "2026-01-01" },
+    { account: "Assets:HSA", fund: "Retirement", date: "2026-01-01" },
+    { account: "Assets:Home", fund: "Home", date: "2026-01-01" },
+    { account: "Liabilities:Mortgage", fund: "Home", date: "2026-01-01" },
+    { account: "Assets:Escrow", fund: "Escrow", date: "2026-01-01" },
+  ],
+};
+
+type P = { account: string; units?: { number: string; currency: string } | null; fund?: string };
+
+const effects = (postings: P[]) =>
+  Object.fromEntries(
+    (effectsOf(postings, book, "2026-02-01") ?? [])
+      .sort((a, b) => a.fund.localeCompare(b.fund))
+      .map((e) => [e.currency === "USD" ? e.fund : `${e.fund} ${e.currency}`, e.number])
+  );
+
+describe("effectsOf", () => {
+  it("pays spending from the budget its account belongs to, and a refund back", () => {
     expect(
-      shapesOf(
-        [{ account: "Assets:PNC", units: usd("1000.00") }, { account: "Income:Salary" }],
-        "USD"
-      )
-    ).toEqual([{ kind: "in", size: "1000.00", currency: "USD" }]);
+      effects([
+        { account: "Liabilities:Card", units: usd("-100.00") },
+        { account: "Expenses:Groceries" },
+      ])
+    ).toEqual({
+      Groceries: "-100.00",
+    });
     expect(
-      shapesOf(
-        [{ account: "Liabilities:Visa", units: usd("-500.00") }, { account: "Expenses:Home" }],
-        "USD"
-      )
-    ).toEqual([{ kind: "out", size: "500.00", currency: "USD" }]);
-    expect(
-      shapesOf(
-        [{ account: "Assets:PNC", units: usd("-2000.00") }, { account: "Assets:Brokerage:Cash" }],
-        "USD"
-      )
-    ).toEqual([{ kind: "transfer", size: "2000.00", currency: "USD" }]);
+      effects([
+        { account: "Liabilities:Card", units: usd("30.00") },
+        { account: "Expenses:Groceries" },
+      ])
+    ).toEqual({
+      Groceries: "30.00",
+    });
   });
 
-  it("reads a trade one commodity at a time (Funds B), the operating currency first", () => {
-    expect(shapesOf(buy, "USD")).toEqual([
-      { kind: "out", size: "3000.00", currency: "USD" },
-      { kind: "in", size: "10", currency: "VTI" },
-    ]);
-    expect(isTrade(shapesOf(buy, "USD"))).toBe(true);
-    // A refund is money in.
+  it("pays each item from its own fund, and what no fund owns from Unallocated", () => {
     expect(
-      shapesOf(
-        [
-          { account: "Assets:PNC", units: usd("40.00") },
-          { account: "Expenses:Home", units: usd("-40.00") },
-        ],
-        "USD"
-      )?.[0]?.kind
-    ).toBe("in");
+      effects([
+        { account: "Liabilities:Card", units: usd("-100.00") },
+        { account: "Expenses:Groceries", units: usd("33.33") },
+        { account: "Expenses:Baby:Toys", units: usd("33.33") },
+        { account: "Expenses:Haircuts", units: usd("33.34") },
+      ])
+    ).toEqual({ Baby: "-33.33", Groceries: "-33.33", Unallocated: "-33.34" });
   });
 
-  it("can't say until the splits read", () => {
-    expect(shapesOf([{ account: "Assets:PNC" }, { account: "Expenses:Home" }], "USD")).toBeNull();
-  });
-});
-
-describe("wholeLines", () => {
-  it("puts all of it toward a fund, or takes all of it from one, each commodity", () => {
-    expect(wholeLines(shapesOf(buy, "USD"), "Emergency")).toEqual([
-      line("Emergency", "-3000.00"),
-      line("Emergency", "10", "VTI"),
-    ]);
-    expect(wholeLines([{ kind: "transfer", size: "2000.00", currency: "USD" }], "E")).toEqual([
-      line("E", "2000.00"),
-    ]);
-    expect(wholeLines(null, "Emergency")).toEqual([]);
-  });
-});
-
-describe("linesProblem", () => {
-  const paycheck = [{ kind: "in", size: "1000.00", currency: "USD" }] as const;
-  const repair = [{ kind: "out", size: "500.00", currency: "USD" }] as const;
-  const transfer = [{ kind: "transfer", size: "2000.00", currency: "USD" }] as const;
-  const trade = shapesOf(buy, "USD");
-
-  it("takes what fits", () => {
+  it("sets money aside by split", () => {
     expect(
-      linesProblem(
-        [...paycheck],
-        [line("Emergency", "500.00"), line("Special Home Maintenance", "500.00")]
-      )
-    ).toBeNull();
-    expect(linesProblem([...repair], [line("Emergency", "-500.00")])).toBeNull();
+      effects([
+        { account: "Assets:Bank:Checking", units: usd("-2200.00") },
+        { account: "Assets:Bank:Savings", units: usd("1000.00"), fund: "Emergency" },
+        { account: "Assets:Bank:Savings", units: usd("1000.00"), fund: "Wedding" },
+        { account: "Assets:Bank:Savings", units: usd("200.00"), fund: "Special Home Improvement" },
+      ])
+    ).toEqual({
+      Emergency: "1000.00",
+      "Special Home Improvement": "200.00",
+      Unallocated: "-2200.00",
+      Wedding: "1000.00",
+    });
+  });
+
+  it("lands a paycheck in Unallocated, its 401(k) in Retirement and its insurance on its budget", () => {
     expect(
-      linesProblem([...transfer], [line("Emergency", "-2000.00"), line("Wedding", "2000.00")])
-    ).toBeNull();
+      effects([
+        { account: "Income:Salary", units: usd("-1200.00") },
+        { account: "Assets:Bank:Checking", units: usd("1000.00") },
+        { account: "Assets:Retirement-401k", units: usd("200.00") },
+      ])
+    ).toEqual({ Retirement: "200.00", Unallocated: "1000.00" });
     expect(
-      linesProblem(trade, [line("Emergency", "-3000.00"), line("Emergency", "10", "VTI")])
-    ).toBeNull();
+      effects([
+        { account: "Income:Salary", units: usd("-1200.00") },
+        { account: "Assets:Bank:Checking", units: usd("1100.00") },
+        { account: "Expenses:Healthcare:Insurance", units: usd("100.00") },
+      ])
+    ).toEqual({ Healthcare: "-100.00", Unallocated: "1200.00" });
   });
 
-  it("words what doesn't as the ledger does", () => {
-    expect(linesProblem([...paycheck], [line("Emergency", "-1.00")])).toBe(
-      "money coming in goes to funds, not from them (Emergency)"
-    );
-    expect(linesProblem([...repair], [line("Emergency", "1.00")])).toBe(
-      "money going out comes from funds, not to them (Emergency)"
-    );
-    expect(linesProblem([...paycheck], [line("A", "600.00"), line("B", "600.00")])).toBe(
-      "its funds get 1,200.00 USD, more than the 1,000.00 USD that came in"
-    );
-    expect(linesProblem([...transfer], [line("Emergency", "2500.00")])).toBe(
-      "its funds get 2,500.00 USD, more than the 2,000.00 USD it moves"
-    );
-    expect(linesProblem(trade, [line("Emergency", "11", "VTI")])).toBe(
-      "its funds get 11 VTI, more than the 10 VTI that came in"
-    );
-    expect(linesProblem(trade, [line("Emergency", "5", "FXAIX")])).toBe(
-      "it moves no FXAIX (Emergency)"
-    );
-  });
-});
-
-describe("default funds", () => {
-  const defaults = [
-    { account: "Assets:Retirement:Roth-IRA", fund: "Retirement", date: "2026-01-01" },
-    { account: "Assets:Retirement:Roth-IRA:Cash", fund: null, date: "2026-01-01" },
-  ];
-
-  it("come from the nearest account with one, by date", () => {
-    expect(fundFor(defaults, "Assets:Retirement:Roth-IRA:FXAIX", "2026-06-01")).toBe("Retirement");
-    // None of its own: the account above's.
-    expect(fundFor(defaults, "Assets:Retirement:Roth-IRA:Cash", "2026-06-01")).toBe("Retirement");
-    expect(fundFor(defaults, "Assets:Retirement:Roth-IRA", "2025-12-31")).toBe("Unallocated");
-    expect(fundFor(defaults, "Assets:Bank:Checking", "2026-06-01")).toBe("Unallocated");
+  it("gives income that belongs to a goal to it", () => {
+    expect(
+      effects([
+        { account: "Income:Dividends:Brokerage", units: usd("-91.54") },
+        { account: "Assets:Brokerage:Cash" },
+      ])
+    ).toEqual({
+      Emergency: "91.54",
+    });
   });
 
-  it("take what a line doesn't, side by side", () => {
-    const contribution = [
-      { account: "Assets:Bank:Checking", units: usd("-500.00") },
-      { account: "Assets:Retirement:Roth-IRA:Cash", units: usd("500.00") },
+  it("makes the mortgage Housing's spending and Home's and Escrow's money", () => {
+    expect(
+      effects([
+        { account: "Assets:Bank:Checking", units: usd("-2800.00") },
+        { account: "Expenses:Housing:Interest", units: usd("1000.00") },
+        { account: "Liabilities:Mortgage", units: usd("1200.00") },
+        { account: "Assets:Escrow", units: usd("600.00") },
+      ])
+    ).toEqual({ Escrow: "600.00", Home: "1200.00", Housing: "-2800.00" });
+    expect(
+      effects([
+        { account: "Assets:Escrow", units: usd("-6000.00") },
+        { account: "Expenses:Housing:Property-Tax" },
+      ])
+    ).toEqual({
+      Escrow: "-6000.00",
+    });
+  });
+
+  it("keeps an HSA charge its owner's unless the expense names another fund", () => {
+    const charge: P[] = [
+      { account: "Assets:HSA", units: usd("-50.00") },
+      { account: "Expenses:Healthcare:Pharmacy" },
     ];
-    expect(effectsOf(contribution, [], defaults, "2026-11-06")).toEqual([
-      { fund: "Retirement", currency: "USD", number: "500.00" },
-      { fund: "Unallocated", currency: "USD", number: "-500.00" },
-    ]);
-    // From Emergency: the line takes over checking's side.
-    expect(effectsOf(contribution, [line("Emergency", "-500.00")], defaults, "2026-11-06")).toEqual(
-      [
-        { fund: "Emergency", currency: "USD", number: "-500.00" },
-        { fund: "Retirement", currency: "USD", number: "500.00" },
-      ]
-    );
+    expect(effects(charge)).toEqual({ Retirement: "-50.00" });
+    expect(effects([charge[0]!, { ...charge[1]!, fund: "Healthcare" }])).toEqual({
+      Healthcare: "-50.00",
+    });
   });
 
-  it("leave Funds A as it was without any", () => {
+  it("lets the nearest link up the tree win, and a split name Unallocated", () => {
+    expect(
+      effects([
+        { account: "Liabilities:Card", units: usd("-80.00") },
+        { account: "Expenses:Healthcare:Pediatrician", units: usd("40.00") },
+        { account: "Expenses:Healthcare:Pharmacy", units: usd("40.00") },
+      ])
+    ).toEqual({ Baby: "-40.00", Healthcare: "-40.00" });
+    expect(
+      effects([
+        { account: "Liabilities:Card", units: usd("-10.00") },
+        { account: "Expenses:Groceries", fund: "unallocated" },
+      ])
+    ).toEqual({
+      Unallocated: "-10.00",
+    });
+  });
+
+  it("moves no fund for a card payment, and reads a buy named on both sides as one goal's", () => {
+    expect(
+      effects([
+        { account: "Assets:Bank:Checking", units: usd("-500.00") },
+        { account: "Liabilities:Card", units: usd("500.00") },
+      ])
+    ).toEqual({});
     expect(
       effectsOf(
-        [{ account: "Assets:PNC", units: usd("1000.00") }, { account: "Income:Salary" }],
-        [line("Emergency", "400.00")],
-        [],
-        "2026-11-06"
+        [
+          { account: "Assets:Brokerage:Cash", units: usd("-3000.00"), fund: "Emergency" },
+          {
+            account: "Assets:Brokerage:FSELX",
+            units: { number: "10", currency: "FSELX" },
+            cost: { number: "300.00", currency: "USD" },
+            fund: "Emergency",
+          },
+        ],
+        book,
+        "2026-02-13"
       )
     ).toEqual([
-      { fund: "Emergency", currency: "USD", number: "400.00" },
-      { fund: "Unallocated", currency: "USD", number: "600.00" },
+      { fund: "Emergency", currency: "USD", number: "-3000.00" },
+      { fund: "Emergency", currency: "FSELX", number: "10" },
     ]);
   });
-});
 
-describe("mergedLines", () => {
-  it("sums each fund's lines and drops what nets to nothing", () => {
+  it("can't read two blank amounts", () => {
     expect(
-      mergedLines(
-        [line("Emergency", "-100.00")],
-        [line("Emergency", "100.00"), line("Wedding", "50.00")],
-        null
+      effectsOf(
+        [{ account: "Assets:Bank:Checking" }, { account: "Expenses:Groceries" }],
+        book,
+        "2026-02-01"
       )
-    ).toEqual([line("Wedding", "50.00")]);
+    ).toBeNull();
   });
 });
 
-describe("fundName", () => {
-  it("keeps names tidy and refuses what can't be one", () => {
-    expect(fundName("  Special   Home Improvement ")).toEqual({ name: "Special Home Improvement" });
+describe("the whole transaction's fund", () => {
+  const spent: P[] = [
+    { account: "Liabilities:Card", units: usd("-40.00") },
+    { account: "Expenses:Fun" },
+  ];
+  const transfer: P[] = [
+    { account: "Assets:Bank:Checking", units: usd("-500.00") },
+    { account: "Assets:Bank:Savings" },
+  ];
+
+  it("goes on the expense and income splits, or a transfer's receiving side", () => {
+    expect(forWhole(spent, book)).toEqual([1]);
+    expect(forWhole(transfer, book)).toEqual([1]);
+    expect(withFund(spent, "Wedding", book).map((p) => p.fund)).toEqual([undefined, "Wedding"]);
+    expect(
+      withFund(withFund(spent, "Wedding", book), null, book).map((p) => p.fund ?? null)
+    ).toEqual([null, null]);
+    expect(wholeFundOf(withFund(transfer, "Emergency", book), book)).toBe("Emergency");
+    expect(wholeFundOf(spent, book)).toBe("");
+    expect(
+      wholeFundOf(
+        [
+          { account: "Assets:Bank:Checking", units: usd("-20.00") },
+          { account: "Expenses:A", units: usd("10.00"), fund: "X" },
+          { account: "Expenses:B", units: usd("10.00") },
+        ],
+        book
+      )
+    ).toBeNull();
+  });
+
+  it("is inherited by the items that replace the split that named it", () => {
+    expect(
+      inheritingFund(
+        [{ account: "Expenses:A" }, { account: "Expenses:B", fund: "Y" }],
+        [{ account: "Expenses:Fun", fund: "X" }]
+      ).map((p) => p.fund)
+    ).toEqual(["X", "Y"]);
+  });
+});
+
+describe("ownerOf and fundName", () => {
+  it("finds the nearest link in force", () => {
+    expect(ownerOf(book.links, "Expenses:Healthcare:Pediatrician:Visits", "2026-02-01")).toEqual({
+      fund: "Baby",
+      from: "Expenses:Healthcare:Pediatrician",
+    });
+    expect(ownerOf(book.links, "Expenses:Groceries", "2025-12-31")).toBeNull();
+    expect(
+      ownerOf(
+        [...book.links, { account: "Expenses:Groceries", fund: null, date: "2026-03-01" }],
+        "Expenses:Groceries",
+        "2026-03-02"
+      )
+    ).toBeNull();
+  });
+
+  it("checks names as the ledger does", () => {
+    expect(fundName("  Rainy   Day ")).toEqual({ name: "Rainy Day" });
     expect(fundName("unallocated")).toEqual({
       problem: "Unallocated is what isn't in a fund: it can't be a fund's name",
     });
-    expect(fundName("A; B")).toHaveProperty("problem");
-    expect(fundName(" ")).toEqual({ problem: "a fund needs a name" });
   });
 });

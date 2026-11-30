@@ -7,7 +7,6 @@ import {
   bool,
   date,
   int,
-  ledgerSchema,
   obj,
   oneOf,
   str,
@@ -42,7 +41,6 @@ export const TEMPLATE = obj(
     payee: { type: ["string", "null"] },
     narration: str("What it's for."),
     links: strs("Links (usually none)."),
-    funds: (ledgerSchema("TransactionIn").properties as Record<string, JsonSchema>).funds!,
     meta: { type: "object", description: "Metadata (usually {})." },
     postings: {
       type: "array",
@@ -60,6 +58,10 @@ export const TEMPLATE = obj(
             description: "How far an imported amount may be from this, either way, and match.",
           },
           tags: strs("Its tags."),
+          fund: {
+            type: ["string", "null"],
+            description: "The fund it names (what pays for it, or what the money is), if any.",
+          },
         },
         ["account", "units"]
       ),

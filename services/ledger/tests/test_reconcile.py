@@ -6,7 +6,7 @@ import re
 import pytest
 
 from conftest import USER, http
-from ledger import models, reconcile
+from ledger import engine, models, reconcile
 from ledger.reconcile import ReconcileRefused
 
 D = datetime.date
@@ -164,47 +164,18 @@ def test_undo_takes_the_latest_off(ledger, book):
     assert ledger.export(book).count("reconciled:") == 1
 
 
-def test_a_divided_account_reconciles_as_one(ledger, book):
-    pnc = "Assets:PNC"
-    version = next(a for a in ledger.accounts(book) if a.name == pnc).updated_at
-    ledger.set_account(book, pnc, models.AccountPatch(updated_at=version, divided=True))
-    pay, move, lunch = add(
-        ledger,
-        book,
-        spend(D(2026, 1, 2), "1000.00", account="Assets:PNC:General", other="Income:Salary"),
-        spend(D(2026, 1, 3), "-400.00", account="Assets:PNC:General", other="Assets:PNC:Padding"),
-        spend(D(2026, 1, 9), "-25.00", account="Assets:PNC:Padding"),
-    )
-
-    # Its sub-accounts aren't reconciled themselves.
-    with pytest.raises(ReconcileRefused, match="part of Assets:PNC"):
-        reconcile.state(ledger, book, "Assets:PNC:General", None)
-    state = reconcile.state(ledger, book, pnc, D(2026, 1, 31))
-    assert [t.id for t in state.transactions] == [pay, lunch] and state.internal == 1
-
-    reconcile.reconcile(ledger, book, pnc, models.ReconcileIn(statement_date=D(2026, 1, 31), balance="975.00", transactions=[pay, lunch]))
-
-    # The transfer between them reconciled itself.
-    assert all(p.meta.get("reconciled") for p in ledger.transaction(book, move).postings)
-    assert ledger.problems(book) == []
-    assert re.search(r'2026-01-31 custom "statement" Assets:PNC +975.00 USD', ledger.export(book))
-
-
-def test_only_asset_and_liability_nodes_are_divided_once(ledger, book):
-    accounts = {a.name: a for a in ledger.accounts(book)}
-    with pytest.raises(Exception, match="can be divided"):
-        ledger.set_account(book, "Assets:PNC:General", models.AccountPatch(updated_at=accounts["Assets:PNC:General"].updated_at, divided=True))
-    # An implicit node is opened to hold it; then nothing above or below it can take it.
-    ledger.set_account(book, "Assets:Bank", models.AccountPatch(updated_at="", divided=True))
-    bank = next(a for a in ledger.accounts(book) if a.name == "Assets:Bank")
-    assert bank.divided and not bank.implicit
-    ledger.create_account(book, models.AccountIn(name="Assets:Bank:Joint", kind="node"))
-    joint = next(a for a in ledger.accounts(book) if a.name == "Assets:Bank:Joint")
-    with pytest.raises(Exception, match="part of Assets:Bank"):
-        ledger.set_account(book, "Assets:Bank:Joint", models.AccountPatch(updated_at=joint.updated_at, divided=True))
-    # Undivided, its sub-accounts reconcile themselves again.
-    ledger.set_account(book, "Assets:Bank", models.AccountPatch(updated_at=bank.updated_at, divided=False))
-    assert reconcile.state(ledger, book, "Assets:Bank:Checking", None).account == "Assets:Bank:Checking"
+def test_a_nodes_accounts_reconcile_themselves_and_an_old_divided_one_is_a_plain_node(ledger, book):
+    with pytest.raises(ReconcileRefused, match="each account under Assets:PNC is reconciled itself"):
+        reconcile.state(ledger, book, "Assets:PNC", None)
+    # `divided: TRUE` and `main-part:` (gone with Budgets and goals) aren't read, and go when the
+    # open is next saved.
+    row = next(r for r in ledger.store.find(book, kind="open", limit=None) if engine.opened(r.text) == "Assets:PNC")
+    old = row.text.replace("\n", '\n  divided: TRUE\n  main-part: "Assets:PNC:General"\n', 1)
+    ledger.update(book, row.id, old)
+    pnc = next(a for a in ledger.accounts(book) if a.name == "Assets:PNC")
+    assert reconcile.state(ledger, book, "Assets:PNC:General", None).account == "Assets:PNC:General"
+    ledger.set_account(book, "Assets:PNC", models.AccountPatch(updated_at=pnc.updated_at, description="PNC"))
+    assert "divided" not in ledger.get(book, row.id).text
 
 
 def test_edits_keep_marks_and_a_broken_balance_shows(ledger, book):

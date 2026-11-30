@@ -2,27 +2,27 @@ import type { TradeIn, TradePreview } from "@luminous-money/ledger-client";
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 
-import { FundsFieldset, fundsShown, useFundRows } from "../components/Funds.js";
+import { UNALLOCATED, ownerOf } from "../../shared/funds.js";
+import { useFundBook } from "../components/Funds.js";
+import { holdingsOf, pickable, suggestedFund } from "../lib/funds.js";
 import { displayName } from "../lib/accounts.js";
 import { formatMoney, isDecimal } from "../lib/decimal.js";
 import { today } from "../lib/format.js";
 import { api } from "../lib/ledger.js";
 import { useBack } from "../lib/navigation.js";
-import { explain, useFunds, useHoldings, useSummary, useTrade } from "../lib/queries.js";
+import { explain, useHoldings, useSummary, useTrade } from "../lib/queries.js";
 import { Crumbs } from "../components/Crumbs.js";
 
 type Kind = TradeIn["kind"];
-
-/** A new trade's postings before it's previewed: none (a stable list, so its funds don't reset). */
-const NOTHING_YET: never[] = [];
 
 /**
  * Record a trade in an account (or a brokerage: everything under it): a buy (a lot at cost), a
  * sale (the ledger picks lots by the account's method and splits the gain short- and long-term),
  * or a dividend (optionally reinvested). "Preview" shows what will be written; a sale lists the
- * lots it draws on. Accounts that sell specific lots ask which. With funds, the preview has the
- * Funds section (Funds B): a trade's From fund and To fund, a dividend's To fund; a sale whose
- * shares are all one fund's starts with it.
+ * lots it draws on. Accounts that sell specific lots ask which. With goals, From fund (what it
+ * gives: a buy's cash, a sale's shares) and To fund (what it gets; To follows From), put on its
+ * splits; a sale of shares Unallocated doesn't have starts with the only goal that has them. In
+ * an account that belongs to a fund, the trade is that fund's.
  */
 export function TradePage({ book, account }: { book: string; account: string }) {
   const [, navigate] = useLocation();
@@ -45,14 +45,26 @@ export function TradePage({ book, account }: { book: string; account: string }) 
   const [choosing, setChoosing] = useState(false);
   const [preview, setPreview] = useState<TradePreview | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const listing = useFunds(book);
-  const funds = useFundRows(book, null, NOTHING_YET, preview?.transaction.postings ?? null, {
-    date,
-    isNew: true,
-  });
-  const fundsBlocked = !!preview && ((funds.changed && !!funds.problem) || funds.short);
+  const { listing, book: fundBook } = useFundBook(book);
+  const owner = fundBook ? ownerOf(fundBook.links, account, date)?.fund : undefined;
+  const goals = pickable(listing, "goal");
+  const [fromFund, setFromFund] = useState<string | null>(null); // null: not chosen
+  const [toFund, setToFund] = useState<string | null>(null);
 
   const chosen = commodity || (kind !== "buy" ? (held[0]?.commodity ?? "") : "");
+  // A sale of shares Unallocated doesn't have: the only goal that has them, until one's chosen.
+  const inFunds = listing ? holdingsOf(listing) : null;
+  const unallocatedHas = Number(inFunds?.get(UNALLOCATED)?.get(chosen.toUpperCase()) ?? "0");
+  const suggested =
+    kind === "sell" && inFunds && isDecimal(units.trim()) && unallocatedHas < Number(units)
+      ? suggestedFund(
+          [{ fund: UNALLOCATED, currency: chosen.toUpperCase(), takes: units.trim() }],
+          inFunds,
+          goals.map((g) => g.name)
+        )
+      : null;
+  const from = fromFund ?? suggested ?? "";
+  const to = toFund ?? from;
   const lotsOf = held.find((h) => h.commodity === chosen)?.lots ?? [];
   const body: TradeIn = {
     kind,
@@ -72,7 +84,8 @@ export function TradePage({ book, account }: { book: string; account: string }) 
     narration: null,
     cash_account: null,
     holding_account: null,
-    funds: preview && funds.lines.length ? funds.lines : null,
+    from_fund: owner ? null : from || null,
+    to_fund: owner ? null : to || null,
   };
   const numbers = [
     ...(kind === "dividend" ? [amount] : [units, price]),
@@ -256,8 +269,55 @@ export function TradePage({ book, account }: { book: string; account: string }) 
             )}
           </section>
         )}
-        {preview && funds.ready && fundsShown(listing.data, null) && (
-          <FundsFieldset book={book} funds={funds} balanced />
+        {goals.length > 0 && (
+          <fieldset className="trade-funds">
+            <legend>Funds</legend>
+            {owner ? (
+              <p className="small muted">
+                {account} belongs to {owner}: the trade is {owner}&apos;s.
+              </p>
+            ) : (
+              <div className="pair">
+                <label>
+                  From fund
+                  <select
+                    aria-label="From fund"
+                    value={from}
+                    onChange={(e) => {
+                      if (toFund === null || toFund === from) setToFund(null);
+                      setFromFund(e.target.value);
+                    }}
+                  >
+                    <option value="">{UNALLOCATED}</option>
+                    {goals.map((g) => (
+                      <option key={g.name} value={g.name}>
+                        {g.name}
+                        {g.name === suggested && fromFund === null ? " (suggested)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  To fund
+                  <select
+                    aria-label="To fund"
+                    value={to}
+                    onChange={(e) => setToFund(e.target.value)}
+                  >
+                    <option value="">{UNALLOCATED}</option>
+                    {goals.map((g) => (
+                      <option key={g.name} value={g.name}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
+            <p className="small muted">
+              From is what it gives (a buy&apos;s cash, a sale&apos;s shares); To is what it gets.
+            </p>
+          </fieldset>
         )}
 
         <div className="actions pinned">
@@ -270,8 +330,7 @@ export function TradePage({ book, account }: { book: string; account: string }) 
           <button
             type="button"
             className="primary"
-            disabled={!ready || trade.isPending || fundsBlocked}
-            title={fundsBlocked ? (funds.problem ?? undefined) : undefined}
+            disabled={!ready || trade.isPending}
             onClick={() => void run(true)}
           >
             Save

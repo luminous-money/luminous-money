@@ -3,8 +3,9 @@
  * window each report needs) and runs `@luminous-money/ledger-graphs-api` over it, so the PWA
  * gets datasets ready to draw. The caller passes "today" (`on`), as budgets do.
  *
- * - **Spent this month:** expenses under the highest-level expense budgets (or all of them
- *   without budgets) against those budgets per month, and a month simulated from the last 12.
+ * - **Spent this month:** what budgets and Unallocated paid for (everything but what goals paid
+ *   for), through the outflows lens, against the monthly total, and a month simulated from the
+ *   last 12.
  * - **Cash flow** (6 months), **breakdowns** (over any range of months, stopping at today: their
  *   monthly average, or with tags their sum; each with every month's amounts, for a bar a month),
  *   **largest transactions** (this month), **net worth** (24 month ends), and an account's
@@ -18,9 +19,13 @@
  *   what's paid into an asset or liability that counts as spending is spending, and the expenses
  *   it pays for are masked); `lens: "expenses"` reads the expense accounts as booked, the
  *   traditional P&L view. Net worth and an account's typical periods read the books as they are.
- * - **Budgeted only** (Kael, 2026-11-14): cash flow, breakdowns and the largest count what's kept
- *   out of budgets (`budget: FALSE`, a once-in-decades roof) unless `budgeted` asks to leave it
- *   out, as budgets do.
+ * - **Leaving out what goals paid for** (Budgets and goals): cash flow, breakdowns and the largest
+ *   count everything unless `noGoals` asks to leave out the part of each expense a goal paid for
+ *   (the stream's `funds` on each split says who paid), as budgets and home's bar do: a roof paid
+ *   from Special Home Maintenance is still an expense, but not this month's spending.
+ * - **By fund** (Budgets and goals): a breakdown's third side, `funds`, is spending by the fund
+ *   that paid (budgets, goals, Unallocated; muted funds together as one "Muted" slice, so totals
+ *   still add up), under either lens.
  */
 import {
   breakdown,
@@ -36,8 +41,9 @@ import {
   type Roots,
 } from "@luminous-money/ledger-graphs-api";
 
+import { UNALLOCATED } from "../shared/funds.js";
 import { hasTags } from "../shared/tags.js";
-import type { BudgetStatus, LedgerPort } from "./ledger.js";
+import type { LedgerPort } from "./ledger.js";
 
 export class ReportProblem extends Error {
   constructor(
@@ -74,55 +80,102 @@ async function context(ledger: LedgerPort, book: string) {
 /** How spending is read: as outflows (the default), or as the expense accounts are booked. */
 export type Lens = "outflows" | "expenses";
 
+/** How the stream is read for funds: leaving out what goals paid for, and spending by fund. */
+type FundReading = { noGoals?: boolean; byFund?: boolean };
+
+/** What the funds' kinds say: which are goals, and which are muted. */
+async function fundKinds(ledger: LedgerPort, book: string) {
+  const { funds } = await ledger.funds(book);
+  return {
+    goals: new Set(funds.filter((f) => f.kind === "goal").map((f) => f.name)),
+    muted: new Set(funds.filter((f) => f.muted).map((f) => f.name)),
+  };
+}
+
+type CompactPosting = Awaited<ReturnType<LedgerPort["compact"]>>[number]["postings"][number];
+
+/** Who paid a split, each as a part of it (adding up to 1): its shares, or all Unallocated's. */
+function payers(p: CompactPosting): { fund: string; part: number }[] {
+  const shares = (p.funds ?? []).filter((s) => s.amount.currency === p.amount?.currency);
+  const total = shares.reduce((sum, s) => sum + Number(s.amount.number), 0);
+  if (!shares.length || total === 0) return [{ fund: UNALLOCATED, part: 1 }];
+  return shares.map((s) => ({ fund: s.fund, part: Number(s.amount.number) / total }));
+}
+
+const scaled = (p: CompactPosting, part: number) => ({
+  ...p,
+  amount: { ...p.amount!, number: (Number(p.amount!.number) * part).toFixed(2) },
+});
+
 /** The posting stream from `from` (or all of it), through the outflows lens unless `lens` says
- * otherwise; with `tags`, only the splits with every one of them; with `budgeted`, only the
- * transactions counted in budgets. The lens reads whole transactions first (a split it adds has
- * the tags of the one it comes from). */
+ * otherwise; with `tags`, only the splits with every one of them; with `noGoals`, each expense
+ * less what goals paid of it; with `byFund`, each expense as one posting per fund that paid
+ * (`<expenses>:<fund>`). The lens reads whole transactions first (a split it adds has the tags of
+ * the one it comes from, and who paid). */
 const stream = async (
   ledger: LedgerPort,
   book: string,
   from: string | undefined,
   tags: string[] = [],
   lens: Lens | null = null,
-  budgeted = false
+  funds: FundReading & { expenses?: string } = {}
 ): Promise<Posting[]> => {
-  const transactions = (
-    await ledger.compact(
+  const [transactions, kinds] = await Promise.all([
+    ledger.compact(
       book,
       from,
       tags.length ? tags : undefined,
       lens === "outflows" ? "outflows" : undefined
-    )
-  ).filter((t) => !budgeted || t.budgeted !== false);
+    ),
+    funds.noGoals || funds.byFund ? fundKinds(ledger, book) : null,
+  ]);
+  const expenses = funds.expenses ?? DEFAULT_ROOTS.expenses;
+  const isExpense = (p: CompactPosting) =>
+    p.account === expenses || p.account.startsWith(`${expenses}:`);
+  const read = (p: CompactPosting): CompactPosting[] => {
+    if (!kinds || !p.amount || !isExpense(p)) return [p];
+    let shares = payers(p);
+    if (funds.noGoals) {
+      const kept = shares.filter((s) => !kinds.goals.has(s.fund));
+      const part = kept.reduce((sum, s) => sum + s.part, 0);
+      if (part === 0) return [];
+      if (!funds.byFund) return [part === 1 ? p : scaled(p, part)];
+      shares = kept;
+    }
+    if (!funds.byFund) return [p];
+    return shares.map((s) => ({
+      ...scaled(p, s.part),
+      account: `${expenses}:${kinds.muted.has(s.fund) ? "Muted" : s.fund.replaceAll(":", " ")}`,
+    }));
+  };
   return fromTransactions(
-    tags.length
-      ? transactions.map((t) => ({
-          ...t,
-          postings: t.postings.filter((p) => hasTags(p.tags, tags)),
-        }))
-      : transactions
+    transactions.map((t) => ({
+      ...t,
+      postings: (tags.length
+        ? t.postings.filter((p) => hasTags(p.tags, tags))
+        : t.postings
+      ).flatMap(read),
+    }))
   );
 };
 
-/** The highest-level expense budgets: the accounts home's budget figure covers. */
-export function topExpenseBudgets(status: BudgetStatus): string[] {
-  const expense = status.lines.filter((l) => l.type === "expense").map((l) => l.account);
-  return expense.filter((a) => !expense.some((b) => b !== a && a.startsWith(`${b}:`)));
-}
-
 export async function spendingReport(ledger: LedgerPort, book: string, on: string) {
-  const [{ currency, roots }, status, postings] = await Promise.all([
-    context(ledger, book),
+  const { currency, roots } = await context(ledger, book);
+  const [status, postings] = await Promise.all([
     ledger.budgetStatus(book, on, "month"),
-    stream(ledger, book, monthsBefore(on, 12), [], "outflows"),
+    stream(ledger, book, monthsBefore(on, 12), [], "outflows", {
+      noGoals: true,
+      expenses: roots.expenses,
+    }),
   ]);
+  const total = status.summary.total;
   return spendingThisMonth({
     postings,
     today: on,
     currency,
     roots,
-    accounts: topExpenseBudgets(status),
-    budget: status.summary ? Number(status.summary.budget.number) : null,
+    accounts: [roots.expenses],
+    budget: total ? Number(total.number) : null,
   });
 }
 
@@ -133,12 +186,13 @@ export async function cashFlowReport(
   months = 6,
   tags: string[] = [],
   lens: Lens = "outflows",
-  budgeted = false
+  noGoals = false
 ) {
-  const [{ currency, roots }, postings] = await Promise.all([
-    context(ledger, book),
-    stream(ledger, book, monthsBefore(on, months - 1), tags, lens, budgeted),
-  ]);
+  const { currency, roots } = await context(ledger, book);
+  const postings = await stream(ledger, book, monthsBefore(on, months - 1), tags, lens, {
+    noGoals,
+    expenses: roots.expenses,
+  });
   return cashFlow({ postings, today: on, currency, months, roots });
 }
 
@@ -150,7 +204,8 @@ export async function breakdownReport(
   book: string,
   on: string,
   options: {
-    side: "expenses" | "income";
+    /** Expenses or income by account, or spending by the fund that paid. */
+    side: "expenses" | "income" | "funds";
     of?: string;
     depth?: number;
     slices?: number;
@@ -163,21 +218,25 @@ export async function breakdownReport(
     total?: boolean;
     tags?: string[];
     lens?: Lens;
-    /** Only what's counted in budgets. */
-    budgeted?: boolean;
+    /** Leave out what goals paid for. */
+    noGoals?: boolean;
   }
 ) {
-  const { tags = [], lens = "outflows", budgeted = false, total = false, ...rest } = options;
+  const { tags = [], lens = "outflows", noGoals = false, total = false, ...rest } = options;
   // Months ahead are asked for as they are, and the window stops at today.
   const through = rest.through ?? on.slice(0, 7);
   const from = rest.from === "start" ? undefined : (rest.from ?? monthBefore(through, 5));
   if (from && from > through)
     throw new ReportProblem(422, `from (${from}) is after through (${through})`);
-  const [{ currency, roots }, postings] = await Promise.all([
-    context(ledger, book),
-    stream(ledger, book, from && `${from}-01`, tags, lens, budgeted),
-  ]);
-  const root = roots[rest.side];
+  const { currency, roots } = await context(ledger, book);
+  const byFund = rest.side === "funds";
+  const postings = await stream(ledger, book, from && `${from}-01`, tags, lens, {
+    noGoals,
+    byFund,
+    expenses: roots.expenses,
+  });
+  const root = byFund ? roots.expenses : roots[rest.side as "expenses" | "income"];
+  if (byFund && rest.of) throw new ReportProblem(422, "spending by fund has no accounts under it");
   if (rest.of && !(rest.of === root || rest.of.startsWith(`${root}:`)))
     throw new ReportProblem(422, `${rest.of} isn't under ${root}`);
   return breakdown({
@@ -187,7 +246,7 @@ export async function breakdownReport(
     roots,
     root,
     ...(rest.of ? { of: rest.of } : {}),
-    ...(rest.depth ? { depth: rest.depth } : {}),
+    ...(byFund ? { depth: 1 } : rest.depth ? { depth: rest.depth } : {}),
     ...(rest.slices ? { slices: rest.slices } : {}),
     ...(from ? { from } : {}),
     through,
@@ -204,13 +263,21 @@ export async function largestReport(
   limit = 8,
   tags: string[] = [],
   lens: Lens = "outflows",
-  budgeted = false
+  noGoals = false
 ) {
   const tagged = tags.length > 0;
-  const [{ currency, roots }, postings] = await Promise.all([
-    context(ledger, book),
-    stream(ledger, book, tagged ? undefined : monthsBefore(on, 0), tags, lens, budgeted),
-  ]);
+  const { currency, roots } = await context(ledger, book);
+  const postings = await stream(
+    ledger,
+    book,
+    tagged ? undefined : monthsBefore(on, 0),
+    tags,
+    lens,
+    {
+      noGoals,
+      expenses: roots.expenses,
+    }
+  );
   const from = tagged ? (postings[0]?.date ?? on) : undefined;
   return largestTransactions({ postings, today: on, currency, roots, limit, from });
 }

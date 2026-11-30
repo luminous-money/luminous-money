@@ -42,17 +42,18 @@ DISPLAY_NAME_KEY = "display-name"
 DESCRIPTION_KEY = "description"
 # A revalued asset (a house, a car): how many days its value stays current (M5).
 REVALUE_EVERY_KEY = "revalue-every"
-BUDGET_KEY = "budget"  # on a transaction: FALSE keeps it out of budgets (M11)
+# Keys the books no longer read (Budgets and goals, 2026-11-29): a transaction's Funds A lines
+# (`funds:`) and M11's `budget: FALSE`. Left in old text unseen, and dropped when it's next saved.
+RETIRED_KEYS = ("funds", "budget")
 OPENING_KEY = "opening"  # on a transaction: TRUE when it states a balance (an opening), not an event
 # Reconciliation (M14): on a posting, the statement date it was reconciled with. A statement is a
 # `custom "statement"` directive; `source: "bank"` on one marks an automatic reconciliation.
 RECONCILED_KEY = "reconciled"
 STATEMENT_TYPE = "statement"
 SOURCE_KEY = "source"
-# On a node's open: a divided account, one real account its sub-accounts divide (M14), and the
-# part what comes in from the bank or a file lands in (M15).
-DIVIDED_KEY = "divided"
-MAIN_PART_KEY = "main-part"
+# Keys an `open` no longer has read (Budgets and goals step 4, 2026-11-29): a divided account (M14)
+# and its main part (M15). Left in old text unseen, and dropped when it's next saved.
+RETIRED_OPEN_KEYS = ("divided", "main-part")
 # An asset or liability that counts as spending (Loans step 2): the expense account it counts as.
 OUTFLOW_KEY = "outflow"
 # On an asset or liability account's open: the payment cards it's paid with (M16), so a
@@ -66,16 +67,22 @@ MEMO_KEY = "memo"
 # 2026-11-12). A transaction's own Beancount `#tag`s aren't read.
 TAGS_KEY = "tags"
 _TAG = re.compile(r"[A-Za-z0-9\-_/.]+")
-# Funds (Funds A): on a transaction, its fund lines, one string: "Emergency +500.00 USD; Wedding
-# -20.00 USD" (`+` into the fund, `-` out of it). A fund is a `custom "fund"` directive; a move
-# between funds a `custom "fund-move"`. Unallocated is what isn't in a fund: never a line.
-FUNDS_KEY = "funds"
+# Funds (Budgets and goals): a fund is a `custom "fund"` directive, a budget or a goal; a budget's
+# amount a dated `custom "fund-budget"`; a move between funds a `custom "fund-move"`; an account
+# belonging to a fund, from a day, `custom "fund-account" <account> "<fund>"` ("" for none of its
+# own from then on). On a posting, `fund:` names the fund it's for. Unallocated is what isn't in a
+# fund: never declared.
+FUND_KEY = "fund"
 FUND_TYPE = "fund"
 FUND_MOVE_TYPE = "fund-move"
-# Funds B: an account's default fund, from a day: `custom "fund-default" <account> "<fund>"` ("" for
-# none of its own from then on).
-FUND_DEFAULT_TYPE = "fund-default"
+FUND_BUDGET_TYPE = "fund-budget"
+FUND_ACCOUNT_TYPE = "fund-account"
 UNALLOCATED = "Unallocated"
+KIND_BUDGET = "budget"
+MUTED_KEY = "muted"
+EVERY_KEY = "every"
+ROLLOVER_KEY = "rollover"
+LEFTOVER_KEY = "leftover"
 NOTE_KEY = "note"
 TARGET_KEY = "target"
 ARCHIVED_KEY = "archived"
@@ -116,6 +123,11 @@ class Posting:
     flag: str | None = None  # `!`: a split still to confirm (M16)
     memo: str | None = None  # its `memo:` (M16)
     tags: tuple[str, ...] = ()  # its `tags:`, sorted
+    fund: str | None = None  # its `fund:`: the fund it's for (Budgets and goals)
+    # What it weighs in balancing, as booking would (units, or units at a cost or price; a blank
+    # amount as booking fills it), for funds' flows. None when only booking could say.
+    weight: Decimal | None = None
+    weight_currency: str | None = None
 
 
 @dataclass(frozen=True)
@@ -129,11 +141,7 @@ class Directive:
     payee: str | None = None  # transactions only
     narration: str | None = None  # transactions only
     price: tuple[str, Decimal, str] | None = None  # price directives only: commodity, number, currency
-    budgeted: bool = True  # transactions only: False with `budget: FALSE`, kept out of budgets (M11)
     opening: bool = False  # transactions only: True with `opening: TRUE`, a balance stated, never spending
-    # A transaction's fund lines, or a fund move's two sides (Unallocated's left out): (fund,
-    # signed number, commodity), `+` into the fund (Funds A).
-    funds: tuple[tuple[str, Decimal, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -231,8 +239,11 @@ def to_directive(entry: data.Directive, directive_id: str | None = None) -> Dire
                 flag=p.flag,
                 memo=_memo(p.meta),
                 tags=tuple(tags_of(p.meta)),
+                fund=fund_of_meta(p.meta),
+                weight=weight[0] if weight else None,
+                weight_currency=weight[1] if weight else None,
             )
-            for p, amount in zip(entry.postings, amounts)
+            for p, amount, weight in zip(entry.postings, amounts, _weights(entry, amounts))
         )
     return Directive(
         id=str(directive_id),
@@ -244,9 +255,7 @@ def to_directive(entry: data.Directive, directive_id: str | None = None) -> Dire
         payee=getattr(entry, "payee", None),
         narration=getattr(entry, "narration", None),
         price=(entry.currency, entry.amount.number, entry.amount.currency) if isinstance(entry, data.Price) else None,
-        budgeted=not (isinstance(entry, data.Transaction) and entry.meta.get(BUDGET_KEY) is False),
         opening=isinstance(entry, data.Transaction) and entry.meta.get(OPENING_KEY) is True,
-        funds=_fund_lines_of(entry),
     )
 
 
@@ -275,12 +284,36 @@ def tags_text(tags: list[str]) -> str:
     return " ".join(f"#{tag}" for tag in sorted(set(tags)))
 
 
+def fund_of_meta(meta: dict | None) -> str | None:
+    """A posting's `fund:`, its inner spaces made one. Refused (ParseFailure) if it isn't a
+    string."""
+    value = (meta or {}).get(FUND_KEY)
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ParseFailure([f"{FUND_KEY}: must be a string"])
+    return " ".join(value.split()) or None
+
+
 def _posting_meta_in(p: models.Posting) -> dict[str, Any] | None:
-    """A posting's metadata as written: its own, with its tags as `tags:`."""
-    meta = {k: v for k, v in _meta_in(p.meta).items() if k != TAGS_KEY}
+    """A posting's metadata as written: its own, with its tags as `tags:` and its fund as
+    `fund:`."""
+    meta = {k: v for k, v in _meta_in(p.meta).items() if k not in (TAGS_KEY, FUND_KEY)}
     if p.tags:
         meta[TAGS_KEY] = tags_text(p.tags)
+    if p.fund:
+        meta[FUND_KEY] = " ".join(p.fund.split())
     return meta or None
+
+
+def _weights(entry: data.Transaction, amounts: list[tuple[Decimal, str] | None]) -> list[tuple[Decimal, str] | None]:
+    """Each posting's weight, as booking would weigh it: an explicit amount's `_weight`, a blank
+    one's filled-in amount (when it has no cost or price). None when only booking could say."""
+    out = []
+    for p, amount in zip(entry.postings, amounts):
+        explicit = not (p.units is MISSING or p.units.number is MISSING or p.units.currency is MISSING)
+        out.append(_weight(p) if explicit else (amount if amount and p.cost is None and p.price is None else None))
+    return out
 
 
 def confirmed(entry: data.Transaction) -> data.Transaction:
@@ -385,9 +418,7 @@ def transaction_directive(t: models.TransactionIn, directive_id: str | None = No
     (account names, currencies, flags, metadata keys) and guarantees the stored text is exactly
     what parsing it would produce.
     """
-    meta = {k: v for k, v in _meta_in(t.meta).items() if k != FUNDS_KEY}
-    if t.funds:
-        meta[FUNDS_KEY] = funds_text([(f.fund, Decimal(f.amount.number), f.amount.currency) for f in t.funds])
+    meta = {k: v for k, v in _meta_in(t.meta).items() if k not in RETIRED_KEYS}
     entry = data.Transaction(
         meta=meta,
         date=t.date,
@@ -453,8 +484,6 @@ def accounts(header: list[str], texts: list[str], versions: dict[str, str] | Non
                 booking=entry.booking.name if entry.booking else None,
                 updated_at=(versions or {}).get(str(entry.meta.get(ID_KEY))),
                 revalue_every=int(entry.meta[REVALUE_EVERY_KEY]) if REVALUE_EVERY_KEY in entry.meta else None,
-                divided=entry.meta.get(DIVIDED_KEY) is True,
-                main_part=entry.meta[MAIN_PART_KEY] if isinstance(entry.meta.get(MAIN_PART_KEY), str) else None,
                 cards=cards_of(entry.meta),
                 outflow=entry.meta[OUTFLOW_KEY] if isinstance(entry.meta.get(OUTFLOW_KEY), str) else None,
             )
@@ -529,19 +558,17 @@ def reopened(
     revalue_every: int | None,
     display_name: object = _KEEP,
     description: object = _KEEP,
-    divided: object = _KEEP,
-    main_part: object = _KEEP,
     cards: object = _KEEP,
     outflow: object = _KEEP,
 ) -> Directive:
     """An `open` directive with its booking method and `revalue-every` set (None: removed), and
-    its `display-name` and `description` (None or "": removed), `divided` (False: removed), main part, cards
-    and outflow (none: removed) set if given, kept if not."""
+    its `display-name` and `description` (None or "": removed), cards and outflow (none: removed)
+    set if given, kept if not. Retired keys go."""
     entries, errors, _ = parser.parse_string(text)
     if errors or len(entries) != 1 or not isinstance(entries[0], data.Open):
         raise ParseFailure(["not an open directive"])
     entry = entries[0]
-    meta = {k: v for k, v in entry.meta.items() if k != REVALUE_EVERY_KEY}
+    meta = {k: v for k, v in entry.meta.items() if k != REVALUE_EVERY_KEY and k not in RETIRED_OPEN_KEYS}
     if revalue_every:
         meta[REVALUE_EVERY_KEY] = Decimal(revalue_every)
     if display_name is not _KEEP:
@@ -552,14 +579,6 @@ def reopened(
         meta.pop(DESCRIPTION_KEY, None)
         if description:
             meta[DESCRIPTION_KEY] = one_line(str(description))
-    if divided is not _KEEP:
-        meta.pop(DIVIDED_KEY, None)
-        if divided:
-            meta[DIVIDED_KEY] = True
-    if main_part is not _KEEP:
-        meta.pop(MAIN_PART_KEY, None)
-        if main_part:
-            meta[MAIN_PART_KEY] = str(main_part)
     if cards is not _KEEP:
         meta.pop(CARDS_KEY, None)
         if cards:
@@ -592,8 +611,6 @@ def with_accounts(
         if drop(entry.account):
             return None
         entry = entry._replace(account=rename(entry.account))
-        if isinstance(entry, data.Open) and isinstance(entry.meta.get(MAIN_PART_KEY), str):
-            entry = entry._replace(meta={**entry.meta, MAIN_PART_KEY: rename(entry.meta[MAIN_PART_KEY])})
         if isinstance(entry, data.Open) and isinstance(entry.meta.get(OUTFLOW_KEY), str):
             entry = entry._replace(meta={**entry.meta, OUTFLOW_KEY: rename(entry.meta[OUTFLOW_KEY])})
     elif isinstance(entry, data.Pad):
@@ -601,9 +618,9 @@ def with_accounts(
             return None
         entry = entry._replace(account=rename(entry.account), source_account=rename(entry.source_account))
     elif isinstance(entry, data.Custom):
-        # A budget (M11), a statement (M14) or a default fund (Funds B) is the account's own: it
-        # doesn't move to a substitute.
-        if entry.type in ("budget", STATEMENT_TYPE, FUND_DEFAULT_TYPE) and entry.values and isinstance(entry.values[0].value, str):
+        # A statement (M14) or what fund an account belongs to is the account's own: it doesn't
+        # move to a substitute.
+        if entry.type in ("budget", STATEMENT_TYPE, FUND_ACCOUNT_TYPE) and entry.values and isinstance(entry.values[0].value, str):
             if drop(entry.values[0].value):
                 return None
         entry = entry._replace(
@@ -615,27 +632,6 @@ def with_accounts(
     return to_directive(entry, directive_id)
 
 
-def divided_opens(text: str, main: str) -> tuple[Directive, Directive]:
-    """Dividing an account (M15): its `open` becomes a divided node's (the same directive: kind
-    node, divided, `main` its main part, its display name kept), and `main` opens as it was (the
-    same date, currencies and booking), to take everything that was the account's. Its cards and
-    description stay with the whole: they're the real account's."""
-    entries, errors, _ = parser.parse_string(text)
-    if errors or len(entries) != 1 or not isinstance(entries[0], data.Open):
-        raise ParseFailure(["not an open directive"])
-    entry = entries[0]
-    whole = (ID_KEY, DISPLAY_NAME_KEY, DESCRIPTION_KEY, CARDS_KEY)
-    kept = {k: v for k, v in entry.meta.items() if k in whole}
-    node = entry._replace(
-        meta={**kept, KIND_KEY: NODE, DIVIDED_KEY: True, MAIN_PART_KEY: main}, currencies=None, booking=None
-    )
-    rest = {
-        k: v
-        for k, v in entry.meta.items()
-        if k not in ("filename", "lineno", KIND_KEY, *whole)
-    }
-    part = entry._replace(account=main, meta=rest)
-    return to_directive(node), parse_one(to_directive(part, new_id()).text)
 
 
 def moved_postings(text: str, directive_id: str, frm: str, to: str) -> Directive:
@@ -699,8 +695,7 @@ def _transaction_model(entry: data.Transaction) -> models.TransactionIn:
         payee=entry.payee,
         narration=entry.narration or "",
         links=sorted(entry.links or ()),
-        funds=[fund_line(line) for line in _fund_lines_of(entry)] or None,
-        meta=_meta_out({k: v for k, v in entry.meta.items() if k != FUNDS_KEY}),
+        meta=_meta_out({k: v for k, v in entry.meta.items() if k not in RETIRED_KEYS}),
         postings=[
             models.Posting(
                 account=p.account,
@@ -709,7 +704,8 @@ def _transaction_model(entry: data.Transaction) -> models.TransactionIn:
                 price=_amount_out(p.price),
                 flag=p.flag,
                 tags=tags_of(p.meta),
-                meta=_meta_out({k: v for k, v in (p.meta or {}).items() if k != TAGS_KEY}),
+                fund=fund_of_meta(p.meta),
+                meta=_meta_out({k: v for k, v in (p.meta or {}).items() if k not in (TAGS_KEY, FUND_KEY)}),
             )
             for p in entry.postings
         ],
@@ -960,47 +956,7 @@ def _dedupe(lines: list[str]) -> list[str]:
     return list(dict.fromkeys(lines))
 
 
-# Funds (Funds A)
-
-_FUND_LINE = re.compile(r"^(?P<fund>.+?) (?P<number>[+-]\d+(?:\.\d+)?) (?P<currency>[A-Z][A-Z0-9'._-]*)$")
-
-
-def funds_text(lines: list[tuple[str, Decimal, str]]) -> str:
-    """A transaction's `funds:` value: "Emergency +500.00 USD; Wedding -20.00 USD"."""
-    return "; ".join(f"{fund} {'+' if number > 0 else '-'}{decimal_text(abs(number))} {currency}" for fund, number, currency in lines)
-
-
-def parse_funds(value: str) -> list[tuple[str, Decimal, str]]:
-    """A `funds:` value as (fund, signed number, commodity) lines, read from the right of each, so
-    a fund's name can hold spaces and digits. Refused (ParseFailure) if any line can't be read."""
-    lines = []
-    for part in value.split(";"):
-        found = _FUND_LINE.match(part.strip())
-        if not found:
-            raise ParseFailure([f"can't read the fund line {part.strip()!r} (it's \"<fund> <+ or -><amount> <commodity>\")"])
-        lines.append((found["fund"], Decimal(found["number"]), found["currency"]))
-    return lines
-
-
-def fund_line(line: tuple[str, Decimal, str]) -> models.FundLine:
-    fund, number, currency = line
-    return models.FundLine(fund=fund, amount=models.Amount(number=decimal_text(number), currency=currency))
-
-
-def _fund_lines_of(entry: data.Directive) -> tuple[tuple[str, Decimal, str], ...]:
-    """A transaction's fund lines, or a move's two sides (Unallocated's left out)."""
-    if isinstance(entry, data.Transaction):
-        value = entry.meta.get(FUNDS_KEY)
-        if value is None:
-            return ()
-        if not isinstance(value, str):
-            raise ParseFailure([f"{FUNDS_KEY}: must be a string"])
-        return tuple(parse_funds(value))
-    move = _move_of_entry(entry)
-    if move is None:
-        return ()
-    sides = [(move.from_fund, -move.number, move.currency), (move.to_fund, move.number, move.currency)]
-    return tuple(side for side in sides if side[0] != UNALLOCATED)
+# Funds (Budgets and goals)
 
 
 def _string(text: str) -> str:
@@ -1010,23 +966,29 @@ def _string(text: str) -> str:
 
 @dataclass(frozen=True)
 class FundDeclaration:
-    """A `custom "fund"` directive's contents."""
+    """A `custom "fund"` directive's contents: a budget (`kind: "budget"`) or a goal."""
 
     name: str
     date: datetime.date
     description: str | None = None
     target: tuple[Decimal, str] | None = None
     archived: datetime.date | None = None
+    kind: str = "goal"
+    muted: bool = False
 
 
 def fund_directive(f: FundDeclaration, directive_id: str | None = None) -> Directive:
-    """`2026-11-02 custom "fund" "Emergency"`, with `description`, `target` and `archived` as its
-    metadata."""
+    """`2026-11-02 custom "fund" "Emergency"`, with `kind` (a budget's), `description`, `target`,
+    `muted` and `archived` as its metadata."""
     text = f"{f.date.isoformat()} custom {_string(FUND_TYPE)} {_string(f.name)}\n"
+    if f.kind == KIND_BUDGET:
+        text += f"  {KIND_KEY}: {_string(KIND_BUDGET)}\n"
     if f.description:
         text += f"  {DESCRIPTION_KEY}: {_string(one_line(f.description))}\n"
     if f.target:
         text += f"  {TARGET_KEY}: {decimal_text(f.target[0])} {f.target[1]}\n"
+    if f.muted:
+        text += f"  {MUTED_KEY}: TRUE\n"
     if f.archived:
         text += f"  {ARCHIVED_KEY}: {f.archived.isoformat()}\n"
     return parse_one(text, directive_id)
@@ -1047,6 +1009,8 @@ def fund_of(text: str) -> FundDeclaration | None:
         description=description if isinstance(description, str) and description else None,
         target=(target.number, target.currency) if isinstance(target, bc_amount.Amount) else None,
         archived=archived if isinstance(archived, datetime.date) else None,
+        kind=KIND_BUDGET if entry.meta.get(KIND_KEY) == KIND_BUDGET else "goal",
+        muted=entry.meta.get(MUTED_KEY) is True,
     )
 
 
@@ -1099,18 +1063,6 @@ def move_of(text: str) -> FundMove | None:
     return _move_of_entry(entries[0])
 
 
-def with_funds(text: str, lines: list[tuple[str, Decimal, str]]) -> Directive:
-    """A transaction with its fund lines replaced (none: the key goes); everything else as it was."""
-    entries, errors, _ = parser.parse_string(text)
-    if errors or len(entries) != 1 or not isinstance(entries[0], data.Transaction):
-        raise ParseFailure(["not a transaction"])
-    entry = entries[0]
-    meta = {k: v for k, v in entry.meta.items() if k != FUNDS_KEY}
-    if lines:
-        meta[FUNDS_KEY] = funds_text(lines)
-    return to_directive(entry._replace(meta=meta))
-
-
 def balance_sheet_units(text: str, roots: set[str]) -> list[tuple[str, Decimal, str]] | None:
     """Each of a transaction's postings under `roots` (its asset and liability accounts): its
     account and the units it changes (a lone blank amount filled in, as booking would). None when
@@ -1129,32 +1081,133 @@ def balance_sheet_units(text: str, roots: set[str]) -> list[tuple[str, Decimal, 
     return found
 
 
+def with_split_funds(text: str, directive_id: str, rename: Callable[[str | None], str | None]) -> Directive:
+    """A transaction with each split's `fund:` passed through `rename` (None: the key goes);
+    everything else as it was."""
+    entries, errors, _ = parser.parse_string(text)
+    if errors or len(entries) != 1 or not isinstance(entries[0], data.Transaction):
+        raise ParseFailure([f"directive {directive_id} isn't a transaction"])
+    entry = entries[0]
+    postings = []
+    for p in entry.postings:
+        meta = {k: v for k, v in (p.meta or {}).items() if k != FUND_KEY}
+        fund = rename(fund_of_meta(p.meta))
+        if fund:
+            meta[FUND_KEY] = fund
+        postings.append(p._replace(meta=meta or None))
+    return to_directive(entry._replace(postings=postings), directive_id)
+
+
 @dataclass(frozen=True)
-class FundDefault:
-    """A `custom "fund-default"` directive's contents: from `date`, what changes in `account` (and
-    under it) with no line saying otherwise is `fund`'s. None: the account has none of its own."""
+class FundAccount:
+    """A `custom "fund-account"` directive's contents: from `date`, `account` (and what's under
+    it) belongs to `fund` (Unallocated: kept out of any). None: the account has none of its own
+    from then on."""
 
     date: datetime.date
     account: str
     fund: str | None
 
 
-def default_directive(d: FundDefault, directive_id: str | None = None) -> Directive:
-    """`2019-04-01 custom "fund-default" Assets:Retirement:Roth-IRA "Retirement"`."""
+def fund_account_directive(d: FundAccount, directive_id: str | None = None) -> Directive:
+    """`2019-04-01 custom "fund-account" Assets:Retirement:Roth-IRA "Retirement"`."""
     return parse_one(
-        f"{d.date.isoformat()} custom {_string(FUND_DEFAULT_TYPE)} {d.account} {_string(d.fund or '')}\n", directive_id
+        f"{d.date.isoformat()} custom {_string(FUND_ACCOUNT_TYPE)} {d.account} {_string(d.fund or '')}\n", directive_id
     )
 
 
-def default_of(text: str) -> FundDefault | None:
-    """A default fund directive's contents; None for any other directive."""
+def fund_account_of(text: str) -> FundAccount | None:
+    """A belongs-to directive's contents; None for any other directive."""
     entries, errors, _ = parser.parse_string(text)
-    if errors or len(entries) != 1 or not isinstance(entries[0], data.Custom) or entries[0].type != FUND_DEFAULT_TYPE:
+    if errors or len(entries) != 1 or not isinstance(entries[0], data.Custom) or entries[0].type != FUND_ACCOUNT_TYPE:
         return None
     values = entries[0].values
     if len(values) != 2 or values[0].dtype != bc_account.TYPE or not isinstance(values[1].value, str):
         return None
-    return FundDefault(date=entries[0].date, account=values[0].value, fund=values[1].value or None)
+    return FundAccount(date=entries[0].date, account=values[0].value, fund=values[1].value or None)
+
+
+@dataclass(frozen=True)
+class FundBudget:
+    """A `custom "fund-budget"` directive's contents: from `date`, the budget `fund` takes
+    `number` each period of `every` `unit`s (counted from `date`), with an optional `target` (the
+    marker short of it). What's left at a period's end stays (`rollover`) or goes to `leftover`
+    (None: Unallocated). 0 ends its refills."""
+
+    date: datetime.date
+    fund: str
+    unit: str
+    every: int
+    number: Decimal
+    currency: str
+    target: Decimal | None = None
+    rollover: bool = False
+    leftover: str | None = None
+
+
+# Fava's period words, as (unit, how many of it).
+PERIOD_WORDS = {
+    "daily": ("day", 1),
+    "weekly": ("week", 1),
+    "monthly": ("month", 1),
+    "quarterly": ("month", 3),
+    "yearly": ("year", 1),
+}
+UNIT_WORDS = {"day": "daily", "week": "weekly", "month": "monthly", "year": "yearly"}
+
+
+def period_text(unit: str, every: int) -> tuple[str, int]:
+    """A period as Fava writes it: its word and how many of it ("quarterly" for 3 months)."""
+    if unit == "month" and every % 3 == 0:
+        return "quarterly", every // 3
+    return UNIT_WORDS[unit], every
+
+
+def fund_budget_directive(b: FundBudget, directive_id: str | None = None) -> Directive:
+    """`2026-11-01 custom "fund-budget" "Baby" "monthly" 1000.00 USD`, with `every`, `target`,
+    `rollover` and `leftover` as its metadata."""
+    word, count = period_text(b.unit, b.every)
+    text = (
+        f"{b.date.isoformat()} custom {_string(FUND_BUDGET_TYPE)} {_string(b.fund)} {_string(word)} "
+        f"{decimal_text(b.number)} {b.currency}\n"
+    )
+    if count > 1:
+        text += f"  {EVERY_KEY}: {count}\n"
+    if b.target is not None:
+        text += f"  {TARGET_KEY}: {decimal_text(b.target)} {b.currency}\n"
+    if b.rollover:
+        text += f"  {ROLLOVER_KEY}: TRUE\n"
+    elif b.leftover:
+        text += f"  {LEFTOVER_KEY}: {_string(b.leftover)}\n"
+    return parse_one(text, directive_id)
+
+
+def fund_budget_of(text: str) -> FundBudget | None:
+    """A budget version's contents; None for any other directive (or one that can't be read)."""
+    entries, errors, _ = parser.parse_string(text)
+    if errors or len(entries) != 1 or not isinstance(entries[0], data.Custom) or entries[0].type != FUND_BUDGET_TYPE:
+        return None
+    entry = entries[0]
+    values = [v.value for v in entry.values]
+    if len(values) != 3 or not isinstance(values[0], str) or values[1] not in PERIOD_WORDS:
+        return None
+    if not isinstance(values[2], bc_amount.Amount):
+        return None
+    unit, count = PERIOD_WORDS[values[1]]
+    every = entry.meta.get(EVERY_KEY, 1)
+    target = entry.meta.get(TARGET_KEY)
+    leftover = entry.meta.get(LEFTOVER_KEY)
+    return FundBudget(
+        date=entry.date,
+        fund=values[0],
+        unit=unit,
+        every=count * int(every),
+        number=values[2].number,
+        currency=values[2].currency,
+        target=target.number if isinstance(target, bc_amount.Amount) and target.currency == values[2].currency else None,
+        rollover=entry.meta.get(ROLLOVER_KEY) is True,
+        leftover=leftover if isinstance(leftover, str) and leftover else None,
+    )
 
 
 def balance_sheet_weights(text: str, roots: set[str]) -> list[tuple[Decimal, str]] | None:

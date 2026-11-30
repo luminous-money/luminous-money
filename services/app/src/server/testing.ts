@@ -12,9 +12,14 @@ import type {
 } from "@luminous-money/ledger-client";
 
 import { add, isZero, negate } from "../shared/decimal.js";
+import { ownerOf, UNALLOCATED, type FundLink } from "../shared/funds.js";
 import { splitHas, tagsOf } from "../shared/tags.js";
 import {
   LedgerError,
+  type Cover,
+  type FundAccount,
+  type FundAccountIn,
+  type FundIn,
   type Attachment,
   type Book,
   type BudgetStatus,
@@ -293,7 +298,7 @@ export class FakeLedger implements LedgerPort {
   }
 
   async accountLedger(_book: string, account: string): Promise<LedgerPage> {
-    // An account and everything under it, as the ledger has it (a divided account's parts too).
+    // An account and everything under it, as the ledger has it.
     const mine = (name: string) => name === account || name.startsWith(`${account}:`);
     const node = this.accountList.some((a) => a.name.startsWith(`${account}:`));
     const rows = this.transactions
@@ -366,7 +371,6 @@ export class FakeLedger implements LedgerPort {
         flag: t.flag,
         payee: t.payee ?? null,
         narration: t.narration ?? null,
-        budgeted: t.meta?.budget !== false,
         tags: tagsOf(t.postings),
         postings: t.postings.map((p) => ({
           account: p.account,
@@ -374,6 +378,18 @@ export class FakeLedger implements LedgerPort {
           flag: p.flag ?? null,
           memo: typeof p.meta?.["memo"] === "string" ? (p.meta["memo"] as string) : null,
           tags: [...(p.tags ?? [])].sort(),
+          fund: p.fund ?? null,
+          // Who pays an expense (or gets income): its fund, else its account's owner, else
+          // Unallocated; the fake doesn't work out the rest of the flow rule.
+          funds:
+            p.units && /^(Expenses|Income)(:|$)/.test(p.account)
+              ? [
+                  {
+                    fund: p.fund ?? ownerOf(this.links, p.account, t.date)?.fund ?? UNALLOCATED,
+                    amount: p.units,
+                  },
+                ]
+              : [],
         })),
       }));
   }
@@ -381,9 +397,7 @@ export class FakeLedger implements LedgerPort {
   async patch(
     book: string,
     id: string,
-    changes: Partial<
-      Pick<TransactionIn, "postings" | "payee" | "narration" | "flag" | "meta" | "funds">
-    >,
+    changes: Partial<Pick<TransactionIn, "postings" | "payee" | "narration" | "flag" | "meta">>,
     _updated_at: string,
     options?: Staging
   ) {
@@ -393,8 +407,17 @@ export class FakeLedger implements LedgerPort {
     return confirmed(found);
   }
 
-  /** Funds (Funds A): names and whether each is archived; balances aren't modeled. */
-  fundList: { name: string; archived?: string | null }[] = [];
+  /** Funds: names, kinds, and whether each is archived or muted; balances aren't modeled. */
+  fundList: {
+    name: string;
+    kind?: "budget" | "goal";
+    archived?: string | null;
+    muted?: boolean;
+  }[] = [];
+  /** Accounts' belongs-to, as tests set them (or `createLink` adds them). */
+  links: (FundLink & { id?: string })[] = [];
+  /** What `/funds/covers` answers: set by tests. */
+  coverList: Cover[] = [];
 
   async funds(_book: string): Promise<Funds> {
     const zero = { number: "0.00", currency: "USD" };
@@ -405,9 +428,20 @@ export class FakeLedger implements LedgerPort {
       unallocated: zero,
       unpriced: [],
       unallocated_holdings: [],
-      defaults: [],
+      pooled: [],
+      set_aside: zero,
+      owners: this.links.map((l, i) => ({
+        id: l.id ?? `link${i}`,
+        account: l.account,
+        fund: l.fund ?? null,
+        date: l.date,
+        updated_at: "v1",
+      })),
+      budgets: [],
       funds: this.fundList.map((f) => ({
         name: f.name,
+        kind: f.kind ?? "goal",
+        muted: f.muted ?? false,
         archived: f.archived ?? null,
         holdings: [],
         value: zero,
@@ -416,6 +450,27 @@ export class FakeLedger implements LedgerPort {
         entries: 0,
         updated_at: "v1",
       })),
+    };
+  }
+
+  async covers(_book: string, since?: string): Promise<Cover[]> {
+    return this.coverList.filter((c) => !since || c.date >= since);
+  }
+
+  async createFund(_book: string, fund: FundIn): Promise<Fund> {
+    this.fundList.push({ name: fund.name, kind: fund.kind ?? "goal", muted: fund.muted ?? false });
+    return (await this.funds(_book)).funds.find((f) => f.name === fund.name)!;
+  }
+
+  async createLink(_book: string, link: FundAccountIn): Promise<FundAccount> {
+    const id = `link${this.next++}`;
+    this.links.push({ ...link, id });
+    return {
+      id,
+      account: link.account,
+      fund: link.fund ?? null,
+      date: link.date,
+      updated_at: "v1",
     };
   }
 
@@ -430,7 +485,7 @@ export class FakeLedger implements LedgerPort {
     const found = this.fundList.find((f) => f.name === fund)!;
     found.name = to;
     for (const t of this.transactions)
-      t.funds = t.funds?.map((l) => (l.fund === fund ? { ...l, fund: to } : l)) ?? t.funds;
+      t.postings = t.postings.map((p) => (p.fund === fund ? { ...p, fund: to } : p));
     return (await this.funds(_book)).funds.find((f) => f.name === to)!;
   }
 
@@ -489,7 +544,22 @@ export class FakeLedger implements LedgerPort {
   budgets: BudgetStatus | null = null;
 
   async budgetStatus(_book: string, on: string, basis: "period" | "month"): Promise<BudgetStatus> {
-    return this.budgets ?? { on, basis, lines: [], summary: null };
+    const zero = { number: "0.00", currency: "USD" };
+    return (
+      this.budgets ?? {
+        on,
+        basis,
+        lens: "expenses",
+        lines: [],
+        summary: {
+          month_start: `${on.slice(0, 7)}-01`,
+          total: null,
+          budgets: zero,
+          spent: zero,
+          other: { budget: null, spent: zero },
+        },
+      }
+    );
   }
 
   async unconfirmed() {
@@ -551,56 +621,9 @@ export class FakeLedger implements LedgerPort {
     return found;
   }
 
-  /** Divide a leaf (M15), as the ledger does: its postings to the main part, the parts given
-   * their amounts by one transfer. */
-  async divide(
-    book: string,
-    account: string,
-    d: { main?: string; parts?: { name: string; amount: string }[]; date: string }
-  ) {
-    const found = this.accountList.find((a) => a.name === account);
-    if (!found || found.kind !== "leaf") throw new LedgerError(422, "not a leaf");
-    const main = `${account}:${d.main ?? "General"}`;
-    for (const t of this.transactions)
-      for (const p of t.postings) if (p.account === account) p.account = main;
-    Object.assign(found, { kind: "node", divided: true, main_part: main, currencies: [] });
-    this.addAccount(main, { currencies: ["USD"], as_of: found.as_of });
-    for (const part of d.parts ?? [])
-      this.addAccount(`${account}:${part.name}`, { currencies: ["USD"] });
-    const moving = (d.parts ?? []).filter((p) => !isZero(p.amount));
-    if (moving.length)
-      this.addTransaction({
-        date: d.date,
-        flag: "*",
-        payee: null,
-        narration: "Divided",
-        links: [],
-        meta: {},
-        postings: [
-          {
-            account: main,
-            units: {
-              number: negate(moving.reduce((n, p) => add(n, p.amount), "0")),
-              currency: "USD",
-            },
-          },
-          ...moving.map((p) => ({
-            account: `${account}:${p.name}`,
-            units: { number: p.amount, currency: "USD" },
-          })),
-        ],
-      } as TransactionIn);
-    return found;
-  }
-
-  async setAccount(
-    _book: string,
-    account: string,
-    patch: { divided?: boolean | null; outflow?: string | null }
-  ) {
+  async setAccount(_book: string, account: string, patch: { outflow?: string | null }) {
     const found = this.accountList.find((a) => a.name === account);
     if (!found) throw new LedgerError(404, "not found");
-    if (patch.divided !== undefined) found.divided = !!patch.divided;
     if (patch.outflow !== undefined) found.outflow = patch.outflow || null;
     return found;
   }

@@ -3,9 +3,8 @@ import { Link } from "wouter";
 
 import { AccountValueNote, headline } from "../components/AccountValue.js";
 import { BudgetsCard } from "../components/Budget.js";
-import { FundsCard } from "../components/Funds.js";
+import { GoalsCard } from "../components/Funds.js";
 import { JournalList } from "../components/JournalList.js";
-import { PartsLine } from "../components/Parts.js";
 import { SpendingThisMonth } from "../components/SpendingThisMonth.js";
 import { displayName } from "../lib/accounts.js";
 import { bookHome } from "../lib/books.js";
@@ -21,15 +20,15 @@ import {
 import { ReportedLine } from "../components/BankStatus.js";
 import { Loading } from "../components/Loading.js";
 
-/** This month's spending against the budget, the user's starred budgets (when they've starred
- * any), recent transactions, their starred accounts, with their balances (as shown: a card's is
- * what's owed) and when each was last updated by an import, and (a rule apart) their starred
- * funds. */
+/** This month's spending against the monthly total, the user's starred budgets (when they've
+ * starred any), recent transactions, their starred accounts, with their balances (as shown: a
+ * card's is what's owed) and when each was last updated by an import, and (a rule apart) their
+ * starred goals. */
 export function Home({ book }: { book: Book }) {
   const accounts = useStarredAccounts(book.id);
   const imports = useLastImports(book.id);
   const bank = useBankStatus(book.id);
-  const starredFunds = useStarredFunds(book.id).funds;
+  const starredGoals = useStarredFunds(book.id, "goal").funds;
 
   return (
     <main>
@@ -76,7 +75,6 @@ export function Home({ book }: { book: Book }) {
                   <span className="balance">{headline(account)}</span>
                 </div>
                 <AccountValueNote account={account} />
-                {account.divided && <PartsLine book={book.id} whole={account.name} />}
                 {bank.data?.[account.name] && (
                   <ReportedLine status={bank.data[account.name]!} type={account.type} />
                 )}
@@ -88,11 +86,11 @@ export function Home({ book }: { book: Book }) {
           })}
       </section>
 
-      {accounts.data && accounts.data.length > 0 && !!starredFunds?.length && (
+      {accounts.data && accounts.data.length > 0 && !!starredGoals?.length && (
         <hr className="home-rule" />
       )}
 
-      <FundsCard book={book.id} />
+      <GoalsCard book={book.id} />
     </main>
   );
 }

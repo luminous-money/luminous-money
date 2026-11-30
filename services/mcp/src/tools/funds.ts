@@ -1,17 +1,19 @@
-/** Funds: money set aside for a purpose, moves between them, and accounts' default funds. */
+/** Funds: budgets and goals, moves between them, accounts belonging to them, and covers. */
 import { BOOK, UPDATED_AT, bool, date, ledgerSchema, str } from "../schemas.js";
 import { seg, without, type Tool } from "../tool.js";
 
-const FUND = str("The fund's name.");
+const FUND = str("The fund's name (a budget's or a goal's).");
 const funds = (book: unknown) => `/books/${seg(book)}/funds`;
+const links = (book: unknown) => `/books/${seg(book)}/fund-accounts`;
 
 export const fundTools: Tool[] = [
   {
     name: "read_funds",
     domain: "funds",
     description:
-      "Every fund with what it holds (per commodity) and its target, net worth, and " +
-      "Unallocated (net worth less every fund).",
+      "Every budget and goal with what it holds (per commodity), its kind, target, muting and " +
+      "the accounts it owns; net worth, Unallocated (net worth less every fund) and where it " +
+      "sits; every account's belongs-to; every budget's versions.",
     input: { book: BOOK, on: date("Valued at this day's prices (default today).") },
     required: ["book"],
     run: (ctx, { book, on }) => ctx.ledger.get(funds(book), { on: on as string | undefined }),
@@ -19,10 +21,23 @@ export const fundTools: Tool[] = [
   {
     name: "read_fund_entries",
     domain: "funds",
-    description: "A fund's history: every fund line and move, with its running balance.",
+    description:
+      "A fund's history, newest first, with its running balance: what transactions did to it, " +
+      "moves, refills, what was left at a period's end, covers, accounts joining or leaving.",
     input: { book: BOOK, fund: FUND },
     required: ["book", "fund"],
     run: (ctx, { book, fund }) => ctx.ledger.get(`${funds(book)}/${seg(fund)}/entries`),
+  },
+  {
+    name: "read_covers",
+    domain: "funds",
+    description:
+      "What Unallocated put into funds that spending took below zero, oldest first. A move from " +
+      "another fund on that day takes a cover's place.",
+    input: { book: BOOK, since: date("Only those on or after this day.") },
+    required: ["book"],
+    run: (ctx, { book, since }) =>
+      ctx.ledger.get(`${funds(book)}/covers`, { since: since as string | undefined }),
   },
   {
     name: "read_short_transactions",
@@ -35,7 +50,9 @@ export const fundTools: Tool[] = [
   {
     name: "write_add_fund",
     domain: "funds",
-    description: "Make a fund, with an optional description and target.",
+    description:
+      "Make a budget (`kind: budget`, for spending: give it an amount with write_set_budget) or a " +
+      "goal (for saving, with an optional target), optionally muted.",
     input: { book: BOOK, fund: ledgerSchema("FundIn") },
     required: ["book", "fund"],
     additive: true,
@@ -44,7 +61,8 @@ export const fundTools: Tool[] = [
   {
     name: "write_edit_fund",
     domain: "funds",
-    description: "Change a fund's description or target, against its `updated_at`.",
+    description:
+      "Change a fund's description, a goal's target, or muting, against its `updated_at`.",
     input: { book: BOOK, fund: FUND, changes: ledgerSchema("FundPatch") },
     required: ["book", "fund", "changes"],
     run: (ctx, { book, fund, changes }) => ctx.ledger.patch(`${funds(book)}/${seg(fund)}`, changes),
@@ -52,7 +70,8 @@ export const fundTools: Tool[] = [
   {
     name: "write_rename_fund",
     domain: "funds",
-    description: "Rename a fund; rules and schedules naming it follow.",
+    description:
+      "Rename a fund everywhere it's named: splits, moves, links, budgets, rules, schedules.",
     input: { book: BOOK, fund: FUND, to: str("Its new name."), updated_at: UPDATED_AT },
     required: ["book", "fund", "to", "updated_at"],
     run: (ctx, { book, fund, to, updated_at }) =>
@@ -62,7 +81,8 @@ export const fundTools: Tool[] = [
     name: "write_archive_fund",
     domain: "funds",
     description:
-      "Archive a fund, moving what it holds to another (`to`), or bring an archived one back.",
+      "Archive a fund, moving what it holds to another (`to`) and ending a budget's refills; " +
+      "refused while an account belongs to it. Or bring an archived one back.",
     input: {
       book: BOOK,
       fund: FUND,
@@ -91,7 +111,9 @@ export const fundTools: Tool[] = [
   {
     name: "write_move_funds",
     domain: "funds",
-    description: "Move money between funds (or to or from Unallocated) on a date.",
+    description:
+      "Move money between funds (or to or from Unallocated) on a date: to replace a cover, set " +
+      "money aside, or top a budget up.",
     input: { book: BOOK, move: ledgerSchema("FundMoveIn") },
     required: ["book", "move"],
     additive: true,
@@ -120,44 +142,47 @@ export const fundTools: Tool[] = [
     },
   },
   {
-    name: "read_fund_default_preview",
+    name: "read_fund_account_preview",
     domain: "funds",
     description:
-      "What setting (or changing, or deleting) an account's default fund from a date would do " +
-      "to the transactions since.",
-    input: { book: BOOK, change: ledgerSchema("FundDefaultPreview") },
+      "What making (or changing, or deleting) an account's belongs-to would do to each fund " +
+      "today, and why it can't be saved, if it can't.",
+    input: { book: BOOK, change: ledgerSchema("FundAccountPreview") },
     required: ["book", "change"],
-    run: (ctx, { book, change }) =>
-      ctx.ledger.post(`/books/${seg(book)}/fund-defaults/preview`, change),
+    run: (ctx, { book, change }) => ctx.ledger.post(`${links(book)}/preview`, change),
   },
   {
-    name: "write_add_fund_default",
+    name: "write_add_fund_account",
     domain: "funds",
     description:
-      "Give an account a default fund from a date: what comes in or goes out of it is that " +
-      "fund's unless a transaction says otherwise (an IRA's is Retirement).",
-    input: { book: BOOK, default: ledgerSchema("FundDefaultIn") },
-    required: ["book", "default"],
-    run: (ctx, args) => ctx.ledger.post(`/books/${seg(args.book)}/fund-defaults`, args.default),
+      "From a date, an account (and what's under it) belongs to a fund: a budget for an expense " +
+      "account (what's spent there is the budget's), a goal for any other (an IRA's is " +
+      "Retirement), or Unallocated to keep a subtree out. An asset's balance joins the goal then.",
+    input: { book: BOOK, link: ledgerSchema("FundAccountIn") },
+    required: ["book", "link"],
+    run: (ctx, { book, link }) => ctx.ledger.post(links(book), link),
   },
   {
-    name: "write_edit_fund_default",
+    name: "write_edit_fund_account",
     domain: "funds",
-    description: "Change an account's default fund, against its `updated_at`.",
-    input: { book: BOOK, id: str("The default's ID."), changes: ledgerSchema("FundDefaultPatch") },
+    description: "Change an account's belongs-to (its fund or date), against its `updated_at`.",
+    input: {
+      book: BOOK,
+      id: str("The belongs-to's ID."),
+      changes: ledgerSchema("FundAccountPatch"),
+    },
     required: ["book", "id", "changes"],
-    run: (ctx, { book, id, changes }) =>
-      ctx.ledger.patch(`/books/${seg(book)}/fund-defaults/${seg(id)}`, changes),
+    run: (ctx, { book, id, changes }) => ctx.ledger.patch(`${links(book)}/${seg(id)}`, changes),
   },
   {
-    name: "delete_fund_default",
+    name: "delete_fund_account",
     domain: "funds",
-    description: "Delete an account's default fund.",
-    input: { book: BOOK, id: str("The default's ID."), updated_at: UPDATED_AT },
+    description: "Delete an account's belongs-to.",
+    input: { book: BOOK, id: str("The belongs-to's ID."), updated_at: UPDATED_AT },
     required: ["book", "id", "updated_at"],
     run: async (ctx, args) => {
       await ctx.ledger.delete(
-        `/books/${seg(args.book)}/fund-defaults/${seg(args.id)}`,
+        `${links(args.book)}/${seg(args.id)}`,
         without(args, "book", "id") as { updated_at: string }
       );
       return { deleted: args.id };

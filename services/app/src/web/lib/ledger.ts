@@ -30,8 +30,10 @@ export const ledger = createLedgerClient({
 export type TreeAccount = Components["schemas"]["TreeAccount"];
 export type JournalPage = Components["schemas"]["JournalPage"];
 export type JournalRow = Components["schemas"]["JournalRow"];
-export type Budget = Components["schemas"]["Budget"];
-export type BudgetIn = Components["schemas"]["BudgetIn"];
+export type FundBudgetVersion = Components["schemas"]["FundBudgetVersion"];
+export type FundBudgetIn = Components["schemas"]["FundBudgetIn"];
+export type SpendingTotal = Components["schemas"]["SpendingTotal"];
+export type BudgetSummary = Components["schemas"]["BudgetSummary"];
 export type BudgetLine = Components["schemas"]["BudgetLine"];
 export type BudgetStatus = Components["schemas"]["BudgetStatus"];
 export type BudgetBasis = BudgetStatus["basis"];
@@ -50,11 +52,13 @@ export type FundMove = Components["schemas"]["FundMove"];
 export type FundMoveIn = Components["schemas"]["FundMoveIn"];
 export type FundMovePatch = Components["schemas"]["FundMovePatch"];
 export type FundHolding = Components["schemas"]["FundHolding"];
-export type FundDefault = Components["schemas"]["FundDefault"];
-export type FundDefaultIn = Components["schemas"]["FundDefaultIn"];
-export type FundDefaultPatch = Components["schemas"]["FundDefaultPatch"];
-export type FundDefaultPreview = Components["schemas"]["FundDefaultPreview"];
-export type FundDefaultEffect = Components["schemas"]["FundDefaultEffect"];
+export type FundAccount = Components["schemas"]["FundAccount"];
+export type FundAccountIn = Components["schemas"]["FundAccountIn"];
+export type FundAccountPatch = Components["schemas"]["FundAccountPatch"];
+export type FundAccountPreview = Components["schemas"]["FundAccountPreview"];
+export type FundAccountEffect = Components["schemas"]["FundAccountEffect"];
+export type FundShare = Components["schemas"]["FundShare"];
+export type Cover = Components["schemas"]["Cover"];
 export type ShortTransaction = Components["schemas"]["ShortTransaction"];
 
 export type TransactionChanges = Omit<components["schemas"]["TransactionPatch"], "updated_at">;
@@ -350,43 +354,48 @@ export const api = {
       ledger.GET("/api/ledger/v1/books/{book_id}/funds/short", { params: { path: { book_id } } })
     ),
 
-  /** An account's default fund from a day (Funds B; a manager). */
-  createDefault: (book_id: string, body: FundDefaultIn): Promise<FundDefault> =>
+  /** From a day, an account belongs to a fund (a manager): a budget for an expense account, a
+   * goal for any other, or Unallocated to keep it out. */
+  createLink: (book_id: string, body: FundAccountIn): Promise<FundAccount> =>
     unwrap(
-      ledger.POST("/api/ledger/v1/books/{book_id}/fund-defaults", {
+      ledger.POST("/api/ledger/v1/books/{book_id}/fund-accounts", {
         params: { path: { book_id } },
         body,
       })
     ),
 
-  /** What making, changing or deleting a default fund would do to each fund. */
-  previewDefault: (book_id: string, body: FundDefaultPreview): Promise<FundDefaultEffect> =>
+  /** What making, changing or deleting a belongs-to would do to each fund today. */
+  previewLink: (book_id: string, body: FundAccountPreview): Promise<FundAccountEffect> =>
     unwrap(
-      ledger.POST("/api/ledger/v1/books/{book_id}/fund-defaults/preview", {
+      ledger.POST("/api/ledger/v1/books/{book_id}/fund-accounts/preview", {
         params: { path: { book_id } },
         body,
       })
     ),
 
-  patchDefault: (
-    book_id: string,
-    default_id: string,
-    body: FundDefaultPatch
-  ): Promise<FundDefault> =>
+  patchLink: (book_id: string, link_id: string, body: FundAccountPatch): Promise<FundAccount> =>
     unwrap(
-      ledger.PATCH("/api/ledger/v1/books/{book_id}/fund-defaults/{default_id}", {
-        params: { path: { book_id, default_id } },
+      ledger.PATCH("/api/ledger/v1/books/{book_id}/fund-accounts/{link_id}", {
+        params: { path: { book_id, link_id } },
         body,
       })
     ),
 
-  async deleteDefault(book_id: string, default_id: string, updated_at: string) {
+  async deleteLink(book_id: string, link_id: string, updated_at: string) {
     const { response, error } = await ledger.DELETE(
-      "/api/ledger/v1/books/{book_id}/fund-defaults/{default_id}",
-      { params: { path: { book_id, default_id }, query: { updated_at } } }
+      "/api/ledger/v1/books/{book_id}/fund-accounts/{link_id}",
+      { params: { path: { book_id, link_id }, query: { updated_at } } }
     );
     if (!response.ok) throw new ApiError(response.status, describe(error) ?? "couldn't delete it");
   },
+
+  /** What Unallocated covered of funds that spending took below zero, oldest first. */
+  covers: (book_id: string, since?: string): Promise<Cover[]> =>
+    unwrap(
+      ledger.GET("/api/ledger/v1/books/{book_id}/funds/covers", {
+        params: { path: { book_id }, query: since ? { since } : {} },
+      })
+    ),
 
   patchMove: (book_id: string, move_id: string, body: FundMovePatch): Promise<FundMove> =>
     unwrap(
@@ -464,11 +473,33 @@ export const api = {
       })
     ),
 
-  /** Set an account's budget from `start` on (0 ends it); null when that left none. */
-  setBudget: (book_id: string, account: string, body: BudgetIn): Promise<Budget | null> =>
+  /** Set a budget's amount from `start` on (0 ends its refills); null when that left none. */
+  setBudget: (
+    book_id: string,
+    name: string,
+    body: FundBudgetIn
+  ): Promise<FundBudgetVersion | null> =>
     unwrap(
-      ledger.PUT("/api/ledger/v1/books/{book_id}/budgets/{account}", {
-        params: { path: { book_id, account } },
+      ledger.PUT("/api/ledger/v1/books/{book_id}/funds/{name}/budget", {
+        params: { path: { book_id, name } },
+        body,
+      })
+    ),
+
+  /** The monthly total's versions, oldest first. */
+  spendingTotals: (book_id: string): Promise<SpendingTotal[]> =>
+    unwrap(
+      ledger.GET("/api/ledger/v1/books/{book_id}/spending-total", { params: { path: { book_id } } })
+    ),
+
+  /** Set the monthly total from `start` on (0 ends it; a manager). */
+  setSpendingTotal: (
+    book_id: string,
+    body: { start: string; amount: string; updated_at?: string | null }
+  ): Promise<SpendingTotal | null> =>
+    unwrap(
+      ledger.PUT("/api/ledger/v1/books/{book_id}/spending-total", {
+        params: { path: { book_id } },
         body,
       })
     ),

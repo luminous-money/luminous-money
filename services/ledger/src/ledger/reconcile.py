@@ -9,9 +9,7 @@
   have to agree with the statement, so nothing moves: one not on it stays outstanding, and a
   transfer whose two banks date it apart reconciles on each side with its own bank's statement.
   (A `balance` assertion would check everything dated up to it, which can't hold both ways.)
-- **Scope:** a leaf reconciles itself; a divided account (`divided: TRUE` on a node: one real
-  account its sub-accounts divide) reconciles as one, and its sub-accounts can't themselves.
-  Transfers between its sub-accounts aren't money moving: they reconcile themselves.
+- **Scope:** a leaf reconciles itself; a node's accounts reconcile themselves.
 - **The starting balance** is what's reconciled so far: the sum of the scope's reconciled
   postings. A reconciliation ticks unreconciled transactions until the starting balance plus
   theirs is the statement's; it's refused otherwise.
@@ -119,31 +117,25 @@ class _Scope:
 
 
 def scope_of(accounts: dict[str, models.Account], name: str) -> str | None:
-    """The account `name` is reconciled with: the divided account it's part of, else itself if
-    it's a leaf or divided; None for any other node (its accounts reconcile themselves)."""
-    parts = name.split(":")
-    for above in (":".join(parts[:i]) for i in range(1, len(parts))):
-        if above in accounts and accounts[above].divided:
-            return above
+    """The account `name` is reconciled with: itself if it's a leaf; None for a node (its
+    accounts reconcile themselves)."""
     account = accounts.get(name)
     if account is None:
         return None
-    return name if account.kind == "leaf" or account.divided else None
+    return name if account.kind == "leaf" else None
 
 
 def _scope(ledger: Ledger, book_id: str, name: str) -> _Scope:
     """The account, if it can be reconciled itself, with everything reconciling reads."""
     accounts = {a.name: a for a in ledger.accounts(book_id)}
     account = accounts.get(name)
-    if account is None or account.implicit and not account.divided:
+    if account is None or account.implicit:
         raise NotFound(name)
     if account.type not in Ledger.RECONCILED_TYPES:
         raise ReconcileRefused("only asset and liability accounts are reconciled")
     scope = scope_of(accounts, name)
     if scope is None:
-        raise ReconcileRefused(f"each account under {name} is reconciled itself (it isn't a divided account)")
-    if scope != name:
-        raise ReconcileRefused(f"{name} is part of {scope}, a divided account: it's reconciled with it")
+        raise ReconcileRefused(f"each account under {name} is reconciled itself")
     currency = account.currencies[0] if account.currencies else investments.operating_currency(ledger._header(book_id))
     transactions: list[_Transaction] = []
     for r in ledger.store.scope_postings(book_id, name):

@@ -15,7 +15,7 @@ import {
   type Unit,
   type Weekend,
 } from "../../shared/schedule.js";
-import { FundsFieldset, fundsShown, useFundRows } from "../components/Funds.js";
+import { FundsReadout } from "../components/Funds.js";
 import { SplitsFieldset, useSplits } from "../components/Splits.js";
 import { postable } from "../lib/accounts.js";
 import { today } from "../lib/format.js";
@@ -25,7 +25,6 @@ import {
   useAccountCreation,
   useAccounts,
   useDeleteSchedule,
-  useFunds,
   useLoans,
   useSaveSchedule,
   useSchedule,
@@ -55,11 +54,6 @@ const monthly = (start: string): Rule => ({
   weekend: "keep",
 });
 
-/** What a repeat keeps of a transaction's meta: what a person chose (Exclude from budget), not
- * where this one came from (a bank feed's import, a receipt, an order, a schedule), which every
- * occurrence would otherwise claim too. */
-const REPEATED_META = ["budget"];
-
 /** A transaction as a template to repeat: monthly, from a month after its date. */
 function fromTransaction(t: Transaction): {
   name: string;
@@ -75,11 +69,10 @@ function fromTransaction(t: Transaction): {
       payee: rest.payee ?? null,
       narration: rest.narration,
       links: rest.links ?? [],
-      meta: Object.fromEntries(
-        Object.entries(rest.meta ?? {}).filter(([key]) => REPEATED_META.includes(key))
-      ),
+      // None of its meta: where this one came from (a bank feed's import, a receipt, an order, a
+      // schedule) isn't every occurrence's.
+      meta: {},
       postings: rest.postings as TransactionTemplate["postings"],
-      ...(rest.funds?.length ? { funds: rest.funds } : {}),
     },
   };
 }
@@ -187,15 +180,6 @@ function Form({
   const splits = useSplits(postings, currency);
   const names = accounts.data ? postable(accounts.data, today()) : [];
   const bookTags = useTags(book);
-  // Funds (Funds A): every occurrence carries the template's lines.
-  const listing = useFunds(book);
-  const funds = useFundRows(
-    book,
-    initial.template.funds,
-    postings,
-    splits.balance.state === "invalid" ? null : splits.postings,
-    { date: start, isNew: true }
-  );
 
   const parsedDays = unit === "month" ? parseDays(days) : [];
   const rule: Rule = {
@@ -216,18 +200,15 @@ function Form({
     !ruleProblem &&
     splits.balance.state !== "invalid" &&
     !splits.unresolved &&
-    splits.postings.every((p) => p.account) &&
-    !(funds.changed && funds.problem);
+    splits.postings.every((p) => p.account);
 
   const submit = async () => {
     setError(null);
-    const { funds: _, ...rest } = initial.template;
     const template: TransactionTemplate = {
-      ...rest,
+      ...initial.template,
       payee: payee.trim() || null,
       narration,
       postings: splits.postings as TransactionTemplate["postings"],
-      ...(funds.lines.length ? { funds: funds.lines } : {}),
     };
     try {
       await save.mutateAsync(
@@ -329,15 +310,19 @@ function Form({
         create={create}
         tags={bookTags.data ?? []}
         tolerances
+        funds={{ book, date: start }}
       />
       <p className="muted small">
         A match tolerance lets a bank&apos;s amount within it match the split; on confirming the
         match, the bank&apos;s amount replaces the split&apos;s, and the blank split absorbs the
         difference.
       </p>
-      {funds.ready && fundsShown(listing.data, initial.template.funds) && (
-        <FundsFieldset book={book} funds={funds} balanced={splits.balance.state !== "invalid"} />
-      )}
+      {/* What every occurrence does to funds: each split's Fund is what changes it. */}
+      <FundsReadout
+        book={book}
+        postings={splits.balance.state === "invalid" ? null : splits.postings}
+        date={start}
+      />
 
       <label className="check">
         <input

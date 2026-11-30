@@ -17,7 +17,6 @@
 import type { Row } from "@luminous-money/csv-import";
 import type { TransactionIn } from "@luminous-money/ledger-client";
 
-import { within } from "../../shared/divided.js";
 import { STAGING } from "../ledger.js";
 import { readerFor, type ActivityKind } from "./activity.js";
 import {
@@ -149,7 +148,9 @@ export async function planReread(
     if (h.account === cash && h.fingerprint && h.transaction_id)
       heldBy.set(h.transaction_id, h.fingerprint);
   const outside = (account: string) =>
-    /^(Assets|Liabilities):/.test(account) && !within(account, link.account);
+    /^(Assets|Liabilities):/.test(account) &&
+    account !== link.account &&
+    !account.startsWith(`${link.account}:`);
   const kept = transactions.filter(
     (t) =>
       t.postings.some((p) => outside(p.account)) || kindOf.get(heldBy.get(t.id) ?? "") === "other"

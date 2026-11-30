@@ -25,7 +25,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Body, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 
-from . import bodies, budgets, chart, engine, fundlines, funds, investments, models, reconcile
+from . import bodies, budgets, chart, engine, fundbook, funds, investments, models, reconcile
 from .service import Ledger, NameTaken, NotFound, TooLarge
 from .store import Row, StaleVersion, Store
 
@@ -142,12 +142,8 @@ def create_app(ledger: Ledger) -> FastAPI:
     async def account_refused(_, exc: chart.AccountRefused):
         return JSONResponse({"detail": str(exc)}, status_code=422)
 
-    @app.exception_handler(budgets.BudgetRefused)
-    async def budget_refused(_, exc: budgets.BudgetRefused):
-        return JSONResponse({"detail": str(exc)}, status_code=422)
-
-    @app.exception_handler(fundlines.FundRefused)
-    async def fund_refused(_, exc: fundlines.FundRefused):
+    @app.exception_handler(fundbook.FundRefused)
+    async def fund_refused(_, exc: fundbook.FundRefused):
         return JSONResponse(status_code=422, content={"detail": str(exc)})
 
     @app.exception_handler(reconcile.ReconcileRefused)
@@ -278,12 +274,7 @@ def create_app(ledger: Ledger) -> FastAPI:
         """Every account, with its own balance, its subtree's, and the subtree's value."""
         return chart.tree(ledger, book_id)
 
-    # Budgets (M11)
-
-    @api.get("/books/{book_id}/budgets")
-    def list_budgets(book_id: MemberBook) -> list[models.Budget]:
-        """Every version of every budget, by account, then start."""
-        return [v.model() for v in budgets.versions(ledger, book_id)]
+    # Budgets (Budgets and goals): funds that refill, and the monthly total
 
     @api.get("/books/{book_id}/budgets/status")
     def budget_status(
@@ -291,17 +282,24 @@ def create_app(ledger: Ledger) -> FastAPI:
         on: Annotated[datetime.date | None, Query(description="The day to measure on (the caller's today).")] = None,
         basis: Annotated[Literal["period", "month"], Query(description="Each its own period, or all per month.")] = "period",
     ) -> models.BudgetStatus:
-        """Every budget in force, measured over its current period, with what's left."""
+        """Every budget with an amount in force, measured over its current period (spent, carried
+        in, covered, left), and this calendar month's total, budgets and Other."""
         return budgets.status(ledger, book_id, on or datetime.date.today(), basis)
 
+    @api.get("/books/{book_id}/spending-total")
+    def spending_totals(book_id: MemberBook) -> list[models.SpendingTotal]:
+        """The monthly total's versions (about what the household spends a month), oldest first."""
+        return budgets.totals(ledger, book_id)
+
     @api.put(
-        "/books/{book_id}/budgets/{account}",
+        "/books/{book_id}/spending-total",
         responses={409: {"description": "Stale version"}, 422: {"description": "Not allowed"}},
     )
-    def put_budget(book_id: MemberBook, account: str, b: models.BudgetIn) -> models.Budget | None:
-        """Set the account's budget from `start` on (an amount of 0 ends it). Refused if it would
-        be more than one above it, or less than one under it. None when ending it left nothing."""
-        return budgets.put(ledger, book_id, account, b)
+    def put_spending_total(book_id: MemberBook, t: models.SpendingTotalIn, user: User) -> models.SpendingTotal | None:
+        """Set the monthly total from `start` on (0 ends it; a manager). None when ending it left
+        nothing."""
+        require(ledger, book_id, user, "manage")
+        return budgets.put_total(ledger, book_id, t)
 
     @api.post(
         "/books/{book_id}/accounts/{account}/rename",
@@ -311,15 +309,6 @@ def create_app(ledger: Ledger) -> FastAPI:
         """Rename or move an account and everything under it: every directive naming them is
         rewritten, history included, in one write."""
         return chart.rename(ledger, book_id, account, r.to, expected=r.updated_at)
-
-    @api.post(
-        "/books/{book_id}/accounts/{account}/divide",
-        responses={409: {"description": "Stale version"}, 422: {"description": "Not allowed"}},
-    )
-    def divide_account(book_id: MemberBook, account: str, d: models.DivideIn) -> models.Account:
-        """Divide an asset or liability account (M15): a divided account of the same name, its
-        history in its main part, the other parts given their amounts by one transfer."""
-        return chart.divide(ledger, book_id, account, d)
 
     @api.post("/books/{book_id}/accounts/{account}/archive", responses={422: {"description": "Not allowed"}})
     def archive_account(book_id: MemberBook, account: str, a: models.AccountArchive) -> list[str]:
@@ -468,10 +457,6 @@ def create_app(ledger: Ledger) -> FastAPI:
             list[str] | None,
             Query(description="Only transactions with a split in any account given, or under one; repeat it for several."),
         ] = None,
-        budgeted: Annotated[
-            bool | None,
-            Query(description="Only those counted in budgets (true), or only those kept out of them (false)."),
-        ] = None,
         attached: Annotated[
             bool | None,
             Query(description="Only those holding a file, a receipt say (true), or only those holding none (false)."),
@@ -499,7 +484,6 @@ def create_app(ledger: Ledger) -> FastAPI:
             tags=tag,
             search=q,
             accounts=account,
-            budgeted=budgeted,
             attached=attached,
             lens=lens,
         )
@@ -510,7 +494,7 @@ def create_app(ledger: Ledger) -> FastAPI:
         it, and the first and last of their dates. A tag exists while a split has it."""
         return ledger.tags(book_id)
 
-    # Funds (Funds A)
+    # Funds (Budgets and goals)
 
     FUND_ERRORS = {409: {"description": "Stale version"}, 422: {"description": "Not allowed"}}
 
@@ -519,7 +503,8 @@ def create_app(ledger: Ledger) -> FastAPI:
         book_id: MemberBook,
         on: Annotated[datetime.date | None, Query(description="Value at this day's prices (default today).")] = None,
     ) -> models.Funds:
-        """Every fund with what it holds, net worth, and Unallocated (net worth less every fund)."""
+        """Every budget and goal with what it holds, net worth, Unallocated (net worth less every
+        fund) and where it sits, every account's belongs-to and every budget's versions."""
         return funds.listing(ledger, book_id, on)
 
     @api.post("/books/{book_id}/funds", status_code=201, responses=FUND_ERRORS)
@@ -530,7 +515,7 @@ def create_app(ledger: Ledger) -> FastAPI:
 
     @api.patch("/books/{book_id}/funds/{name}", responses=FUND_ERRORS)
     def patch_fund(book_id: MemberBook, name: str, p: models.FundPatch, user: User) -> models.Fund:
-        """Change a fund's description or target (a manager)."""
+        """Change a fund's description, target or muting (a manager)."""
         require(ledger, book_id, user, "manage")
         return funds.patch(ledger, book_id, name, p)
 
@@ -543,7 +528,8 @@ def create_app(ledger: Ledger) -> FastAPI:
 
     @api.post("/books/{book_id}/funds/{name}/archive", responses=FUND_ERRORS)
     def archive_fund(book_id: MemberBook, name: str, a: models.FundArchive, user: User) -> models.Fund:
-        """Archive a fund (a manager): what's left moves to Unallocated or another fund that day."""
+        """Archive a fund (a manager): what's left moves to Unallocated or another fund that day, and
+        a budget's refills end. Refused while an account belongs to it."""
         require(ledger, book_id, user, "manage")
         return funds.archive(ledger, book_id, name, a)
 
@@ -560,8 +546,8 @@ def create_app(ledger: Ledger) -> FastAPI:
 
     @api.get("/books/{book_id}/funds/{name}/entries")
     def fund_history(book_id: MemberBook, name: str) -> models.FundHistory:
-        """A fund and its history (transaction lines and moves), newest first, with a running
-        balance."""
+        """A fund and its history (what transactions did, moves, refills, covers, what was left at a
+        period's end, accounts joining or leaving), newest first, with a running balance."""
         return funds.history(ledger, book_id, name)
 
     @api.post("/books/{book_id}/fund-moves", status_code=201, responses=FUND_ERRORS)
@@ -583,29 +569,50 @@ def create_app(ledger: Ledger) -> FastAPI:
     def delete_fund_move(book_id: MemberBook, move_id: str, updated_at: VersionParam) -> None:
         funds.delete_move(ledger, book_id, move_id, updated_at)
 
-    @api.post("/books/{book_id}/fund-defaults", status_code=201, responses=FUND_ERRORS)
-    def create_fund_default(book_id: MemberBook, d: models.FundDefaultIn, user: User) -> models.FundDefault:
-        """From a day, what changes in an account with no line saying otherwise is a fund's (a
-        manager). Refused if it would leave a fund below zero in a share."""
+    @api.put("/books/{book_id}/funds/{name}/budget", responses=FUND_ERRORS)
+    def put_fund_budget(
+        book_id: MemberBook, name: str, b: models.FundBudgetIn, user: User
+    ) -> models.FundBudgetVersion | None:
+        """Set a budget's amount from `start` on (a manager): per period, what's left at a
+        period's end staying or going elsewhere. 0 ends its refills; None when that left
+        nothing."""
         require(ledger, book_id, user, "manage")
-        return funds.create_default(ledger, book_id, d)
+        return funds.put_budget(ledger, book_id, name, b)
 
-    @api.post("/books/{book_id}/fund-defaults/preview", responses=FUND_ERRORS)
-    def preview_fund_default(book_id: MemberBook, p: models.FundDefaultPreview) -> models.FundDefaultEffect:
-        """What making, changing or deleting a default fund would do to each fund."""
-        return funds.preview_default(ledger, book_id, p)
-
-    @api.patch("/books/{book_id}/fund-defaults/{default_id}", responses=FUND_ERRORS)
-    def patch_fund_default(
-        book_id: MemberBook, default_id: str, p: models.FundDefaultPatch, user: User
-    ) -> models.FundDefault:
+    @api.post("/books/{book_id}/fund-accounts", status_code=201, responses=FUND_ERRORS)
+    def create_fund_account(book_id: MemberBook, d: models.FundAccountIn, user: User) -> models.FundAccount:
+        """From a day, an account (and what's under it) belongs to a fund (a manager): a budget
+        for an expense account, a goal for any other, or Unallocated to keep it out. An asset's or
+        liability's balance joins the fund that day. Refused if it would leave a fund below zero
+        in a share."""
         require(ledger, book_id, user, "manage")
-        return funds.patch_default(ledger, book_id, default_id, p)
+        return funds.create_link(ledger, book_id, d)
 
-    @api.delete("/books/{book_id}/fund-defaults/{default_id}", status_code=204, responses=FUND_ERRORS)
-    def delete_fund_default(book_id: MemberBook, default_id: str, updated_at: VersionParam, user: User) -> None:
+    @api.post("/books/{book_id}/fund-accounts/preview", responses=FUND_ERRORS)
+    def preview_fund_account(book_id: MemberBook, p: models.FundAccountPreview) -> models.FundAccountEffect:
+        """What making, changing or deleting a belongs-to would do to each fund today."""
+        return funds.preview_link(ledger, book_id, p)
+
+    @api.patch("/books/{book_id}/fund-accounts/{link_id}", responses=FUND_ERRORS)
+    def patch_fund_account(
+        book_id: MemberBook, link_id: str, p: models.FundAccountPatch, user: User
+    ) -> models.FundAccount:
         require(ledger, book_id, user, "manage")
-        funds.delete_default(ledger, book_id, default_id, updated_at)
+        return funds.patch_link(ledger, book_id, link_id, p)
+
+    @api.delete("/books/{book_id}/fund-accounts/{link_id}", status_code=204, responses=FUND_ERRORS)
+    def delete_fund_account(book_id: MemberBook, link_id: str, updated_at: VersionParam, user: User) -> None:
+        require(ledger, book_id, user, "manage")
+        funds.delete_link(ledger, book_id, link_id, updated_at)
+
+    @api.get("/books/{book_id}/funds/covers")
+    def fund_covers(
+        book_id: MemberBook,
+        since: Annotated[datetime.date | None, Query(description="Only those on or after this day.")] = None,
+    ) -> list[models.Cover]:
+        """What Unallocated put into funds that spending took below zero, oldest first: what
+        Notifications says, so a move from another fund can take its place."""
+        return funds.covers(ledger, book_id, since)
 
     @api.get("/books/{book_id}/funds/short")
     def short_transactions(book_id: MemberBook) -> list[models.ShortTransaction]:

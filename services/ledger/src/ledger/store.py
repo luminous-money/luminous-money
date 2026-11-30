@@ -83,25 +83,6 @@ def split_tags(text: str | None) -> list[str]:
     return sorted(text.split(" ")) if text else []
 
 
-# A transaction's fund lines, "fund number currency" joined by ';' in order (fund names hold no ';'),
-# for a query's select list; `%` the directive table's alias (Funds A)
-FUNDS = (
-    "SELECT GROUP_CONCAT(line, ';') FROM (SELECT f.fund || ' ' || f.amount || ' ' || f.currency AS line"
-    " FROM fund_line f WHERE f.directive_id = %s.id ORDER BY f.idx)"
-)
-
-
-def split_funds(text: str | None) -> list[tuple[str, str, str]]:
-    """`FUNDS`' column as (fund, number, currency) lines, in order."""
-    lines = []
-    for part in (text or "").split(";"):
-        if part:
-            rest, _, currency = part.rpartition(" ")
-            fund, _, number = rest.rpartition(" ")
-            lines.append((fund, number, currency))
-    return lines
-
-
 class StaleVersion(Exception):
     """A write named a version that's no longer current."""
 
@@ -299,12 +280,12 @@ class Store:
             stamp = after(existing["updated_at"] if existing else None)
             self._conn.execute(
                 "INSERT INTO directive"
-                " (id, book_id, date, kind, flag, ordinal, text, deleted, seq, payee, narration, budgeted, opening,"
+                " (id, book_id, date, kind, flag, ordinal, text, deleted, seq, payee, narration, opening,"
                 " created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)"
                 " ON CONFLICT (id) DO UPDATE SET date = excluded.date, kind = excluded.kind,"
                 " flag = excluded.flag, text = excluded.text, deleted = 0, seq = excluded.seq,"
-                " payee = excluded.payee, narration = excluded.narration, budgeted = excluded.budgeted,"
+                " payee = excluded.payee, narration = excluded.narration,"
                 " opening = excluded.opening, updated_at = excluded.updated_at",
                 (
                     d.id,
@@ -317,7 +298,6 @@ class Store:
                     seq,
                     d.payee,
                     d.narration,
-                    int(d.budgeted),
                     int(d.opening),
                     stamp,
                     stamp,
@@ -327,8 +307,8 @@ class Store:
             self._conn.executemany(
                 "INSERT INTO posting"
                 " (directive_id, idx, account, number, currency, amount, amount_currency, reconciled,"
-                " flag, memo, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " flag, memo, fund, weight, weight_currency, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     (
                         d.id,
@@ -341,6 +321,9 @@ class Store:
                         p.reconciled.isoformat() if p.reconciled else None,
                         p.flag,
                         p.memo,
+                        p.fund,
+                        None if p.weight is None else str(p.weight),
+                        p.weight_currency,
                         stamp,
                         stamp,
                     )
@@ -351,12 +334,6 @@ class Store:
             self._conn.executemany(
                 "INSERT INTO posting_tag (directive_id, idx, book_id, tag, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
                 [(d.id, i, book_id, tag, stamp, stamp) for i, p in enumerate(d.postings) for tag in p.tags],
-            )
-            self._conn.execute("DELETE FROM fund_line WHERE directive_id = ?", (d.id,))
-            self._conn.executemany(
-                "INSERT INTO fund_line (directive_id, idx, book_id, fund, amount, currency, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                [(d.id, i, book_id, fund, str(number), currency, stamp, stamp) for i, (fund, number, currency) in enumerate(d.funds)],
             )
             self._conn.execute("DELETE FROM price WHERE directive_id = ?", (d.id,))
             if d.price is not None:
@@ -384,7 +361,6 @@ class Store:
             )
             self._conn.execute("DELETE FROM posting WHERE directive_id = ?", (directive_id,))
             self._conn.execute("DELETE FROM posting_tag WHERE directive_id = ?", (directive_id,))
-            self._conn.execute("DELETE FROM fund_line WHERE directive_id = ?", (directive_id,))
             self._conn.execute("DELETE FROM price WHERE directive_id = ?", (directive_id,))
             for attachment in self.attachments_of(book_id, [directive_id]):
                 self.delete_attachment(book_id, attachment["id"])
@@ -502,7 +478,7 @@ class Store:
                      AND r.reconciled IS NULL) AS unreconciled,
                    (SELECT MAX(r.reconciled) FROM posting r WHERE r.directive_id = d.id
                      AND {mine % ("r", "r")}) AS reconciled,
-                   ({TAGS % "d"}) AS tags, ({FUNDS % "d"}) AS funds
+                   ({TAGS % "d"}) AS tags
             FROM directive d
             WHERE d.book_id = :book AND d.deleted = 0 AND d.kind = 'transaction'
               AND d.id IN (SELECT directive_id FROM posting p WHERE {mine % ("p", "p")})
@@ -525,7 +501,7 @@ class Store:
 
     def compact(self, book_id: str, date_from: str | None, tags: list[str] | None = None) -> list[sqlite3.Row]:
         """Every live transaction dated `date_from` or later (or every one), oldest first, one row
-        per posting: the directive's id, date, flag, payee, narration, `budgeted`, `opening` and every tag its
+        per posting: the directive's id, date, flag, payee, narration, `opening` and every tag its
         splits have (space-separated), and the posting's account, amount (NULL where only booking
         could say), mark, flag, memo and tags (`split_tags`). With `tags`, only transactions with a
         split that has all of them. For resolvers' context and reports: plain SQL, no parsing."""
@@ -539,9 +515,8 @@ class Store:
             args += more
         return self._conn.execute(
             f"""
-            SELECT d.id, d.date, d.flag, d.payee, d.narration, d.budgeted, d.opening, ({TAGS % "d"}) AS tags,
-                   ({FUNDS % "d"}) AS funds, p.idx,
-                   p.account, p.amount, p.amount_currency, p.reconciled, p.flag AS posting_flag, p.memo,
+            SELECT d.id, d.date, d.flag, d.payee, d.narration, d.opening, ({TAGS % "d"}) AS tags, p.idx,
+                   p.account, p.amount, p.amount_currency, p.reconciled, p.flag AS posting_flag, p.memo, p.fund,
                    ({SPLIT_TAGS % ("p", "p")}) AS split_tags
             FROM directive d JOIN posting p ON p.directive_id = d.id
             WHERE {" AND ".join(where)}
@@ -594,19 +569,6 @@ class Store:
             )
         }
 
-    def fund_lines(self, book_id: str, on: str | None = None) -> list[sqlite3.Row]:
-        """Every live fund line and move side dated `on` or earlier (or every one): fund, amount,
-        currency (Funds A)."""
-        where, args = ["f.book_id = ?", "d.deleted = 0"], [book_id]
-        if on is not None:
-            where.append("d.date <= ?")
-            args.append(on)
-        return self._conn.execute(
-            f"SELECT f.fund, f.amount, f.currency FROM fund_line f JOIN directive d ON d.id = f.directive_id"
-            f" WHERE {' AND '.join(where)}",
-            args,
-        ).fetchall()
-
     def balance_sheet_totals(self, book_id: str, roots: set[str], currencies: set[str] | None = None) -> dict[str, Decimal]:
         """What the accounts under `roots` hold of each commodity (of `currencies`, or every one),
         every live transaction counted, unconfirmed included (Funds B: Unallocated's shares)."""
@@ -630,66 +592,44 @@ class Store:
             totals[r["currency"]] = totals.get(r["currency"], Decimal(0)) + Decimal(r["amount"])
         return totals
 
-    def transactions_touching(
-        self, book_id: str, *, accounts: set[str] = frozenset(), currencies: set[str] = frozenset()
-    ) -> list[dict]:
-        """The live transactions with a posting in (or under) any of `accounts`, or in any of
-        `currencies`, oldest first: each one's directive fields, postings (account, amount,
-        currency; amount None where only booking could say) and fund lines (Funds B)."""
-        where, args = [], [book_id]
-        for a in sorted(accounts):
-            where.append("p.account = ? OR p.account LIKE ?")
-            args += [a, a + ":%"]
-        if currencies:
-            where.append(f"p.amount_currency IN ({','.join('?' for _ in currencies)})")
-            args += sorted(currencies)
-        if not where:
-            return []
-        rows = self._conn.execute(
-            "SELECT d.id, d.date, d.ordinal, d.flag, d.payee, d.narration, d.text, d.created_at, d.updated_at"
-            " FROM directive d WHERE d.book_id = ? AND d.deleted = 0 AND d.kind = 'transaction' AND EXISTS"
-            f" (SELECT 1 FROM posting p WHERE p.directive_id = d.id AND ({' OR '.join(where)}))"
-            " ORDER BY d.date, d.ordinal",
+    def fund_postings(self, book_id: str, ids: list[str] | None = None) -> list[sqlite3.Row]:
+        """Every posting of the book's live transactions (or of `ids`), oldest first (by
+        transaction, then posting), with what funds read: the transaction's id, date, ordinal, flag,
+        payee, narration, opening, created_at and updated_at; the posting's idx, account, change
+        (`amount`), weight and named `fund`."""
+        where, args = ["d.book_id = ?", "d.deleted = 0", "d.kind = 'transaction'"], [book_id]
+        if ids is not None:
+            if not ids:
+                return []
+            where.append("d.id IN (SELECT value FROM json_each(?))")
+            args.append(json.dumps(ids))
+        return self._conn.execute(
+            f"""
+            SELECT d.id, d.date, d.ordinal, d.flag, d.payee, d.narration, d.opening, d.created_at, d.updated_at,
+                   p.idx, p.account, p.amount, p.amount_currency, p.weight, p.weight_currency, p.fund
+            FROM directive d JOIN posting p ON p.directive_id = d.id
+            WHERE {" AND ".join(where)}
+            ORDER BY d.date, d.ordinal, p.idx
+            """,
             args,
         ).fetchall()
-        found = {r["id"]: {**dict(r), "postings": [], "lines": []} for r in rows}
-        ids = list(found)
-        for start in range(0, len(ids), 500):
-            chunk = ids[start : start + 500]
-            marks = ",".join("?" for _ in chunk)
-            for p in self._conn.execute(
-                f"SELECT directive_id, account, amount, amount_currency FROM posting WHERE directive_id IN ({marks})"
-                " ORDER BY directive_id, idx",
-                chunk,
-            ):
-                found[p["directive_id"]]["postings"].append(
-                    (p["account"], Decimal(p["amount"]) if p["amount"] is not None else None, p["amount_currency"])
-                )
-            for f in self._conn.execute(
-                f"SELECT directive_id, fund, amount, currency FROM fund_line WHERE directive_id IN ({marks}) ORDER BY directive_id, idx",
-                chunk,
-            ):
-                found[f["directive_id"]]["lines"].append((f["fund"], Decimal(f["amount"]), f["currency"]))
-        return list(found.values())
 
-    def fund_entries(self, book_id: str, fund: str) -> list[sqlite3.Row]:
-        """A fund's lines and move sides, oldest first: the directive's id, kind, date, flag, payee,
-        narration, text (a move's other side and note are in it) and version, and the amount."""
-        return self._conn.execute(
-            """
-            SELECT d.id, d.kind, d.date, d.ordinal, d.flag, d.payee, d.narration, d.text, d.updated_at, f.amount, f.currency
-            FROM fund_line f JOIN directive d ON d.id = f.directive_id
-            WHERE f.book_id = ? AND f.fund = ? AND d.deleted = 0
-            ORDER BY d.date, d.ordinal, f.idx
-            """,
-            (book_id, fund),
-        ).fetchall()
+    def names_funds(self, book_id: str) -> bool:
+        """Whether any live transaction's split names a fund."""
+        return (
+            self._conn.execute(
+                "SELECT 1 FROM posting p JOIN directive d ON d.id = p.directive_id"
+                " WHERE d.book_id = ? AND d.deleted = 0 AND p.fund IS NOT NULL LIMIT 1",
+                (book_id,),
+            ).fetchone()
+            is not None
+        )
 
     def fund_users(self, book_id: str, fund: str) -> list[Row]:
-        """The live directives with a line for (or a move naming) `fund`."""
+        """The live transactions with a split naming `fund` (any case)."""
         rows = self._conn.execute(
-            "SELECT DISTINCT d.* FROM directive d JOIN fund_line f ON f.directive_id = d.id"
-            " WHERE f.book_id = ? AND f.fund = ? AND d.deleted = 0 ORDER BY d.date, d.ordinal",
+            "SELECT DISTINCT d.* FROM directive d JOIN posting p ON p.directive_id = d.id"
+            " WHERE d.book_id = ? AND d.deleted = 0 AND p.fund = ? COLLATE NOCASE ORDER BY d.date, d.ordinal",
             (book_id, fund),
         ).fetchall()
         return [_row(r) for r in rows]
@@ -739,7 +679,6 @@ class Store:
         tags: list[str] | None = None,
         search: str | None = None,
         accounts: list[str] | None = None,
-        budgeted: bool | None = None,
         attached: bool | None = None,
         limit: int,
     ) -> list[sqlite3.Row]:
@@ -749,14 +688,10 @@ class Store:
         reconcile), only those whose postings under the roots are all reconciled, or those with
         one that isn't; with `tags`, only those with a split that has all of them; with `search`,
         only those whose payee, narration or a split's memo has every word of it (ignoring case);
-        with `accounts`, only those with a split in any of them (or under one); with `budgeted`,
-        only those counted in budgets (True) or kept out of them (False); with `attached`, only
+        with `accounts`, only those with a split in any of them (or under one); with `attached`, only
         those holding a file (True) or none (False). Each row has every tag its splits have
         (space-separated)."""
         where, args = ["book_id = ?", "deleted = 0", "kind = 'transaction'"], [book_id]
-        if budgeted is not None:
-            where.append("budgeted = ?")
-            args.append(int(budgeted))
         if attached is not None:
             held = "EXISTS (SELECT 1 FROM attachment a WHERE a.book_id = directive.book_id AND a.directive_id = directive.id)"
             where.append(held if attached else f"NOT {held}")
@@ -792,9 +727,8 @@ class Store:
             args.append(through)
         order = "ASC" if newer_than is not None else "DESC"
         return self._conn.execute(
-            f"SELECT id, date, ordinal, flag, payee, narration, budgeted, opening, updated_at,"
-            f" ({TAGS % 'directive'}) AS tags,"
-            f" ({FUNDS % 'directive'}) AS funds"
+            f"SELECT id, date, ordinal, flag, payee, narration, opening, updated_at,"
+            f" ({TAGS % 'directive'}) AS tags"
             " FROM directive"
             f" WHERE {' AND '.join(where)} ORDER BY date {order}, ordinal {order} LIMIT ?",
             (*args, limit),
@@ -805,21 +739,21 @@ class Store:
         reconciled, flag (`posting_flag`), memo and tags (`split_tags`)."""
         marks = ",".join("?" * len(directive_ids))
         return self._conn.execute(
-            "SELECT directive_id, account, amount, amount_currency, reconciled, flag AS posting_flag, memo,"
+            "SELECT directive_id, account, amount, amount_currency, reconciled, flag AS posting_flag, memo, fund,"
             f" ({SPLIT_TAGS % ('p', 'p')}) AS split_tags"
             f" FROM posting p WHERE directive_id IN ({marks}) ORDER BY directive_id, idx",
             directive_ids,
         ).fetchall()
 
     def flow(self, book_id: str, account: str, date_from: str, date_to: str) -> list[sqlite3.Row]:
-        """Every live transaction posting to `account` or under it dated in [from, to), but those
-        kept out of budgets: its transaction's flag, and its currency and change (`amount`, None
-        where only booking could say). Budgets (M11) sum them."""
+        """Every live transaction posting to `account` or under it dated in [from, to): its
+        transaction's flag, and its currency and change (`amount`, None where only booking could
+        say)."""
         return self._conn.execute(
             """
             SELECT d.flag, p.amount_currency AS currency, p.amount FROM posting p
             JOIN directive d ON d.id = p.directive_id
-            WHERE d.book_id = ? AND d.deleted = 0 AND d.kind = 'transaction' AND d.budgeted = 1
+            WHERE d.book_id = ? AND d.deleted = 0 AND d.kind = 'transaction'
               AND d.date >= ? AND d.date < ? AND (p.account = ? OR p.account LIKE ?)
             """,
             (book_id, date_from, date_to, account, account + ":%"),

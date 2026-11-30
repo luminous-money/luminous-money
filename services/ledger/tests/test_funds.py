@@ -1,26 +1,33 @@
-"""Funds (Funds A): fund lines on transactions, moves between funds, and the funds' own ledger."""
+"""Funds (Budgets and goals): budgets and goals in the books, a split's fund, accounts belonging to
+funds, where Unallocated sits, renaming, archiving, deleting, history and moves."""
 
 import datetime
+import re
 import sqlite3
 
 import pytest
 
 from conftest import USER, http
-from ledger import fundlines, funds, migrations, models
-from ledger.fundlines import FundRefused
+from ledger import fundbook, funds, migrations, models
+from ledger.fundbook import FundRefused
+from ledger.store import StaleVersion
 
 D = datetime.date
 TEXT = """option "operating_currency" "USD"
-2026-01-01 open Assets:Bank:PNC USD
-2026-01-01 open Assets:Brokerage:Cash USD
+2026-01-01 open Assets:Bank:Checking USD
+2026-01-01 open Assets:Bank:Savings USD
+2026-01-01 open Assets:IRA USD
 2026-01-01 open Assets:Brokerage:VTI
 2026-01-01 open Liabilities:Card USD
 2026-01-01 open Income:Salary
-2026-01-01 open Expenses:Home
-2026-01-01 open Expenses:Food
+2026-01-01 open Income:Dividends
+2026-01-01 open Expenses:Groceries
+2026-01-01 open Expenses:Baby:Toys
+2026-01-01 open Expenses:Haircuts
 2026-01-01 open Equity:Opening-Balances
 2026-01-01 * "Opening balance"
-  Assets:Bank:PNC  10000.00 USD
+  Assets:Bank:Checking  10000.00 USD
+  Assets:IRA  5000.00 USD
   Equity:Opening-Balances
 """
 
@@ -29,38 +36,35 @@ def usd(number: str) -> models.Amount:
     return models.Amount(number=number, currency="USD")
 
 
-def line(fund: str, number: str) -> models.FundLine:
-    return models.FundLine(fund=fund, amount=usd(number))
+def posting(account, number=None, fund=None, currency="USD"):
+    return models.Posting(account=account, units=models.Amount(number=number, currency=currency) if number else None, fund=fund)
 
 
-def txn(day, postings, lines=(), narration="", payee=None):
-    return models.TransactionIn(
-        date=day,
-        flag="*",
-        payee=payee,
-        narration=narration,
-        funds=list(lines) or None,
-        postings=[models.Posting(account=a, units=usd(n) if n else None) for a, n in postings],
+def txn(day, postings, narration="", payee=None, flag="*"):
+    return models.TransactionIn(date=day, flag=flag, payee=payee, narration=narration, postings=postings)
+
+
+def spend(amount, fund=None, account="Expenses:Haircuts", day=D(2026, 2, 2), paid_from="Assets:Bank:Checking"):
+    return txn(day, [posting(paid_from, f"-{amount}"), posting(account, fund=fund)], "Spent")
+
+
+def sweep(*splits, day=D(2026, 2, 3)):
+    """Checking to savings, a split per fund."""
+    total = sum(float(n) for _, n in splits)
+    return txn(
+        day,
+        [posting("Assets:Bank:Checking", f"-{total:.2f}"), *(posting("Assets:Bank:Savings", n, fund) for fund, n in splits)],
+        "Savings",
     )
-
-
-def transfer(amount, lines=(), frm="Assets:Bank:PNC", to="Assets:Brokerage:Cash", day=D(2026, 2, 1)):
-    return txn(day, [(frm, f"-{amount}"), (to, amount)], lines, "Transfer")
-
-
-def spend(amount, lines=(), account="Assets:Bank:PNC", other="Expenses:Home", day=D(2026, 2, 2)):
-    return txn(day, [(account, f"-{amount}"), (other, None)], lines, "Repair")
-
-
-def pay(amount, lines=(), day=D(2026, 2, 3)):
-    return txn(day, [("Assets:Bank:PNC", amount), ("Income:Salary", None)], lines, "Paycheck", "Acme")
 
 
 @pytest.fixture
 def book(ledger):
     book = ledger.create_book(name="Ours", owner_id=USER, text=TEXT).id
-    for name in ("Emergency", "Special Home Maintenance", "Wedding"):
+    for name in ("Emergency", "Wedding", "Retirement"):
         funds.create(ledger, book, models.FundIn(name=name))
+    funds.create(ledger, book, models.FundIn(name="Groceries", kind="budget"))
+    funds.create(ledger, book, models.FundIn(name="Baby", kind="budget"))
     return book
 
 
@@ -68,256 +72,35 @@ def add(ledger, book, *transactions):
     return [d.id for d in ledger.create_transactions(book, list(transactions))]
 
 
+def link(ledger, book, account, fund, day=D(2026, 1, 1)):
+    return funds.create_link(ledger, book, models.FundAccountIn(account=account, fund=fund, date=day))
+
+
 def balances(ledger, book):
-    listing = funds.listing(ledger, book)
-    return {f.name: f.value.number for f in listing.funds} | {"Unallocated": listing.unallocated.number}
-
-
-def test_kaels_four_examples(ledger, book):
-    # Transfer $2,000 from PNC to the brokerage, for Emergency.
-    add(ledger, book, transfer("2000.00", [line("Emergency", "2000.00")]))
-    assert balances(ledger, book) == {
-        "Emergency": "2000.00",
-        "Special Home Maintenance": "0.00",
-        "Wedding": "0.00",
-        "Unallocated": "8000.00",
+    listing = funds.listing(ledger, book, D(2026, 3, 1))
+    return {f.name: f.value.number for f in listing.funds if f.value.number != "0.00"} | {
+        "Unallocated": listing.unallocated.number
     }
 
-    # Spend $500 from PNC on home maintenance, from Emergency.
-    add(ledger, book, spend("500.00", [line("Emergency", "-500.00")]))
-    assert balances(ledger, book)["Emergency"] == "1500.00"
-    assert balances(ledger, book)["Unallocated"] == "8000.00"  # the spending came out of Emergency
 
-    # $1,000 of income: $500 for Emergency, $500 for Special Home Maintenance.
-    add(ledger, book, pay("1000.00", [line("Emergency", "500.00"), line("Special Home Maintenance", "500.00")]))
-    assert balances(ledger, book) == {
-        "Emergency": "2000.00",
-        "Special Home Maintenance": "500.00",
-        "Wedding": "0.00",
-        "Unallocated": "8000.00",
-    }
-
-    # A move between funds, from the Funds menu.
-    funds.create_move(
-        ledger, book, models.FundMoveIn(date=D(2026, 2, 4), from_fund="Emergency", to_fund="Wedding", amount=usd("250.00"))
-    )
-    assert balances(ledger, book)["Emergency"] == "1750.00"
-    assert balances(ledger, book)["Wedding"] == "250.00"
-    assert funds.listing(ledger, book).net_worth.number == "10500.00"
-
-
-def test_untagged_money_is_unallocated(ledger, book):
-    add(ledger, book, pay("1000.00"), spend("300.00"), transfer("2000.00"))
-    assert balances(ledger, book)["Unallocated"] == "10700.00"
-    assert {v for k, v in balances(ledger, book).items() if k != "Unallocated"} == {"0.00"}
-
-
-def test_lines_live_in_the_books_and_survive_an_export(ledger, book):
-    add(ledger, book, pay("1000.00", [line("Emergency", "500.00"), line("Special Home Maintenance", "500.00")]))
-    funds.create_move(
-        ledger, book, models.FundMoveIn(date=D(2026, 2, 4), from_fund="Unallocated", to_fund="Wedding", amount=usd("50.00"), note="Setting up")
+def test_budgets_and_goals_live_in_the_books(ledger, book):
+    funds.create(
+        ledger,
+        book,
+        models.FundIn(name="Escrow", description="The county's", muted=True, target=usd("6000.00")),
     )
     text = ledger.export(book)
-    assert 'funds: "Emergency +500.00 USD; Special Home Maintenance +500.00 USD"' in text
-    assert 'custom "fund" "Special Home Maintenance"' in text
-    assert 'custom "fund-move" "Unallocated" "Wedding" 50.00 USD' in text
-    assert 'note: "Setting up"' in text
-
+    assert re.search(r'custom "fund" "Groceries"\n  id: "\w+"\n  kind: "budget"', text)
+    assert 'custom "fund" "Escrow"' in text and "muted: TRUE" in text and 'description: "The county\'s"' in text
+    listing = {f.name: f for f in funds.listing(ledger, book).funds}
+    assert (listing["Groceries"].kind, listing["Emergency"].kind) == ("budget", "goal")
+    assert (listing["Escrow"].muted, listing["Escrow"].target.number) == (True, "6000.00")
+    with pytest.raises(FundRefused, match="a budget's target is on its amount"):
+        funds.create(ledger, book, models.FundIn(name="Fun", kind="budget", target=usd("100.00")))
+    unmuted = funds.patch(ledger, book, "escrow", models.FundPatch(updated_at=listing["Escrow"].updated_at, muted=False))
+    assert unmuted.muted is False and unmuted.target.number == "6000.00"
     copy = ledger.create_book(name="Copy", owner_id=USER, text=text).id
-    assert balances(ledger, copy) == balances(ledger, book)
-    [paycheck] = [t for t in ledger.transactions(copy) if t.narration == "Paycheck"]
-    assert [(f.fund, f.amount.number) for f in paycheck.funds] == [("Emergency", "500.00"), ("Special Home Maintenance", "500.00")]
-    assert "funds" not in paycheck.meta
-
-
-def test_rows_carry_their_lines(ledger, book):
-    [paycheck] = add(ledger, book, pay("1000.00", [line("Emergency", "400.00")]))
-    assert [(f.fund, f.amount.number) for f in ledger.journal(book).rows[0].funds] == [("Emergency", "400.00")]
-    rows = ledger.account_ledger(book, "Assets:Bank:PNC").rows
-    assert [f.fund for f in rows[0].funds] == ["Emergency"] and rows[0].id == paycheck
-    [compact] = [t for t in ledger.compact(book, None) if t.id == paycheck]
-    assert [f.amount.number for f in compact.funds] == ["400.00"]
-
-
-@pytest.mark.parametrize(
-    "transaction, problem",
-    [
-        (pay("1000.00", [line("Emergency", "-100.00")]), "money coming in goes to funds, not from them (Emergency)"),
-        (spend("100.00", [line("Emergency", "100.00")]), "money going out comes from funds, not to them (Emergency)"),
-        (pay("1000.00", [line("Emergency", "600.00"), line("Wedding", "600.00")]), "its funds get 1,200.00 USD, more than the 1,000.00 USD that came in"),
-        (spend("100.00", [line("Emergency", "-100.01")]), "its funds give 100.01 USD, more than the 100.00 USD that went out"),
-        (transfer("50.00", [line("Emergency", "60.00")]), "its funds get 60.00 USD, more than the 50.00 USD it moves"),
-        (transfer("50.00", [line("Emergency", "-60.00")]), "its funds give 60.00 USD, more than the 50.00 USD it moves"),
-        (pay("10.00", [line("Nowhere", "5.00")]), "there's no fund called Nowhere"),
-        (pay("10.00", [line("unallocated", "5.00")]), "Unallocated isn't a fund to choose: it's what isn't in one"),
-        (pay("10.00", [line("Emergency", "5.00"), line("emergency", "1.00")]), "Emergency is in it twice"),
-        (pay("10.00", [line("Emergency", "0.00")]), "Emergency's amount can't be 0"),
-        (pay("10.00", [models.FundLine(fund="Emergency", amount=models.Amount(number="5", currency="EUR"))]), "it moves no EUR (Emergency)"),
-    ],
-)
-def test_lines_that_dont_fit_are_refused(ledger, book, transaction, problem):
-    with pytest.raises(FundRefused) as refused:
-        add(ledger, book, transaction)
-    assert str(refused.value) == problem
-
-
-def test_a_transfer_can_take_from_one_fund_for_another(ledger, book):
-    add(ledger, book, pay("1000.00", [line("Emergency", "1000.00")]))
-    add(ledger, book, transfer("300.00", [line("Emergency", "-300.00"), line("Wedding", "300.00")]))
-    assert balances(ledger, book)["Emergency"] == "700.00"
-    assert balances(ledger, book)["Wedding"] == "300.00"
-    # Taking alone sends it back to Unallocated.
-    add(ledger, book, transfer("200.00", [line("Emergency", "-200.00")]))
-    assert balances(ledger, book)["Emergency"] == "500.00"
-
-
-def test_lines_are_named_as_their_funds_are(ledger, book):
-    [t] = add(ledger, book, pay("100.00", [line("  special   home maintenance ", "100.00")]))
-    assert ledger.transaction(book, t).funds[0].fund == "Special Home Maintenance"
-
-
-def test_a_fund_can_go_below_zero(ledger, book):
-    add(ledger, book, spend("120.00", [line("Wedding", "-120.00")]))
-    assert balances(ledger, book)["Wedding"] == "-120.00"
-
-
-def test_kinds_come_from_the_change_in_net_worth(ledger, book):
-    # A refund is money in: it can go back to the fund that paid.
-    refund = txn(D(2026, 2, 5), [("Assets:Bank:PNC", "40.00"), ("Expenses:Home", "-40.00")], [line("Special Home Maintenance", "40.00")])
-    # A trade is dollars out and shares in (Funds B): one fund can give the one and get the other.
-    buy = models.TransactionIn(
-        date=D(2026, 2, 6),
-        flag="*",
-        funds=[line("Wedding", "-3000.00"), models.FundLine(fund="Wedding", amount=models.Amount(number="10", currency="VTI"))],
-        postings=[
-            models.Posting(account="Assets:Brokerage:Cash", units=usd("-3000.00")),
-            models.Posting(
-                account="Assets:Brokerage:VTI",
-                units=models.Amount(number="10", currency="VTI"),
-                cost=models.Cost(number="300.00", currency="USD"),
-            ),
-        ],
-    )
-    # Paying a card is a transfer.
-    card = txn(D(2026, 2, 7), [("Assets:Bank:PNC", "-80.00"), ("Liabilities:Card", "80.00")], [line("Emergency", "80.00")])
-    add(ledger, book, refund, buy, card)
-    with pytest.raises(FundRefused):
-        add(ledger, book, txn(D(2026, 2, 7), [("Assets:Bank:PNC", "-80.00"), ("Liabilities:Card", "80.00")], [line("Emergency", "81.00")]))
-
-
-def test_only_changed_lines_are_checked(ledger, book):
-    [t] = add(ledger, book, transfer("100.00", [line("Emergency", "100.00")]))
-    current = ledger.transaction(book, t)
-    # Recategorized as spending, with its line kept: not checked, so not refused.
-    ledger.patch_transaction(
-        book,
-        t,
-        models.TransactionPatch(
-            updated_at=current.updated_at,
-            postings=[models.Posting(account="Assets:Bank:PNC", units=usd("-100.00")), models.Posting(account="Expenses:Food")],
-        ),
-    )
-    assert ledger.transaction(book, t).funds[0].fund == "Emergency"
-    # Changing the lines checks them.
-    version = ledger.transaction(book, t).updated_at
-    with pytest.raises(FundRefused):
-        ledger.patch_transaction(book, t, models.TransactionPatch(updated_at=version, funds=[line("Emergency", "50.00")]))
-    ledger.patch_transaction(book, t, models.TransactionPatch(updated_at=version, funds=[]))
-    assert ledger.transaction(book, t).funds is None
-
-
-def test_an_archived_fund_takes_no_new_lines_but_keeps_its_own(ledger, book):
-    [t] = add(ledger, book, pay("100.00", [line("Wedding", "100.00")]))
-    wedding = funds.get(ledger, book, "Wedding")
-    funds.archive(ledger, book, "Wedding", models.FundArchive(updated_at=wedding.updated_at, date=D(2026, 3, 1)))
-    with pytest.raises(FundRefused, match="Wedding is archived"):
-        add(ledger, book, pay("50.00", [line("Wedding", "50.00")]))
-    version = ledger.transaction(book, t).updated_at
-    ledger.patch_transaction(book, t, models.TransactionPatch(updated_at=version, funds=[line("Wedding", "60.00")]))
-
-
-def test_archiving_moves_whats_left(ledger, book):
-    add(ledger, book, pay("1000.00", [line("Wedding", "700.00"), line("Emergency", "300.00")]))
-    wedding = funds.get(ledger, book, "Wedding")
-    with pytest.raises(FundRefused, match="has entries up to 2026-02-03"):
-        funds.archive(ledger, book, "Wedding", models.FundArchive(updated_at=wedding.updated_at, date=D(2026, 2, 1)))
-    archived = funds.archive(
-        ledger, book, "Wedding", models.FundArchive(updated_at=wedding.updated_at, date=D(2026, 3, 1), to="emergency")
-    )
-    assert archived.archived == D(2026, 3, 1) and archived.value.number == "0.00"
-    assert balances(ledger, book)["Emergency"] == "1000.00"
-    assert [f.name for f in funds.listing(ledger, book).funds][-1] == "Wedding"  # archived ones last
-    entry = funds.history(ledger, book, "Wedding").entries[0]
-    assert (entry.kind, entry.other, entry.note, entry.amount.number) == ("move", "Emergency", "Archived", "-700.00")
-
-    back = funds.unarchive(ledger, book, "Wedding", models.FundVersion(updated_at=archived.updated_at))
-    assert back.archived is None
-
-
-def test_renaming_rewrites_every_line_and_move(ledger, book):
-    [t] = add(ledger, book, pay("100.00", [line("Wedding", "100.00")]))
-    move = funds.create_move(
-        ledger, book, models.FundMoveIn(date=D(2026, 3, 1), from_fund="Wedding", to_fund="Emergency", amount=usd("40.00"))
-    )
-    wedding = funds.get(ledger, book, "Wedding")
-    with pytest.raises(FundRefused, match="there's a fund called Emergency already"):
-        funds.rename(ledger, book, "Wedding", models.FundRename(to="EMERGENCY", updated_at=wedding.updated_at))
-    funds.rename(ledger, book, "Wedding", models.FundRename(to="The Wedding", updated_at=wedding.updated_at))
-
-    assert ledger.transaction(book, t).funds[0].fund == "The Wedding"
-    assert funds.history(ledger, book, "Emergency").entries[0].other == "The Wedding"
-    assert balances(ledger, book)["The Wedding"] == "60.00"
-    assert "Wedding" not in balances(ledger, book)
-    assert funds.history(ledger, book, "The Wedding").entries[0].id == move.id
-    # A change of case alone is a rename too.
-    renamed = funds.get(ledger, book, "the wedding")
-    funds.rename(ledger, book, "The Wedding", models.FundRename(to="the wedding", updated_at=renamed.updated_at))
-    assert ledger.transaction(book, t).funds[0].fund == "the wedding"
-
-
-def test_only_a_fund_with_no_history_is_deleted(ledger, book):
-    add(ledger, book, pay("100.00", [line("Wedding", "100.00")]))
-    with pytest.raises(FundRefused, match="Wedding has history: archive it instead"):
-        funds.delete(ledger, book, "Wedding", funds.get(ledger, book, "Wedding").updated_at)
-    funds.delete(ledger, book, "Emergency", funds.get(ledger, book, "Emergency").updated_at)
-    assert "Emergency" not in balances(ledger, book)
-
-
-def test_a_funds_history_runs_newest_first(ledger, book):
-    add(ledger, book, pay("1000.00", [line("Emergency", "1000.00")]))
-    add(ledger, book, spend("150.00", [line("Emergency", "-150.00")]))
-    funds.create_move(
-        ledger, book, models.FundMoveIn(date=D(2026, 3, 1), from_fund="Emergency", to_fund="Unallocated", amount=usd("50.00"), note="Too much")
-    )
-    history = funds.history(ledger, book, "emergency")
-    assert history.fund.name == "Emergency"
-    # Dated: the repair (Feb 2) before the paycheck (Feb 3), so Emergency dipped below zero first.
-    assert [(e.kind, e.amount.number, e.balance.number) for e in history.entries] == [
-        ("move", "-50.00", "800.00"),
-        ("transaction", "1000.00", "850.00"),
-        ("transaction", "-150.00", "-150.00"),
-    ]
-    assert (history.entries[0].other, history.entries[0].note) == ("Unallocated", "Too much")
-    assert (history.entries[1].payee, history.entries[1].narration) == ("Acme", "Paycheck")
-
-
-def test_moves_are_checked_and_edited_by_version(ledger, book):
-    def move(frm, to, number="10.00"):
-        return models.FundMoveIn(date=D(2026, 3, 1), from_fund=frm, to_fund=to, amount=usd(number))
-
-    with pytest.raises(FundRefused, match="a move goes from one fund to another"):
-        funds.create_move(ledger, book, move("Emergency", "emergency"))
-    with pytest.raises(FundRefused, match="a move's amount is more than 0"):
-        funds.create_move(ledger, book, move("Emergency", "Wedding", "-5.00"))
-    with pytest.raises(FundRefused, match="there's no fund called Nope"):
-        funds.create_move(ledger, book, move("Nope", "Wedding"))
-
-    made = funds.create_move(ledger, book, move("unallocated", "wedding"))
-    assert (made.from_fund, made.to_fund) == ("Unallocated", "Wedding")
-    changed = funds.patch_move(ledger, book, made.id, models.FundMovePatch(updated_at=made.updated_at, amount=usd("25.00")))
-    assert balances(ledger, book)["Wedding"] == "25.00"
-    funds.delete_move(ledger, book, made.id, changed.updated_at)
-    assert balances(ledger, book)["Wedding"] == "0.00"
+    assert {f.name: f.kind for f in funds.listing(ledger, copy).funds} == {f.name: f.kind for f in listing.values()}
 
 
 def test_names_are_checked(ledger, book):
@@ -331,22 +114,257 @@ def test_names_are_checked(ledger, book):
             funds.create(ledger, book, models.FundIn(name=bad))
         assert str(refused.value) == problem
     with pytest.raises(FundRefused, match="at most 60 characters"):
-        fundlines.valid_name("x" * 61)
-    made = funds.create(
+        fundbook.valid_name("x" * 61)
+    made = funds.create(ledger, book, models.FundIn(name="  Special  Home Improvement ", target=usd("20000.00")))
+    assert (made.name, made.kind, made.target.number) == ("Special Home Improvement", "goal", "20000.00")
+
+
+def test_a_splits_fund_says_who_pays_and_lives_in_the_books(ledger, book):
+    [t] = add(ledger, book, spend("40.00", "  emergency "))
+    assert [p.fund for p in ledger.transaction(book, t).postings] == [None, "Emergency"]
+    assert '    fund: "Emergency"' in ledger.export(book)
+    # Emergency paid it, and Unallocated covered it that day (it held nothing).
+    assert balances(ledger, book) == {"Unallocated": "14960.00"}
+    assert [(e.kind, e.amount.number) for e in funds.history(ledger, book, "Emergency").entries] == [
+        ("cover", "40.00"),
+        ("transaction", "-40.00"),
+    ]
+    add(ledger, book, sweep(("Emergency", "1000.00"), ("Wedding", "500.00")))
+    add(ledger, book, spend("60.00", "Emergency", day=D(2026, 2, 4)))
+    assert balances(ledger, book) == {"Emergency": "940.00", "Wedding": "500.00", "Unallocated": "13460.00"}
+
+
+@pytest.mark.parametrize(
+    "transaction, problem",
+    [
+        (spend("10.00", "Nowhere"), "there's no fund called Nowhere"),
+        (
+            txn(D(2026, 2, 2), [posting("Assets:IRA", "-10.00", "Wedding"), posting("Expenses:Haircuts")]),
+            "Assets:IRA belongs to Retirement, so its splits are Retirement's: name a fund on what it pays for instead",
+        ),
+        (
+            txn(
+                D(2026, 2, 2),
+                [posting("Assets:Bank:Checking", "-300.00"), posting("Assets:Brokerage:VTI", "1", "Groceries", "VTI")],
+            ),
+            "Groceries is a budget: it holds USD only",
+        ),
+    ],
+)
+def test_a_splits_fund_is_checked(ledger, book, transaction, problem):
+    link(ledger, book, "Assets:IRA", "Retirement")
+    with pytest.raises(FundRefused) as refused:
+        add(ledger, book, transaction)
+    assert str(refused.value) == problem
+
+
+def test_only_a_changed_splits_fund_is_checked(ledger, book):
+    [t] = add(ledger, book, spend("40.00", "Wedding"))
+    wedding = funds.get(ledger, book, "Wedding")
+    funds.archive(ledger, book, "Wedding", models.FundArchive(updated_at=wedding.updated_at, date=D(2026, 3, 1)))
+    with pytest.raises(FundRefused, match="Wedding is archived"):
+        add(ledger, book, spend("10.00", "Wedding"))
+    current = ledger.transaction(book, t)
+    ledger.patch_transaction(book, t, models.TransactionPatch(updated_at=current.updated_at, narration="Haircut"))
+    # Naming Unallocated is allowed, and an owned account's split may name its own owner.
+    link(ledger, book, "Assets:IRA", "Retirement")
+    add(ledger, book, spend("5.00", "unallocated"))
+    add(ledger, book, txn(D(2026, 2, 2), [posting("Assets:IRA", "-1.00", "Retirement"), posting("Expenses:Haircuts")]))
+    assert ledger.transactions(book)[-1].postings[1].fund is None
+
+
+def test_belonging_follows_the_kind(ledger, book):
+    for account, fund, problem in [
+        ("Expenses:Groceries", "Emergency", "Emergency is a goal: an expense account belongs to a budget"),
+        ("Assets:Bank:Savings", "Groceries", "Groceries is a budget: only an expense account belongs to one"),
+        ("Income:Salary", "Baby", "Baby is a budget: only an expense account belongs to one"),
+        ("Equity:Opening-Balances", "Emergency", "an equity account doesn't belong to a fund"),
+        ("Assets:Nowhere", "Emergency", "there's no account called Assets:Nowhere"),
+        ("Assets:Bank:Savings", "Nope", "there's no fund called Nope"),
+    ]:
+        with pytest.raises(FundRefused) as refused:
+            link(ledger, book, account, fund)
+        assert str(refused.value) == problem
+    made = link(ledger, book, "Expenses:Groceries", "groceries")
+    assert (made.account, made.fund) == ("Expenses:Groceries", "Groceries")
+    assert link(ledger, book, "Income:Dividends", "unallocated").fund == "Unallocated"
+    assert 'custom "fund-account" Expenses:Groceries "Groceries"' in ledger.export(book)
+
+
+def test_an_account_joining_a_fund_brings_its_balance_and_says_so_first(ledger, book):
+    preview = funds.preview_link(
+        ledger, book, models.FundAccountPreview(account="Assets:IRA", fund="Retirement", date=D(2026, 2, 1))
+    )
+    assert [(c.fund, c.value.number) for c in preview.changes] == [("Retirement", "5000.00"), ("Unallocated", "-5000.00")]
+    assert preview.problem is None
+    made = link(ledger, book, "Assets:IRA", "Retirement", D(2026, 2, 1))
+    add(ledger, book, txn(D(2026, 2, 5), [posting("Assets:Bank:Checking", "-500.00"), posting("Assets:IRA", "500.00")]))
+    assert balances(ledger, book) == {"Retirement": "5500.00", "Unallocated": "9500.00"}
+    retirement = funds.get(ledger, book, "Retirement")
+    assert retirement.accounts == ["Assets:IRA"]
+    history = funds.history(ledger, book, "Retirement").entries
+    assert [(e.kind, e.amount.number, e.other) for e in history] == [
+        ("transaction", "500.00", None),
+        ("joined", "5000.00", "Assets:IRA"),
+    ]
+    # Leaving gives it back, from the day it left.
+    funds.create_link(ledger, book, models.FundAccountIn(account="Assets:IRA", fund=None, date=D(2026, 2, 20)))
+    assert balances(ledger, book) == {"Unallocated": "15000.00"}
+    funds.delete_link(ledger, book, made.id, funds.listing(ledger, book).owners[0].updated_at)
+    assert [o.date for o in funds.listing(ledger, book).owners] == [D(2026, 2, 20)]
+
+
+def test_the_nearest_link_up_the_tree_wins_and_unallocated_keeps_a_subtree_out(ledger, book):
+    link(ledger, book, "Expenses:Baby", "Baby")
+    link(ledger, book, "Expenses:Groceries", "Groceries")
+    funds.create(ledger, book, models.FundIn(name="Toys", kind="budget"))
+    link(ledger, book, "Expenses:Baby:Toys", "Toys")
+    for fund in ("Toys", "Groceries"):
+        funds.create_move(ledger, book, models.FundMoveIn(date=D(2026, 2, 1), from_fund="Unallocated", to_fund=fund, amount=usd("100.00")))
+    add(ledger, book, spend("30.00", account="Expenses:Baby:Toys"), spend("20.00", account="Expenses:Groceries"))
+    assert balances(ledger, book) == {"Groceries": "80.00", "Toys": "70.00", "Unallocated": "14800.00"}
+    funds.patch_link(
         ledger,
         book,
-        models.FundIn(name="  Special  Home Improvement ", description="The kitchen", target=usd("20000.00")),
+        next(o for o in funds.listing(ledger, book).owners if o.account == "Expenses:Baby:Toys").id,
+        models.FundAccountPatch(
+            updated_at=next(o for o in funds.listing(ledger, book).owners if o.account == "Expenses:Baby:Toys").updated_at,
+            fund="Unallocated",
+        ),
     )
-    assert (made.name, made.description, made.target.number) == ("Special Home Improvement", "The kitchen", "20000.00")
-    patched = funds.patch(ledger, book, made.name, models.FundPatch(updated_at=made.updated_at, target=None))
-    assert patched.target is None and patched.description == "The kitchen"
+    assert balances(ledger, book) == {"Groceries": "80.00", "Toys": "100.00", "Unallocated": "14770.00"}
 
 
-def test_a_fund_only_used_is_listed(ledger):
-    text = TEXT + '2026-02-01 * "Gift"\n  funds: "Rainy Day +100.00 USD"\n  Assets:Bank:PNC  100.00 USD\n  Income:Salary\n'
-    book = ledger.create_book(name="Imported", owner_id=USER, text=text).id
-    [rainy] = funds.listing(ledger, book).funds
-    assert (rainy.name, rainy.value.number, rainy.created, rainy.updated_at) == ("Rainy Day", "100.00", None, None)
+def test_where_unallocated_sits(ledger, book):
+    link(ledger, book, "Assets:IRA", "Retirement")
+    add(ledger, book, sweep(("Emergency", "2000.00")))
+    add(ledger, book, txn(D(2026, 2, 4), [posting("Liabilities:Card", "-300.00"), posting("Expenses:Haircuts")]))
+    listing = funds.listing(ledger, book, D(2026, 3, 1))
+    assert {p.account: p.value.number for p in listing.pooled} == {
+        "Assets:Bank": "10000.00",
+        "Liabilities:Card": "-300.00",
+    }
+    assert (listing.set_aside.number, listing.unallocated.number) == ("2000.00", "7700.00")
+    assert listing.net_worth.number == "14700.00"
+
+
+def test_renaming_rewrites_splits_moves_links_and_budget_versions(ledger, book):
+    [t] = add(ledger, book, spend("10.00", "Baby"))
+    link(ledger, book, "Expenses:Baby", "Baby")
+    funds.put_budget(ledger, book, "Baby", models.FundBudgetIn(start=D(2026, 1, 1), amount="100", unit="month"))
+    funds.put_budget(
+        ledger, book, "Groceries", models.FundBudgetIn(start=D(2026, 1, 1), amount="100", unit="month", leftover="Baby")
+    )
+    funds.create_move(ledger, book, models.FundMoveIn(date=D(2026, 2, 5), from_fund="Baby", to_fund="Emergency", amount=usd("5.00")))
+    baby = funds.get(ledger, book, "Baby")
+    with pytest.raises(FundRefused, match="there's a fund called Emergency already"):
+        funds.rename(ledger, book, "Baby", models.FundRename(to="EMERGENCY", updated_at=baby.updated_at))
+    funds.rename(ledger, book, "Baby", models.FundRename(to="Little One", updated_at=baby.updated_at))
+    assert ledger.transaction(book, t).postings[1].fund == "Little One"
+    listing = funds.listing(ledger, book, D(2026, 3, 1))
+    assert [o.fund for o in listing.owners] == ["Little One"]
+    assert {(b.fund, b.leftover) for b in listing.budgets} == {("Little One", None), ("Groceries", "Little One")}
+    assert funds.history(ledger, book, "Emergency").entries[0].other == "Little One"
+    assert "Baby" not in {f.name for f in listing.funds}
+
+
+def test_archiving_moves_whats_left_and_waits_for_its_accounts(ledger, book):
+    add(ledger, book, sweep(("Wedding", "700.00")))
+    wedding = funds.get(ledger, book, "Wedding")
+    with pytest.raises(FundRefused, match="has entries up to 2026-02-03"):
+        funds.archive(ledger, book, "Wedding", models.FundArchive(updated_at=wedding.updated_at, date=D(2026, 2, 1)))
+    funds.create(ledger, book, models.FundIn(name="Car"))
+    made = link(ledger, book, "Assets:Bank:Savings", "Car", D(2026, 2, 10))
+    car = funds.get(ledger, book, "Car")
+    with pytest.raises(FundRefused, match="Assets:Bank:Savings belongs to Car: give them another fund, or none, first"):
+        funds.archive(ledger, book, "Car", models.FundArchive(updated_at=car.updated_at))
+    funds.delete_link(ledger, book, made.id, made.updated_at)
+    archived = funds.archive(
+        ledger, book, "Wedding", models.FundArchive(updated_at=wedding.updated_at, date=D(2026, 3, 1), to="emergency")
+    )
+    assert archived.archived == D(2026, 3, 1) and archived.value.number == "0.00"
+    assert balances(ledger, book)["Emergency"] == "700.00"
+    assert [f.name for f in funds.listing(ledger, book).funds][-1] == "Wedding"  # archived ones last
+    entry = funds.history(ledger, book, "Wedding").entries[0]
+    assert (entry.kind, entry.other, entry.note, entry.amount.number) == ("move", "Emergency", "Archived", "-700.00")
+    back = funds.unarchive(ledger, book, "Wedding", models.FundVersion(updated_at=archived.updated_at))
+    assert back.archived is None
+
+
+def test_only_a_fund_with_no_history_is_deleted(ledger, book):
+    add(ledger, book, spend("10.00", "Wedding"))
+    with pytest.raises(FundRefused, match="Wedding has history: archive it instead"):
+        funds.delete(ledger, book, "Wedding", funds.get(ledger, book, "Wedding").updated_at)
+    funds.put_budget(ledger, book, "Baby", models.FundBudgetIn(start=D(2026, 1, 1), amount="0", unit="month"))
+    funds.delete(ledger, book, "Emergency", funds.get(ledger, book, "Emergency").updated_at)
+    assert "Emergency" not in {f.name for f in funds.listing(ledger, book).funds}
+
+
+def test_a_funds_history_runs_newest_first(ledger, book):
+    add(ledger, book, sweep(("Emergency", "1000.00")), spend("150.00", "Emergency"))
+    funds.create_move(
+        ledger,
+        book,
+        models.FundMoveIn(date=D(2026, 3, 1), from_fund="Emergency", to_fund="Unallocated", amount=usd("50.00"), note="Too much"),
+    )
+    history = funds.history(ledger, book, "emergency")
+    assert history.fund.name == "Emergency"
+    # The repair (Feb 2) came before the savings (Feb 3): Unallocated covered it that day.
+    assert [(e.kind, e.reads, e.amount.number, e.balance.number) for e in history.entries] == [
+        ("move", None, "-50.00", "950.00"),
+        ("transaction", "moved", "1000.00", "1000.00"),
+        ("cover", None, "150.00", "0.00"),
+        ("transaction", "spent", "-150.00", "-150.00"),
+    ]
+    assert (history.entries[0].other, history.entries[0].note) == ("Unallocated", "Too much")
+
+
+def test_moves_are_checked_and_edited_by_version(ledger, book):
+    def move(frm, to, number="10.00", currency="USD"):
+        return models.FundMoveIn(
+            date=D(2026, 3, 1), from_fund=frm, to_fund=to, amount=models.Amount(number=number, currency=currency)
+        )
+
+    with pytest.raises(FundRefused, match="a move goes from one fund to another"):
+        funds.create_move(ledger, book, move("Emergency", "emergency"))
+    with pytest.raises(FundRefused, match="a move's amount is more than 0"):
+        funds.create_move(ledger, book, move("Emergency", "Wedding", "-5.00"))
+    with pytest.raises(FundRefused, match="there's no fund called Nope"):
+        funds.create_move(ledger, book, move("Nope", "Wedding"))
+    add(ledger, book, txn(D(2026, 2, 1), [posting("Assets:Bank:Checking", "-300.00"), posting("Assets:Brokerage:VTI", "1", currency="VTI")]))
+    with pytest.raises(FundRefused, match="Groceries is a budget: it holds USD only"):
+        funds.create_move(ledger, book, move("Unallocated", "Groceries", "1", "VTI"))
+
+    made = funds.create_move(ledger, book, move("unallocated", "wedding"))
+    assert (made.from_fund, made.to_fund) == ("Unallocated", "Wedding")
+    with pytest.raises(StaleVersion):
+        funds.patch_move(ledger, book, made.id, models.FundMovePatch(updated_at="stale", amount=usd("25.00")))
+    changed = funds.patch_move(ledger, book, made.id, models.FundMovePatch(updated_at=made.updated_at, amount=usd("25.00")))
+    assert balances(ledger, book)["Wedding"] == "25.00"
+    funds.delete_move(ledger, book, made.id, changed.updated_at)
+    assert "Wedding" not in balances(ledger, book)
+
+
+def test_rows_and_the_stream_say_what_each_transaction_does_to_funds(ledger, book):
+    link(ledger, book, "Expenses:Groceries", "Groceries")
+    [swept] = add(ledger, book, sweep(("Emergency", "1000.00"), ("Wedding", "200.00")))
+    [receipt] = add(
+        ledger,
+        book,
+        txn(
+            D(2026, 2, 4),
+            [posting("Liabilities:Card", "-100.00"), posting("Expenses:Groceries", "60.00"), posting("Expenses:Haircuts", "40.00")],
+        ),
+    )
+    rows = {r.id: r for r in ledger.account_ledger(book, "Assets:Bank:Checking").rows}
+    assert [(f.fund, f.amount.number) for f in rows[swept].funds] == [("Emergency", "1000.00"), ("Wedding", "200.00")]
+    assert [(f.fund, f.amount.number) for f in ledger.journal(book).rows[0].funds] == [("Groceries", "-60.00")]
+    [compact] = [t for t in ledger.compact(book, None) if t.id == receipt]
+    assert [[(s.fund, s.amount.number) for s in p.funds] for p in compact.postings] == [
+        [],
+        [("Groceries", "60.00")],
+        [("Unallocated", "40.00")],
+    ]
 
 
 def test_funds_over_http_by_role(ledger):
@@ -359,62 +377,72 @@ def test_funds_over_http_by_role(ledger):
 
     assert writer.post(f"{base}/funds", json={"name": "Emergency"}).status_code == 403
     made = manager.post(f"{base}/funds", json={"name": "Emergency", "target": {"number": "5000.00", "currency": "USD"}})
-    assert made.status_code == 201
-    paycheck = {
+    assert made.status_code == 201 and made.json()["kind"] == "goal"
+    assert manager.post(f"{base}/funds", json={"name": "Groceries", "kind": "budget"}).status_code == 201
+    a_link = {"account": "Expenses:Groceries", "fund": "Groceries", "date": "2026-01-01"}
+    assert writer.post(f"{base}/fund-accounts", json=a_link).status_code == 403
+    assert writer.post(f"{base}/fund-accounts/preview", json=a_link).status_code == 200
+    assert manager.post(f"{base}/fund-accounts", json=a_link).status_code == 201
+    swept = {
         "date": "2026-02-03",
         "flag": "*",
-        "narration": "Paycheck",
-        "funds": [{"fund": "Emergency", "amount": {"number": "600.00", "currency": "USD"}}],
+        "narration": "Savings",
         "postings": [
-            {"account": "Assets:Bank:PNC", "units": {"number": "1000.00", "currency": "USD"}},
-            {"account": "Income:Salary"},
+            {"account": "Assets:Bank:Checking", "units": {"number": "-600.00", "currency": "USD"}},
+            {"account": "Assets:Bank:Savings", "units": {"number": "600.00", "currency": "USD"}, "fund": "Emergency"},
         ],
     }
-    assert writer.post(f"{base}/transactions", json=paycheck).status_code == 201
-    too_much = {**paycheck, "funds": [{"fund": "Emergency", "amount": {"number": "1600.00", "currency": "USD"}}]}
-    refused = writer.post(f"{base}/transactions", json=too_much)
-    assert refused.status_code == 422 and "more than the 1,000.00 USD that came in" in refused.json()["detail"]
+    assert writer.post(f"{base}/transactions", json=swept).status_code == 201
+    nowhere = {**swept, "postings": [swept["postings"][0], {**swept["postings"][1], "fund": "Nowhere"}]}
+    refused = writer.post(f"{base}/transactions", json=nowhere)
+    assert refused.status_code == 422 and refused.json()["detail"] == "there's no fund called Nowhere"
     moved = writer.post(
         f"{base}/fund-moves",
         json={"date": "2026-02-04", "from_fund": "Emergency", "to_fund": "Unallocated", "amount": {"number": "100.00", "currency": "USD"}},
     )
     assert moved.status_code == 201
 
-    listing = writer.get(f"{base}/funds").json()
-    assert [(f["name"], f["value"]["number"]) for f in listing["funds"]] == [("Emergency", "500.00")]
-    assert (listing["net_worth"]["number"], listing["unallocated"]["number"]) == ("11000.00", "10500.00")
+    listing = writer.get(f"{base}/funds", params={"on": "2026-03-01"}).json()
+    assert [(f["name"], f["value"]["number"]) for f in listing["funds"]] == [("Emergency", "500.00"), ("Groceries", "0.00")]
+    assert (listing["net_worth"]["number"], listing["unallocated"]["number"]) == ("15000.00", "14500.00")
+    assert listing["owners"][0]["account"] == "Expenses:Groceries"
+    assert writer.get(f"{base}/funds/covers").json() == []
     history = writer.get(f"{base}/funds/Emergency/entries").json()
     assert [e["kind"] for e in history["entries"]] == ["move", "transaction"]
     version = made.json()["updated_at"]
+    assert writer.patch(f"{base}/funds/Emergency", json={"muted": True, "updated_at": version}).status_code == 403
     assert writer.post(f"{base}/funds/Emergency/rename", json={"to": "Rainy", "updated_at": version}).status_code == 403
     assert manager.post(f"{base}/funds/Emergency/rename", json={"to": "Rainy", "updated_at": version}).status_code == 200
     assert writer.get(f"{base}/funds/Nothing/entries").status_code == 404
 
 
-def test_lines_and_moves_are_backfilled_for_books_from_before_migration_13(tmp_path):
-    from ledger.store import Store
+def test_old_fund_lines_default_funds_and_budget_false_are_not_read(ledger):
+    text = TEXT + """2026-01-01 custom "fund" "Rainy Day"
+2026-01-01 custom "fund-default" Assets:IRA "Rainy Day"
+2026-02-01 * "Gift"
+  funds: "Rainy Day +100.00 USD"
+  budget: FALSE
+  Assets:Bank:Checking  100.00 USD
+  Income:Salary
+"""
+    book = ledger.create_book(name="Imported", owner_id=USER, text=text).id
+    listing = funds.listing(ledger, book, D(2026, 3, 1))
+    assert [(f.name, f.value.number) for f in listing.funds] == [("Rainy Day", "0.00")]
+    [gift] = [t for t in ledger.transactions(book) if t.narration == "Gift"]
+    assert "funds" not in gift.meta and "budget" not in gift.meta
+    # Left in the text unseen, and dropped when it's next saved.
+    ledger.patch_transaction(book, gift.id, models.TransactionPatch(updated_at=gift.updated_at, narration="A gift"))
+    assert "funds:" not in ledger.export(book) and "budget: FALSE" not in ledger.export(book)
 
-    path = tmp_path / "old.sqlite"
-    conn = sqlite3.connect(path)
-    for statement in [s for m in migrations.MIGRATIONS[:12] for s in m if isinstance(s, str)]:
-        conn.execute(statement)
-    conn.execute("PRAGMA user_version = 12")
-    stamp = migrations.now()
-    conn.execute("INSERT INTO book (id, header, seq, created_at, updated_at) VALUES ('b', '', 1, ?, ?)", (stamp, stamp))
-    for i, (directive_id, kind, text) in enumerate(
-        [
-            ("t1", "transaction", '2024-01-01 * "Pay"\n  id: "t1"\n  funds: "A +5.00 USD; B +1.00 USD"\n  Assets:A  6 USD\n  Income:B\n'),
-            ("m1", "custom", '2024-01-02 custom "fund-move" "A" "Unallocated" 2.00 USD\n  id: "m1"\n'),
-        ]
-    ):
-        conn.execute(
-            "INSERT INTO directive (id, book_id, date, kind, flag, ordinal, text, seq, created_at, updated_at)"
-            " VALUES (?, 'b', '2024-01-01', ?, '*', ?, ?, 1, ?, ?)",
-            (directive_id, kind, i + 1, text, stamp, stamp),
-        )
+
+def test_migration_16_fills_in_each_postings_fund_and_weight(ledger, tmp_path):
+    book = ledger.create_book(name="Ours", owner_id=USER, text=TEXT).id
+    funds.create(ledger, book, models.FundIn(name="Emergency"))
+    [t] = add(ledger, book, spend("12.50", "Emergency"))
+    conn = sqlite3.connect(ledger.store._path)
+    conn.execute("UPDATE posting SET fund = NULL, weight = NULL, weight_currency = NULL")
+    migrations._backfill_posting_funds(conn)
     conn.commit()
+    rows = conn.execute("SELECT fund, weight, weight_currency FROM posting WHERE directive_id = ? ORDER BY idx", (t,)).fetchall()
     conn.close()
-
-    store = Store(str(path))
-
-    assert sorted((r["fund"], r["amount"]) for r in store.fund_lines("b")) == [("A", "-2.00"), ("A", "5.00"), ("B", "1.00")]
+    assert rows == [(None, "-12.50", "USD"), ("Emergency", "12.50", "USD")]
