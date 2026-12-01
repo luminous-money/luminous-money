@@ -315,13 +315,6 @@ export const api = {
       })
     ),
 
-  async deleteFund(book_id: string, name: string, updated_at: string) {
-    const { response, error } = await ledger.DELETE("/api/ledger/v1/books/{book_id}/funds/{name}", {
-      params: { path: { book_id, name }, query: { updated_at } },
-    });
-    if (!response.ok) throw new ApiError(response.status, describe(error) ?? "couldn't delete it");
-  },
-
   /** Move money from one fund to another (either can be Unallocated): no account changes. */
   moveFunds: (book_id: string, body: FundMoveIn): Promise<FundMove> =>
     unwrap(

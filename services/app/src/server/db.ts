@@ -1478,23 +1478,41 @@ export class AppDb {
    * templates that name it, and its stars. One transaction.
    */
   renameFund(book: string, old: string, renamed: string): void {
+    this.followFund(book, old, renamed);
+  }
+
+  /**
+   * Forget a fund deleted in the ledger: the rules that name it name none, schedules' templates'
+   * splits lose it, and its stars go. One transaction.
+   */
+  forgetFund(book: string, name: string): void {
+    this.followFund(book, name, null);
+  }
+
+  private followFund(book: string, old: string, renamed: string | null): void {
     transaction(this.db, () => {
       const stamp = now();
       this.db
         .prepare("UPDATE category_rule SET fund = ?, updated_at = ? WHERE book_id = ? AND fund = ?")
         .run(renamed, stamp, book, old);
-      this.db
-        .prepare("UPDATE fund_star SET fund = ?, updated_at = ? WHERE book_id = ? AND fund = ?")
-        .run(renamed, stamp, book, old);
+      if (renamed === null)
+        this.db.prepare("DELETE FROM fund_star WHERE book_id = ? AND fund = ?").run(book, old);
+      else
+        this.db
+          .prepare("UPDATE fund_star SET fund = ?, updated_at = ? WHERE book_id = ? AND fund = ?")
+          .run(renamed, stamp, book, old);
       const rows = this.db
         .prepare("SELECT id, template FROM schedule WHERE book_id = ?")
         .all(book) as { id: string; template: string }[];
       for (const r of rows) {
         const template = JSON.parse(r.template) as TransactionTemplate;
         if (!template.postings.some((p) => p.fund === old)) continue;
-        template.postings = template.postings.map((p) =>
-          p.fund === old ? { ...p, fund: renamed } : p
-        );
+        template.postings = template.postings.map((p) => {
+          if (p.fund !== old) return p;
+          if (renamed !== null) return { ...p, fund: renamed };
+          const { fund: _gone, ...rest } = p;
+          return rest;
+        });
         this.db
           .prepare("UPDATE schedule SET template = ?, updated_at = ? WHERE id = ?")
           .run(JSON.stringify(template), stamp, r.id);

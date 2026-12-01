@@ -39,6 +39,7 @@ import {
   receipts,
   reconciling,
   renameFund,
+  deleteFund,
   systemApi,
   type LinkRequest,
   type BookInfo,
@@ -490,12 +491,16 @@ export const useFundHistory = (book: string, name: string) =>
     queryFn: () => api.fundHistory(book, name),
   });
 
-/** A change to funds: everything about the book is refreshed after it. */
-function useFundChange<A, R>(book: string, fn: (args: A) => Promise<R>) {
+/** A change to funds: everything about the book is refreshed after it. With `settle`, it's
+ * pending until what's on screen has been read again (a form that holds until it shows). */
+function useFundChange<A, R>(book: string, fn: (args: A) => Promise<R>, settle = false) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: () => void client.invalidateQueries({ queryKey: keys.book(book) }),
+    onSuccess: async () => {
+      const refreshed = client.invalidateQueries({ queryKey: keys.book(book) });
+      if (settle) await refreshed;
+    },
   });
 }
 
@@ -523,7 +528,7 @@ export const useUnarchiveFund = (book: string) =>
   );
 export const useDeleteFund = (book: string) =>
   useFundChange(book, ({ name, updated_at }: { name: string; updated_at: string }) =>
-    api.deleteFund(book, name, updated_at)
+    deleteFund(book, name, updated_at)
   );
 export const useMoveFunds = (book: string) =>
   useFundChange(book, (m: FundMoveIn) => api.moveFunds(book, m));
@@ -567,7 +572,7 @@ export function useDismissNotification(book: string) {
 
 /** Belongs-to (managers): made, changed and deleted. */
 export const useCreateLink = (book: string) =>
-  useFundChange(book, (d: FundAccountIn) => api.createLink(book, d));
+  useFundChange(book, (d: FundAccountIn) => api.createLink(book, d), true);
 export const usePatchLink = (book: string) =>
   useFundChange(book, ({ id, patch }: { id: string; patch: FundAccountPatch }) =>
     api.patchLink(book, id, patch)

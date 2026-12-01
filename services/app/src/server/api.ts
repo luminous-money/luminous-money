@@ -1050,6 +1050,26 @@ export function createApi({
     }
   });
 
+  /** Delete a fund and every mention of it: in the ledger, then the rules, schedules and stars
+   * that name it here. */
+  api.delete("/books/:book/funds/:fund", async (c) => {
+    const { book, fund } = c.req.param();
+    const updated_at = c.req.query("updated_at");
+    if (!updated_at) return c.json({ detail: "send the updated_at you read" }, 422);
+    try {
+      const ledger = ledgerFor(c.get("user"));
+      const wanted = fund.toLowerCase();
+      const name = (await ledger.funds(book)).funds.find(
+        (f) => f.name.toLowerCase() === wanted
+      )?.name;
+      await ledger.deleteFund(book, fund, updated_at);
+      db.forgetFund(book, name ?? fund);
+      return c.json({ deleted: name ?? fund });
+    } catch (error) {
+      return c.json(...ledgerStatus(error));
+    }
+  });
+
   api.post("/books/:book/accounts/:account/archive", (c) =>
     accountChange(c, async (ledger, book, account) => {
       const body = (await c.req.json().catch(() => ({}))) as {

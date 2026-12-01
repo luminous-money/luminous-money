@@ -101,8 +101,9 @@ function grouped(entries: FundEntry[]): FundEntry[][] {
  * (each holding's price and value); a budget's period (spent, left, what rolled over, any cover)
  * and Budget… to change it; the accounts it owns (belongs to, with Add… for managers); Move money
  * (from or to it); for managers Settings (name, description, target, muted), Archive… (where
- * what's left goes, and when; once it owns no accounts) or Unarchive, and Delete (only with no
- * history); and its history, newest first, with a running balance per commodity: transactions,
+ * what's left goes, and when; once it owns no accounts) or Unarchive, and Delete (a goal's at
+ * once, taking every mention of it, what it held left Unallocated's; a budget's only with no
+ * history, after asking); and its history, newest first, with a running balance per commodity: transactions,
  * moves, refills, what was left at a period's end, covers, accounts joining. A transaction opens
  * its page; a move opens to change or delete it.
  */
@@ -175,132 +176,135 @@ export function FundPage({ book, name }: { book: string; name: string }) {
       {history.error && !missing && <p className="card error">{explain(history.error)}</p>}
 
       {fund && (
-        <section className="card fund-head" aria-label="Balance">
-          <div className="account-card-top">
-            <span className="muted small">
-              {fund.archived ? `Archived ${formatDay(fund.archived)}` : "Balance"}
-            </span>
-            <span className={`balance${isNegative(fund.value.number) ? " negative" : ""}`}>
-              {money(fund.value)}
-            </span>
-          </div>
-          <TargetProgress fund={fund} />
-          {fund.holdings.some((h) => h.amount.currency !== fund.value.currency) && (
-            <table className="fund-holdings-table" aria-label="Holdings">
-              <thead>
-                <tr>
-                  <th>Holds</th>
-                  <th className="num">Price</th>
-                  <th className="num">Value</th>
-                </tr>
-              </thead>
-              <tbody>
-                {fund.holdings.map((h) => (
-                  <tr key={h.amount.currency}>
-                    <td className={isNegative(h.amount.number) ? "negative" : undefined}>
-                      {isMoney(h.amount.currency) && h.amount.currency === fund.value.currency
-                        ? `Cash ${money(h.amount)}`
-                        : money(h.amount)}
-                    </td>
-                    <td className="num muted small">
-                      {h.price ? (
-                        <>
-                          {money(h.price)}
-                          {h.price_date && <span> · {formatDay(h.price_date)}</span>}
-                        </>
-                      ) : (
-                        ""
-                      )}
-                    </td>
-                    <td className="num">{h.value ? money(h.value) : "no price"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {budget && line && <BudgetGlance line={line} />}
-          {budget && !line && !fund.archived && (
-            <p className="small muted">No amount now: it doesn&apos;t refill.</p>
-          )}
-          {(canWrite || canManage) && (
-            <div className="actions fund-actions">
-              {canWrite && !fund.archived && (
-                <button type="button" onClick={() => setDialog({ kind: "move" })}>
-                  Move money
-                </button>
-              )}
-              {canManage && declared && budget && !fund.archived && (
-                <button type="button" onClick={() => setDialog({ kind: "budget" })}>
-                  Budget…
-                </button>
-              )}
-              {canManage && declared && (
-                <button type="button" onClick={() => setDialog({ kind: "settings" })}>
-                  Settings
-                </button>
-              )}
-              {canManage && declared && !fund.archived && (
-                <button type="button" onClick={() => setDialog({ kind: "archive" })}>
-                  Archive…
-                </button>
-              )}
-              {canManage && declared && fund.archived && (
-                <button
-                  type="button"
-                  disabled={unarchive.isPending}
-                  onClick={() =>
-                    void act(() =>
-                      unarchive.mutateAsync({ name: fund.name, updated_at: fund.updated_at! })
-                    )
-                  }
-                >
-                  Unarchive
-                </button>
-              )}
-              {canManage && declared && fund.entries === 0 && (
-                <button
-                  type="button"
-                  className="danger"
-                  disabled={remove.isPending}
-                  onClick={() => {
-                    if (!window.confirm(`Delete ${fund.name}? It has no history.`)) return;
-                    void act(async () => {
-                      await remove.mutateAsync({ name: fund.name, updated_at: fund.updated_at! });
-                      navigate(list);
-                    });
-                  }}
-                >
-                  Delete
-                </button>
-              )}
+        <div className="stack">
+          <section className="card fund-head" aria-label="Balance">
+            <div className="account-card-top">
+              <span className="muted small">
+                {fund.archived ? `Archived ${formatDay(fund.archived)}` : "Balance"}
+              </span>
+              <span className={`balance${isNegative(fund.value.number) ? " negative" : ""}`}>
+                {money(fund.value)}
+              </span>
             </div>
+            <TargetProgress fund={fund} />
+            {fund.holdings.some((h) => h.amount.currency !== fund.value.currency) && (
+              <table className="fund-holdings-table" aria-label="Holdings">
+                <thead>
+                  <tr>
+                    <th>Holds</th>
+                    <th className="num">Price</th>
+                    <th className="num">Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {fund.holdings.map((h) => (
+                    <tr key={h.amount.currency}>
+                      <td className={isNegative(h.amount.number) ? "negative" : undefined}>
+                        {isMoney(h.amount.currency) && h.amount.currency === fund.value.currency
+                          ? `Cash ${money(h.amount)}`
+                          : money(h.amount)}
+                      </td>
+                      <td className="num muted small">
+                        {h.price ? (
+                          <>
+                            {money(h.price)}
+                            {h.price_date && <span> · {formatDay(h.price_date)}</span>}
+                          </>
+                        ) : (
+                          ""
+                        )}
+                      </td>
+                      <td className="num">{h.value ? money(h.value) : "no price"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {budget && line && <BudgetGlance line={line} />}
+            {budget && !line && !fund.archived && (
+              <p className="small muted">No amount now: it doesn&apos;t refill.</p>
+            )}
+            {(canWrite || canManage) && (
+              <div className="actions fund-actions">
+                {canWrite && !fund.archived && (
+                  <button type="button" onClick={() => setDialog({ kind: "move" })}>
+                    Move money
+                  </button>
+                )}
+                {canManage && declared && budget && !fund.archived && (
+                  <button type="button" onClick={() => setDialog({ kind: "budget" })}>
+                    Budget…
+                  </button>
+                )}
+                {canManage && declared && (
+                  <button type="button" onClick={() => setDialog({ kind: "settings" })}>
+                    Settings
+                  </button>
+                )}
+                {canManage && declared && !fund.archived && (
+                  <button type="button" onClick={() => setDialog({ kind: "archive" })}>
+                    Archive…
+                  </button>
+                )}
+                {canManage && declared && fund.archived && (
+                  <button
+                    type="button"
+                    disabled={unarchive.isPending}
+                    onClick={() =>
+                      void act(() =>
+                        unarchive.mutateAsync({ name: fund.name, updated_at: fund.updated_at! })
+                      )
+                    }
+                  >
+                    Unarchive
+                  </button>
+                )}
+                {canManage && declared && (!budget || fund.entries === 0) && (
+                  <button
+                    type="button"
+                    className="danger"
+                    disabled={remove.isPending}
+                    onClick={() => {
+                      if (budget && !window.confirm(`Delete ${fund.name}? It has no history.`))
+                        return;
+                      void act(async () => {
+                        await remove.mutateAsync({ name: fund.name, updated_at: fund.updated_at! });
+                        navigate(list);
+                      });
+                    }}
+                  >
+                    Delete
+                  </button>
+                )}
+              </div>
+            )}
+            {error && <p className="error">{error}</p>}
+          </section>
+
+          {dialog?.kind === "budget" && (
+            <section className="card" aria-label="Budget">
+              <h2 className="section-title">Budget</h2>
+              <BudgetForm
+                key={line?.version.updated_at ?? fund.name}
+                book={book}
+                fund={fund.name}
+                line={line}
+                onDone={() => setDialog(null)}
+              />
+            </section>
           )}
-          {error && <p className="error">{error}</p>}
-        </section>
-      )}
 
-      {fund && dialog?.kind === "budget" && (
-        <section className="card" aria-label="Budget">
-          <h2 className="section-title">Budget</h2>
-          <BudgetForm
-            key={line?.version.updated_at ?? fund.name}
-            book={book}
-            fund={fund.name}
-            line={line}
-            onDone={() => setDialog(null)}
-          />
-        </section>
-      )}
-
-      {fund && declared && (
-        <FundAccounts
-          book={book}
-          fund={fund}
-          listing={listing.data}
-          here={here}
-          adding={dialog?.kind === "account"}
-          onAdding={(on) => setDialog(on ? { kind: "account" } : null)}
-        />
+          {declared && (
+            <FundAccounts
+              book={book}
+              fund={fund}
+              listing={listing.data}
+              here={here}
+              adding={dialog?.kind === "account"}
+              onAdding={(on) => setDialog(on ? { kind: "account" } : null)}
+            />
+          )}
+        </div>
       )}
 
       {fund && (

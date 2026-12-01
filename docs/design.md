@@ -1588,6 +1588,16 @@ below as the record of what came before. Kael's calls, with their reasons:
   account budgets but Expenses', and an open's `divided:`/`main-part:` aren't read, and drop out
   of a directive's text when it's next saved. Kael's book was snapshotted privately and restored
   by hand.
+- **A goal's Delete takes it and every mention of it, at once** (Kael, 2026-11-30: marked
+  dangerous, no confirmation), so a goal set up wrong (his first Property goal owned the house's
+  whole value, and overdrew Unallocated) can just go. Its declaration, budget versions and links
+  go; its moves with Unallocated go, and a move with another fund keeps that fund's side
+  (Unallocated's instead), so deleting one fund never changes another's balance; splits lose its
+  `fund:` (who pays falls back to their accounts); budgets that left what was left to it leave
+  it to Unallocated; `app`'s rules, schedules and stars follow (the delete goes through `app`,
+  as renaming does). What it held is Unallocated's. Transactions keep their amounts, accounts
+  and reconciliation marks: the ledger and its reconciliation are as they were. A budget's
+  Delete is as before (only with no history, after asking); the ledger deletes either kind.
 
 Made while building it (each easy to change):
 
@@ -1614,6 +1624,10 @@ Made while building it (each easy to change):
   the loan, **and Escrow** owning escrow, both muted, from the borrowing (or today, when its
   history comes in as it stands). An existing goal of that name is used; a budget is refused.
 - **A fund's page is `/funds/<name>`** for both kinds; its crumbs go up to Budgets or Goals.
+- **A fund's Add… finds accounts by search** (the app's picker, without "Create account": an
+  account is made where accounts are), and **holds the form, frozen with "Adding…", until the
+  page has read the account in** (2026-11-30: it used to close at once and the account turned
+  up a moment later). Its cards are a `.stack`, spaced as other pages' are.
 - **Without divided accounts,** reconciling is a leaf's, cards go on leaves, and a rule's part is
   dropped (`app` migration 28, with `budget_star`).
 

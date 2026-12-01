@@ -186,6 +186,47 @@ test("archiving a goal moves what's left, and folds it away", async ({ page }) =
   await expect(page.getByText("Archived (1)")).toBeVisible();
 });
 
+test("a goal's account is found by searching, the form holding until it shows; Delete takes the goal at once", async ({
+  page,
+}) => {
+  const { session, book, funds } = await goalsBook(page, ["Emergency"]);
+  const { data: t } = await session.ledger.POST("/api/ledger/v1/books/{book_id}/transactions", {
+    params: { path: { book_id: book } },
+    body: {
+      date: "2024-03-01",
+      flag: "*",
+      payee: "To the brokerage",
+      narration: "",
+      postings: [
+        { account: PNC, units: usd("-500.00") },
+        { account: FIDELITY, units: usd("500.00"), fund: "Emergency" },
+      ],
+    },
+  });
+  expect((await app(`/books/${book}/fund-stars/Emergency`, { method: "PUT" })).status).toBe(200);
+  await page.goto(`/ui/books/${book}/funds/Emergency`);
+  const accounts = page.getByRole("region", { name: "Accounts" });
+  await accounts.getByRole("button", { name: "Add…" }).click();
+  const form = accounts.getByRole("form", { name: "Add an account" });
+  await form.getByRole("button", { name: "Account: none" }).click();
+  await form.getByRole("combobox", { name: "Account" }).fill("fidel");
+  // Only what's there to choose (the node and its leaf): no making an account from here.
+  await expect(form.getByRole("option")).toHaveText(["Assets:Fidelity", FIDELITY]);
+  await form.getByRole("option", { name: FIDELITY }).click();
+  const add = form.getByRole("button", { name: "Add", exact: true });
+  await expect(add).toBeEnabled(); // what it does is worked out
+  await add.click();
+  await expect(form).toHaveCount(0);
+  // Once the form goes, the account is already there.
+  expect(await accounts.getByRole("list").textContent()).toContain(FIDELITY);
+
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(page).toHaveURL(new RegExp(`/books/${book}/goals$`));
+  await expect(page.getByRole("link", { name: /Emergency/ })).toHaveCount(0);
+  expect(await funds(t!.id)).toEqual([null, null]);
+  expect(await (await app(`/books/${book}/fund-stars`)).json()).toEqual([]);
+});
+
 test("a writer names funds and moves money, but doesn't set goals up", async ({
   page,
   browser,

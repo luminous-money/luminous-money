@@ -145,6 +145,8 @@ export interface LedgerPort {
   shortTransactions(book: string): Promise<ShortTransaction[]>;
   /** Rename a fund everywhere it's named in the books, history included (a manager). */
   renameFund(book: string, fund: string, to: string, updated_at: string): Promise<Fund>;
+  /** Delete a fund and every mention of it in the books (a manager). */
+  deleteFund(book: string, fund: string, updated_at: string): Promise<void>;
   /** The book's unconfirmed (`!`) transactions. */
   unconfirmed(book: string): Promise<Transaction[]>;
   /** Who has the book: its owner, then its members (M13). */
@@ -458,6 +460,21 @@ export function httpLedger(baseUrl: string, userId: string): LedgerPort {
           body: { to, updated_at },
         })
       ),
+    async deleteFund(book, fund, updated_at) {
+      const { error, response } = await client.DELETE(
+        "/api/ledger/v1/books/{book_id}/funds/{name}",
+        {
+          params: { path: { book_id: book, name: fund }, query: { updated_at } },
+        }
+      );
+      if (response.ok) return;
+      const { detail, code } = (error ?? {}) as { detail?: unknown; code?: string };
+      throw new LedgerError(
+        response.status,
+        typeof detail === "string" ? detail : "couldn't delete it",
+        code
+      );
+    },
     patch: (book, id, changes, updated_at, options) =>
       unwrap(
         client.PATCH("/api/ledger/v1/books/{book_id}/transactions/{directive_id}", {

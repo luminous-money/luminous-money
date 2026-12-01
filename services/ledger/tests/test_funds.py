@@ -8,8 +8,9 @@ import sqlite3
 import pytest
 
 from conftest import USER, http
-from ledger import fundbook, funds, migrations, models
+from ledger import fundbook, funds, migrations, models, reconcile
 from ledger.fundbook import FundRefused
+from ledger.service import NotFound
 from ledger.store import StaleVersion
 
 D = datetime.date
@@ -291,13 +292,37 @@ def test_archiving_moves_whats_left_and_waits_for_its_accounts(ledger, book):
     assert back.archived is None
 
 
-def test_only_a_fund_with_no_history_is_deleted(ledger, book):
-    add(ledger, book, spend("10.00", "Wedding"))
-    with pytest.raises(FundRefused, match="Wedding has history: archive it instead"):
-        funds.delete(ledger, book, "Wedding", funds.get(ledger, book, "Wedding").updated_at)
-    funds.put_budget(ledger, book, "Baby", models.FundBudgetIn(start=D(2026, 1, 1), amount="0", unit="month"))
-    funds.delete(ledger, book, "Emergency", funds.get(ledger, book, "Emergency").updated_at)
-    assert "Emergency" not in {f.name for f in funds.listing(ledger, book).funds}
+def test_deleting_a_fund_takes_every_mention_of_it_and_leaves_its_money_unallocated(ledger, book):
+    (sweep_id,) = add(ledger, book, sweep(("Wedding", "500.00"), ("Emergency", "200.00")))
+    reconcile.reconcile(
+        ledger, book, "Assets:Bank:Savings", models.ReconcileIn(statement_date=D(2026, 2, 28), balance="700.00", transactions=[sweep_id])
+    )
+    for from_fund, to_fund, amount in (("Unallocated", "Wedding", "100.00"), ("Wedding", "Emergency", "50.00")):
+        funds.create_move(ledger, book, models.FundMoveIn(date=D(2026, 2, 5), from_fund=from_fund, to_fund=to_fund, amount=usd(amount)))
+    link(ledger, book, "Assets:IRA", "Wedding")
+    funds.put_budget(
+        ledger, book, "Groceries", models.FundBudgetIn(start=D(2026, 1, 1), amount="100", unit="month", leftover="Wedding")
+    )
+    before = balances(ledger, book)
+
+    funds.delete(ledger, book, "wedding", funds.get(ledger, book, "Wedding").updated_at)
+    after = balances(ledger, book)
+    # What it held is Unallocated's; Emergency keeps what Wedding moved to it.
+    assert before == {"Emergency": "250.00", "Groceries": "100.00", "Wedding": "5750.00", "Unallocated": "8900.00"}
+    assert after == {"Emergency": "250.00", "Groceries": "100.00", "Unallocated": "14650.00"}
+    text = ledger.export(book)
+    assert "Wedding" not in text
+    assert [line for line in text.splitlines() if "fund-move" in line] == [
+        '2026-02-05 custom "fund-move" "Unallocated" "Emergency" 50.00 USD'
+    ]
+    assert not [d for d in funds.listing(ledger, book).owners if d.fund == "Wedding"]
+    assert [v.leftover for v in funds.listing(ledger, book).budgets] == [None]
+    # The sweep keeps its amounts, its other split's fund and its reconciliation.
+    stored = ledger.get(book, sweep_id).text
+    assert stored.count('fund: "Emergency"') == 1 and "fund:" not in stored.replace('fund: "Emergency"', "")
+    assert stored.count("reconciled: 2026-02-28") == 2 and "500.00 USD" in stored
+    with pytest.raises(NotFound):
+        funds.get(ledger, book, "Wedding")
 
 
 def test_a_funds_history_runs_newest_first(ledger, book):

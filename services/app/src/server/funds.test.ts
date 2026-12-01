@@ -75,3 +75,54 @@ describe("renaming a fund", () => {
     ]);
   });
 });
+
+describe("deleting a fund", () => {
+  it("leaves the rules and schedules that named it with none, and takes its stars", () => {
+    const db = fresh();
+    const rule = db.addRule("b", {
+      name: "Roofer",
+      conditions: { account: null, key: null, contains: "roof", min: null, max: null },
+      account: "Expenses:Home:Repairs",
+      payee: null,
+      fund: "Roof",
+      auto_confirm: false,
+    });
+    const schedule = db.addSchedule({
+      user_id: "u",
+      book_id: "b",
+      name: "Roof savings",
+      rule: {
+        every: 1,
+        unit: "month",
+        days: [],
+        start: "2026-01-01",
+        until: null,
+        weekend: "keep",
+      },
+      template: {
+        payee: null,
+        narration: "To savings",
+        links: [],
+        meta: {},
+        postings: [
+          { account: "Assets:PNC", units: { number: "-200.00", currency: "USD" } },
+          { account: "Assets:Savings", units: null, fund: "Roof" },
+        ],
+      },
+      paused: false,
+      auto_confirm: false,
+    });
+    db.starFund("u", "b", "Roof");
+    db.starFund("u", "b", "Emergency");
+    db.starFund("u", "other", "Roof");
+
+    db.forgetFund("b", "Roof");
+
+    expect(db.fundStars("u", "b")).toEqual(["Emergency"]);
+    expect(db.fundStars("u", "other")).toEqual(["Roof"]);
+    expect(db.rule("b", rule)!.fund).toBeNull();
+    const postings = db.schedule("b", schedule)!.template.postings;
+    expect(postings.map((p) => p.fund)).toEqual([undefined, undefined]);
+    expect("fund" in postings[1]!).toBe(false);
+  });
+});

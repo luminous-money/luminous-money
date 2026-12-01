@@ -28,6 +28,9 @@ import {
 } from "../lib/queries.js";
 import { Link } from "wouter";
 
+import { PickerField } from "./Loans.js";
+import { Loading } from "./Loading.js";
+
 const NONE = "";
 
 /** A link's fund in words. */
@@ -260,8 +263,9 @@ export function BelongsToCard({
 
 /**
  * A fund's accounts: those that belong to it today (each opening its page) and, for managers,
- * Add…: an account (expense accounts for a budget, any other for a goal) from a day, saying what
- * it will do before it's saved. Taking one out is in that account's editor (Belongs to).
+ * Add…: an account (expense accounts for a budget, any other for a goal; searched for, not made
+ * here) from a day, saying what it will do before it's saved. Add holds the form, still, until
+ * the page shows the account. Taking one out is in that account's editor (Belongs to).
  */
 export function FundAccounts({
   book,
@@ -304,6 +308,7 @@ export function FundAccounts({
   });
   const effect = preview.data;
   const owned = fund.accounts ?? [];
+  const saving = create.isPending;
   if (!owned.length && (!canManage || fund.archived)) return null;
 
   const save = async () => {
@@ -346,53 +351,47 @@ export function FundAccounts({
         <form
           className="editor"
           aria-label="Add an account"
+          aria-busy={saving}
           onSubmit={(e) => {
             e.preventDefault();
-            if (account && !effect?.problem) void save();
+            if (account && !saving && !effect?.problem) void save();
           }}
         >
-          <div className="pair">
-            <label>
-              Account
-              <select
-                aria-label="Account"
-                value={account}
-                onChange={(e) => setAccount(e.target.value)}
-              >
-                <option value="">Choose…</option>
-                {choices.map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                  </option>
-                ))}
-              </select>
-            </label>
+          <fieldset className="plain-fieldset" disabled={saving}>
+            <PickerField
+              label="Account"
+              accounts={choices}
+              value={account}
+              onChange={setAccount}
+              prefer={budget ? ["Expenses"] : ["Assets", "Liabilities"]}
+              placeholder="Choose…"
+            />
             <label>
               From
               <input type="date" value={date} required onChange={(e) => setDate(e.target.value)} />
             </label>
-          </div>
-          {opened && (
-            <p className="small">
-              <button
-                type="button"
-                className="plain"
-                aria-pressed={date === opened}
-                onClick={() => setDate(opened)}
-              >
-                Its opening ({formatDay(opened)})
-              </button>{" "}
-              <button
-                type="button"
-                className="plain"
-                aria-pressed={date === today()}
-                onClick={() => setDate(today())}
-              >
-                Today
-              </button>
-            </p>
-          )}
-          {account && listing && (
+            {opened && (
+              <p className="small">
+                <button
+                  type="button"
+                  className="plain"
+                  aria-pressed={date === opened}
+                  onClick={() => setDate(opened)}
+                >
+                  Its opening ({formatDay(opened)})
+                </button>{" "}
+                <button
+                  type="button"
+                  className="plain"
+                  aria-pressed={date === today()}
+                  onClick={() => setDate(today())}
+                >
+                  Today
+                </button>
+              </p>
+            )}
+          </fieldset>
+          {account && listing && !saving && (
             <p className={`small${effect?.problem ? " error" : " muted"}`} aria-live="polite">
               {preview.isPending
                 ? "Working out what it does…"
@@ -405,15 +404,16 @@ export function FundAccounts({
                       : "No fund changes now."}
             </p>
           )}
+          {saving && <Loading label={`Adding ${account}…`} />}
           {error && <p className="error">{error}</p>}
           <div className="actions">
-            <button type="button" onClick={() => onAdding(false)}>
+            <button type="button" disabled={saving} onClick={() => onAdding(false)}>
               Cancel
             </button>
             <button
               type="submit"
               className="primary"
-              disabled={!account || create.isPending || preview.isPending || !!effect?.problem}
+              disabled={!account || saving || preview.isPending || !!effect?.problem}
             >
               Add
             </button>

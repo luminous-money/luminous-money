@@ -100,11 +100,16 @@ export const fundTools: Tool[] = [
   {
     name: "delete_fund",
     domain: "funds",
-    description: "Delete a fund that was never used.",
+    description:
+      "Delete a fund and every mention of it: links, budget versions, its moves with Unallocated, " +
+      "splits' `fund:`, budgets' leftovers, rules, schedules and stars (a move with another fund " +
+      "keeps that fund's side). What it held is Unallocated's; transactions are otherwise untouched.",
     input: { book: BOOK, fund: FUND, updated_at: UPDATED_AT },
     required: ["book", "fund", "updated_at"],
     run: async (ctx, { book, fund, updated_at }) => {
-      await ctx.ledger.delete(`${funds(book)}/${seg(fund)}`, { updated_at: updated_at as string });
+      await ctx.app.delete(`/books/${seg(book)}/funds/${seg(fund)}`, {
+        updated_at: updated_at as string,
+      });
       return { deleted: fund };
     },
   },

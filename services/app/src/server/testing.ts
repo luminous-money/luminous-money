@@ -489,6 +489,16 @@ export class FakeLedger implements LedgerPort {
     return (await this.funds(_book)).funds.find((f) => f.name === to)!;
   }
 
+  async deleteFund(_book: string, fund: string): Promise<void> {
+    this.fundList = this.fundList.filter((f) => f.name !== fund);
+    for (const t of this.transactions)
+      t.postings = t.postings.map((p) => {
+        if (p.fund !== fund) return p;
+        const { fund: _gone, ...rest } = p;
+        return rest;
+      });
+  }
+
   fetched = 0;
   async fetchPrices() {
     this.fetched++;

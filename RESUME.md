@@ -4,6 +4,48 @@ Where We Left Off
 _Updated 2026-11-30._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
+## Latest (2026-11-30, later): a goal's Delete, a fund page's Add…, `v1.13.0`
+
+Kael: fix a fund page's spacing; hold its Add… form (with a loading indicator) until the account
+shows, and make its account choice the searchable picker, read-only; finish what the last
+session left (the restore, the project files, a commit, a release, but no upgrade of Emmer); add
+a Delete to goals (dangerous, no confirmation, every mention of it); and replace his Property
+goal, which owned `Assets:Property` (the house's whole value) and overdrew Unallocated.
+
+- **Delete** (design.md's "Budgets and goals", Kael's calls): the ledger's `funds.delete` takes
+  a fund and every mention of it in one write (links, budget versions, moves with Unallocated;
+  a move with another fund keeps that side; splits' `fund:`; budgets' leftovers), and `app`'s
+  `DELETE /books/:book/funds/:fund` then forgets its rules, schedules and stars
+  (`db.forgetFund`, sharing `followFund` with renaming). The PWA and MCP's `delete_fund` go
+  through `app`. A goal's page has Delete at once; a budget's is as before.
+- **A fund's page:** its cards in a `.stack` (they touched); Add… uses `PickerField` (the
+  account search, no "Create account"), and its fieldset freezes with "Adding …" until the page
+  has read the account in (`useCreateLink` settles: its invalidation is awaited).
+- **Tests:** `test_funds.py`'s deleting test (balances, moves, splits, reconciliation marks),
+  `funds.test.ts`'s forgetting, `goals.spec.ts`'s Add… and Delete.
+- **Kael's book on Emmer** (still `v1.12.0`, by its API; the figures are in the private
+  snapshot, `funds-before.private.md`): Kael had restored the belongs-to links by hand (and put
+  the HSA in Retirement); the restore's step 3 made the Groceries and Baby budgets owning their
+  expense accounts, starred. Property was deleted (its link first, so v1.12.0 allowed it) and
+  made again, muted, owning the house and its mortgage (the two leaves) from the purchase: it
+  holds the equity the snapshot has, to the cent, and Unallocated is above zero again. The
+  restore's scripts were kept outside the repo (they name real accounts).
+- **Left of step 5, for Kael to confirm** (the snapshot's last section): an Escrow goal, muted;
+  the dividends account belonging to Emergency; and the two house repairs named Special Home
+  Maintenance and Repair on their expense splits, to keep them off the monthly bar.
+- **Checked:** `pnpm test` passes (app 388, MCP 10, the ledger's). `pnpm e2e`'s command passed;
+  its API and browser suites failed only in loans (three API tests and New loan's walk-through)
+  and once in the 200-row ledger, and the new goals test until its expectation listed the
+  account's node too. The loans failures are the tests' clock, not this change: they take this
+  month in UTC while the app takes the book's zone, and the run was just past midnight UTC on
+  Dec 1 (still Nov 30 in Chicago); noted in M99. Goals, budgets and the ledger's specs were
+  then run again on the same stack: 10 passed. A fund page was screenshotted at phone size
+  (spaced cards, the picker, Add held with its spinner).
+- **Released** as `v1.13.0`. Emmer stays on `v1.12.0` (Kael: don't upgrade it):
+  `./luminous-money upgrade 1.13.0` there when he says.
+
+**Next:** Kael's say on step 5's rest; Emmer's upgrade to `v1.13.0` when he wants it; then Lu.
+
 ## Latest (2026-11-30): Budgets and goals, built, `v1.12.0`
 
 Kael: pick up where the other agent left off, implement the whole milestone, commit, publish the
@@ -56,11 +98,9 @@ has the decisions and the calls made while building it.
   The ledger now keeps what it works out per book version (`fundbook.loaded`/`timeline_of`,
   migration 17's index) and rows skip it for a book with no funds; the browser suite went from
   1.8 to 1.1 minutes. The loan test waits 15 s for Confirm, and m10 waits for the save.
-- **Released** as `v1.12.0`, and Emmer upgraded: see the next commit's RESUME.
+- **Released** as `v1.12.0`; Emmer upgraded to it (2026-11-30).
 - **Kael's book** (step 5, from `docs/milestones/.archived/budgets-and-goals/funds-before.private.md`):
-  restored after the upgrade.
-
-**Next:** the release, Emmer's upgrade and the restore (step 5).
+  restored on Emmer; see the section above.
 
 ## Latest (2026-11-28, later): Lu, the in-app assistant, planned
 

@@ -540,7 +540,8 @@ def create_app(ledger: Ledger) -> FastAPI:
 
     @api.delete("/books/{book_id}/funds/{name}", status_code=204, responses=FUND_ERRORS)
     def delete_fund(book_id: MemberBook, name: str, updated_at: VersionParam, user: User) -> None:
-        """Delete a fund with no history (a manager)."""
+        """Delete a fund and every mention of it (a manager): links, moves, splits' `fund:`, budgets'
+        leftovers. What it held is Unallocated's; transactions are otherwise untouched."""
         require(ledger, book_id, user, "manage")
         funds.delete(ledger, book_id, name, updated_at)
 

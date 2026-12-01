@@ -8562,7 +8562,7 @@
     },
     "/api/ledger/v1/books/{book_id}/funds/{name}": {
       "delete": {
-        "description": "Delete a fund with no history (a manager).",
+        "description": "Delete a fund and every mention of it (a manager): links, moves, splits' `fund:`, budgets'\nleftovers. What it held is Unallocated's; transactions are otherwise untouched.",
         "operationId": "delete_fund_api_ledger_v1_books__book_id__funds__name__delete",
         "parameters": [
           {

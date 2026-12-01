@@ -3827,6 +3827,19 @@ select.fund-pick {
   margin: 0;
 }
 
+/* A form's fields, frozen together while it saves. */
+.plain-fieldset {
+  display: grid;
+  gap: 0.9rem;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.fund-accounts form {
+  justify-self: stretch;
+}
+
 .split-fund select {
   width: 100%;
 }

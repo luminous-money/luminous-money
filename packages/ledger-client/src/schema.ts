@@ -791,7 +791,8 @@ export interface paths {
     post?: never;
     /**
      * Delete Fund
-     * @description Delete a fund with no history (a manager).
+     * @description Delete a fund and every mention of it (a manager): links, moves, splits' `fund:`, budgets'
+     *     leftovers. What it held is Unallocated's; transactions are otherwise untouched.
      */
     delete: operations["delete_fund_api_ledger_v1_books__book_id__funds__name__delete"];
     options?: never;

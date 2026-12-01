@@ -32,5 +32,8 @@ worth less every fund: worked out, never written, and the slush fund.
 - **Muted** funds work but are kept out of the way (escrow, a house): last in pickers, no cover
   notifications, one "Muted" slice in Reports.
 - **Archiving** a fund moves what it holds to another fund (or Unallocated) and ends a budget's
-  refills; it waits until no account belongs to it. Deleting is only for a fund never used.
+  refills; it waits until no account belongs to it. Deleting takes every mention of it
+  (links, its moves with Unallocated, splits' `fund:`, rules, schedules, stars; a move with another
+  fund keeps that fund's side), and what it held is Unallocated's; transactions are otherwise
+  untouched, reconciliation included.
   Renaming carries splits, moves, links, budgets, rules and schedules naming it.

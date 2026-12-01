@@ -13,7 +13,9 @@ it is). `fundbook` works out what everything does to them; this is what the API 
 - **Renaming** rewrites the fund's directive, every split naming it, its moves, links and
   budget versions, in one write. **Archiving** moves what's left (to Unallocated or another fund)
   that day, ends a budget's refills, and takes it out of the pickers; its history stays.
-  **Deleting** is only for a fund with no history.
+  **Deleting** takes every mention of it: its links and budget versions go, its moves with
+  Unallocated go and its moves with other funds keep their side, splits lose its `fund:`, and
+  budgets leave to Unallocated what they left to it. What it held is Unallocated's.
 - Setting funds up is a manager's; naming funds on transactions and moving money, anyone who
   can write.
 """
@@ -360,21 +362,49 @@ def unarchive(ledger: Ledger, book_id: str, name: str, v: models.FundVersion) ->
 
 
 def delete(ledger: Ledger, book_id: str, name: str, updated_at: str) -> None:
-    """Delete a fund with no history (archive one that has), its budget versions with it."""
+    """Delete a fund and every mention of it, in one write: its declaration and budget versions,
+    the links of accounts belonging to it, and its moves with Unallocated go; a move with another
+    fund keeps that fund's side, its own side Unallocated's; splits naming it lose their `fund:`;
+    a budget leaving what's left to it leaves it to Unallocated. What it held is Unallocated's.
+    Transactions are otherwise as they were: amounts, accounts and reconciliation marks."""
     book = fundbook.Book.load(ledger, book_id)
     found = book.declared.get(" ".join(name.split()).casefold())
     if found is None:
         raise NotFound(name)
     directive_id, decl = found
-    if (
-        _history_count(timeline(ledger, book_id, datetime.date.today(), book), decl.name)
-        or ledger.store.fund_users(book_id, decl.name)
-        or any(d.fund and d.fund.casefold() == decl.name.casefold() for _, d in book.owners.entries)
-    ):
-        raise FundRefused(f"{decl.name} has history: archive it instead")
+    old = decl.name.casefold()
+
+    def same(fund: str | None) -> bool:
+        return fund is not None and " ".join(fund.split()).casefold() == old
+
+    gone = [directive_id, *(i for i, _ in book.budgets.get(old, ()))]
+    directives = []
+    for row in ledger.store.fund_users(book_id, decl.name):
+        directives.append(engine.with_split_funds(row.text, row.id, lambda f: None if same(f) else f))
+    for move_id, _, m, _ in book.moves:
+        if not (same(m.from_fund) or same(m.to_fund)):
+            continue
+        moved = dataclasses.replace(
+            m,
+            from_fund=UNALLOCATED if same(m.from_fund) else m.from_fund,
+            to_fund=UNALLOCATED if same(m.to_fund) else m.to_fund,
+        )
+        if moved.from_fund.casefold() == moved.to_fund.casefold():
+            gone.append(move_id)
+        else:
+            directives.append(engine.move_directive(moved, move_id))
+    gone += [link_id for link_id, d in book.owners.entries if same(d.fund)]
+    for key, history in book.budgets.items():
+        if key == old:
+            continue
+        for version_id, b in history:
+            if same(b.leftover):
+                directives.append(engine.fund_budget_directive(dataclasses.replace(b, leftover=None), version_id))
     with ledger.store.transaction():
         ledger.store.check_version(book_id, directive_id, updated_at)
-        ledger.store.delete(book_id, [directive_id, *(i for i, _ in book.budgets.get(decl.name.casefold(), ()))])
+        if directives:
+            ledger.store.put(book_id, directives)
+        ledger.store.delete(book_id, gone)
 
 
 def history(ledger: Ledger, book_id: str, name: str) -> models.FundHistory:

@@ -297,6 +297,16 @@ export const renameFund = async (book: string, fund: string, to: string, updated
     )
   );
 
+/** Delete a fund and every mention of it: through the app, so its rules, schedules and stars
+ * follow. */
+export const deleteFund = async (book: string, fund: string, updatedAt: string) =>
+  json<{ deleted: string }>(
+    await apiFetch(
+      `${base(book)}/funds/${encodeURIComponent(fund)}?updated_at=${encodeURIComponent(updatedAt)}`,
+      { method: "DELETE" }
+    )
+  );
+
 /** Renaming, archiving and deleting accounts: through the app, so what it keeps by account name
  * follows. */
 export const accountChanges = {
