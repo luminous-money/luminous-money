@@ -1,9 +1,10 @@
 Desktop: plan
 ==================================================================================================
 
-> **Status: done (2026-12-01),** released as `v1.14.0` to `v1.14.2`: the first two published the
-> server but not both installers (`pnpm stage` is pnpm's own command; macOS refused dangling
-> links in the staged services), and `v1.14.2` has the AppImage and the dmg. Steps 1 to 7 are
+> **Status: done (2026-12-01),** released as `v1.14.0` to `v1.14.3`: the first three published
+> the server but not both installers (`pnpm stage` is pnpm's own command; macOS refused dangling
+> links in the staged services, then ran out of open files), and `v1.14.3` has the AppImage and
+> the dmg. Steps 1 to 7 are
 > built and checked on Linux; step 8 (signing, auto-update) waits for Kael's keys and is in
 > [M99](../../m99-follow-ups/PLAN.md#the-desktop-app), with what else it left over, Kael's macOS
 > run among it. [`apps/desktop/README.md`](../../../../apps/desktop/README.md) says how to use,

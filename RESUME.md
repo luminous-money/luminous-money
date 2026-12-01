@@ -4,7 +4,7 @@ Where We Left Off
 _Updated 2026-12-01._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-01): the desktop app, built whole, `v1.14.0` to `v1.14.2`
+## Latest (2026-12-01): the desktop app, built whole, `v1.14.0` to `v1.14.3`
 
 Kael: the spike is a success; asked whether there's a better way than Electron, chose to keep it
 for the window and tray and split the host from it, ahead of the services' changes; write the
@@ -35,8 +35,9 @@ build it.
   `luminous-money.app` (`executableName` is Linux's alone now). Running the AppImage again found
   two more, fixed: the app's status loop could overlap itself while a host started, starting two
   (one look at a time, one start at a time; the host takes Electron's lock on its own profile),
-  and a stopped host could stall in `app.exit` (it exits after 3 s regardless). **`v1.14.2`** is
-  the release with both installers.
+  and a stopped host could stall in `app.exit` (it exits after 3 s regardless). **`v1.14.2`**
+  attached the AppImage; macOS ran out of open files packaging (its default is 256: the job
+  raises it). **`v1.14.3`** is the release with both installers.
 - **Checked on Linux** (dev build and AppImage, under Xvfb through the DevTools protocol): Setup;
   sign-up with the admin confirmed and the System page's desktop advice; Settings (backup, reset
   link, save, restore, start at login); Stop leaving nothing; the backup before a new version's
@@ -53,7 +54,7 @@ build it.
   (sharp, the tray, start at login); a browser test of Settings.
 
 **Next:** Kael tries the dmg on his Mac (the README's "On a Mac, unsigned"). Emmer stays on
-`v1.12.0` (Kael: don't upgrade it); `./luminous-money upgrade 1.14.2` there when he says. Then Lu.
+`v1.12.0` (Kael: don't upgrade it); `./luminous-money upgrade 1.14.3` there when he says. Then Lu.
 
 ## Latest (2026-11-30, later still): the desktop app's spike, working on Linux
 
