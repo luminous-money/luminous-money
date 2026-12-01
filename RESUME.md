@@ -33,14 +33,14 @@ goal, which owned `Assets:Property` (the house's whole value) and overdrew Unall
 - **Left of step 5, for Kael to confirm** (the snapshot's last section): an Escrow goal, muted;
   the dividends account belonging to Emergency; and the two house repairs named Special Home
   Maintenance and Repair on their expense splits, to keep them off the monthly bar.
-- **Checked:** `pnpm test` passes (app 388, MCP 10, the ledger's). `pnpm e2e`'s command passed;
-  its API and browser suites failed only in loans (three API tests and New loan's walk-through)
-  and once in the 200-row ledger, and the new goals test until its expectation listed the
-  account's node too. The loans failures are the tests' clock, not this change: they take this
-  month in UTC while the app takes the book's zone, and the run was just past midnight UTC on
-  Dec 1 (still Nov 30 in Chicago); noted in M99. Goals, budgets and the ledger's specs were
-  then run again on the same stack: 10 passed. A fund page was screenshotted at phone size
-  (spaced cards, the picker, Add held with its spinner).
+- **Checked:** `pnpm test` passes (app 388, MCP 10, the ledger's). `pnpm e2e`: the API suite
+  and the command pass; the browser suite passed but for the 200-row ledger and a brokerage's
+  Read again, which timed out under load and passed run alone (with goals, budgets and loans
+  run again too). The release's first run failed in loans: the tests took this month in UTC
+  while the app dates by the book's zone, and it was just past midnight UTC on Dec 1 (still
+  Nov 30 in Chicago). `monthFrom` in `loans.test.ts` and `loans.spec.ts` now takes America/Chicago's
+  month, as their books do. A fund page was screenshotted at phone size (spaced cards, the
+  picker, Add held with its spinner).
 - **Released** as `v1.13.0`. Emmer stays on `v1.12.0` (Kael: don't upgrade it):
   `./luminous-money upgrade 1.13.0` there when he says.
 

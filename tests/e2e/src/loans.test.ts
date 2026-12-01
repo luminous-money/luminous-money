@@ -39,10 +39,14 @@ type Loan = {
 type Posting = { account: string; units: { number: string } | null };
 type Transaction = { id: string; flag: string; postings: Posting[] };
 
-/** The 1st of the month `n` months from this one (negative: before). */
+/** The 1st of the month `n` months from this one (negative: before), this month as the book has
+ * it (America/Chicago): the runner's UTC turns the month hours earlier on the 1st. */
 function monthFrom(n: number): string {
-  const d = new Date();
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1)).toISOString().slice(0, 10);
+  const [year, month] = new Date()
+    .toLocaleDateString("en-CA", { timeZone: "America/Chicago" })
+    .split("-")
+    .map(Number);
+  return new Date(Date.UTC(year!, month! - 1 + n, 1)).toISOString().slice(0, 10);
 }
 
 const send = (user: User, url: string, method = "GET", body?: unknown) =>

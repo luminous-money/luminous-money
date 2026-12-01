@@ -74,11 +74,6 @@ are in [its plan](../tags-more/PLAN.md#decisions-to-review).
 ## Bugs
 
 
-- **Loans' tests fail across a month's turn** (2026-11-30): `tests/e2e/src/loans.test.ts`'s
-  `monthFrom` and `loans.spec.ts`'s "7 payments were due" take this month in UTC, while the app
-  dates by the book's zone (`bookToday`). Between midnight UTC on the 1st and midnight in the
-  book's zone they disagree, and three API tests and New loan's walk-through fail. The tests
-  should date by the book's zone (or the app's answer for today), not the runner's UTC.
 - **A lot of no shares crashes the book's engine** (found in a live book, 2026-11-06): a posting
   like `0.00 VTI {0 # 0 USD, 2026-01-02}` makes Beancount's booking divide 0 by 0, so the
   ledger's `/problems` and `/query` answer 500 for the whole book (the PWA uses neither today).
