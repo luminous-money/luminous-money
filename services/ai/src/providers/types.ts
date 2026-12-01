@@ -10,6 +10,7 @@ import {
   type AiCall,
   type CategorizeIn,
   type CategorizeOut,
+  type ChatStepIn,
   type Eagerness,
   type ExtractIn,
   type LoanTableFacts,
@@ -28,6 +29,13 @@ export type CategorizeInput = CategorizeIn & {
 /** Told what each call to a model cost, as it's answered. */
 export type Meter = (call: AiCall) => void;
 
+/** One step of a chat of Lu's, on the model the person chose. */
+export type ChatInput = ChatStepIn & { model: string };
+
+/** A chat step's answer: the message as the model gave it (kept by Lu exactly), why it
+ * stopped, and the model that answered. */
+export type ChatAnswer = { content: unknown[]; stop_reason: string | null; model: string };
+
 export interface Provider {
   name: ProviderName;
   extract(input: ExtractIn, credential: string | null, meter?: Meter): Promise<ReceiptFacts>;
@@ -38,6 +46,14 @@ export interface Provider {
   ): Promise<CategorizeOut>;
   /** Read a loan's amortization schedule into rows. */
   loanTable(input: LoanTableIn, credential: string | null, meter?: Meter): Promise<LoanTableFacts>;
+  /** One step of a chat of Lu's: its text told as it's written (`onText`). */
+  chat(
+    input: ChatInput,
+    credential: string | null,
+    meter: Meter,
+    onText: (text: string) => void,
+    signal?: AbortSignal
+  ): Promise<ChatAnswer>;
 }
 
 /** The provider couldn't answer (declined, failed, or answered nonsense): `app` carries on

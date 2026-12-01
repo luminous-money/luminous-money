@@ -1,0 +1,21 @@
+{
+  "name": "@luminous-money/evals",
+  "version": "0.1.0",
+  "license": "GPL-2.0-or-later",
+  "private": true,
+  "description": "Lu's evals: standard suites run on the real model, by hand, against synthetic books (`pnpm eval`).",
+  "type": "module",
+  "scripts": {
+    "eval": "node --experimental-strip-types --no-warnings=ExperimentalWarning src/run.ts",
+    "fingerprint": "node --experimental-strip-types --no-warnings=ExperimentalWarning src/fingerprint.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.135.0",
+    "@luminous-money/ledger-client": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "^5.9.3"
+  }
+}

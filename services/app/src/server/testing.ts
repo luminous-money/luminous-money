@@ -23,6 +23,7 @@ import {
   type Attachment,
   type Book,
   type BudgetStatus,
+  type Change,
   type DayBalances,
   type Fund,
   type Funds,
@@ -629,6 +630,13 @@ export class FakeLedger implements LedgerPort {
     const found = this.files.get(attachment);
     if (!found) throw new LedgerError(404, "no such attachment");
     return found;
+  }
+
+  /** Each directive's changes, as a test sets them (attribution). */
+  histories = new Map<string, Change[]>();
+
+  async history(_book: string, directive: string) {
+    return this.histories.get(directive) ?? [];
   }
 
   async setAccount(_book: string, account: string, patch: { outflow?: string | null }) {

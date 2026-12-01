@@ -322,3 +322,79 @@ export type AiUsage = {
     usd: number | null;
   }[];
 };
+
+// Lu, the in-app assistant: a person's own key and model, and one model step at a time.
+
+/** What Lu's model calls are, as costs: a chat's turns, a routine's runs, the nightly look back
+ * at chats (learning). Together they're the person's Chats bucket. */
+export const LU_OPERATIONS = ["chat", "routine", "reflect"] as const;
+export type LuOperation = (typeof LU_OPERATIONS)[number];
+
+/** `GET /api/ai/v1/me/lu`: the person's settings for Lu. Their key pays wherever their chats
+ * reach (Lu's decision 5). */
+export type LuSettings = {
+  provider: ProviderName;
+  /** The model Lu runs on. */
+  model: string;
+  /** The default model, and others Lu has been checked with. */
+  models: string[];
+  credential: { set: boolean; hint: string | null; id: string | null };
+  /** At most this much a month (USD) on Lu; null: no limit. */
+  limit_usd: number | null;
+  /** Whether Lu can run: a provider here, and a key (or the fake provider). */
+  ready: boolean;
+  updated_at: string | null;
+};
+
+/** `PATCH /api/ai/v1/me/lu`, against `updated_at` (null if never saved). A key is one of the
+ * person's (`credential_id`, null for none) or a new one pasted (`api_key`). */
+export type LuSettingsPatch = {
+  updated_at: string | null;
+  provider?: ProviderName;
+  model?: string;
+  limit_usd?: number | null;
+  credential_id?: string | null;
+  api_key?: string;
+};
+
+/** A tool, as the model is told of it. */
+export type ChatTool = { name: string; description: string; input_schema: object };
+
+/** `POST /api/ai/v1/me/chat`: one model step of a chat, on the person's key. Messages are the
+ * Claude API's, kept by Lu exactly as they came (append-only; `role: "system"` for context the
+ * app adds), and the answer streams back as `ChatEvent`s, a JSON line each. */
+export type ChatStepIn = {
+  chat_id: string;
+  operation: LuOperation;
+  system: string;
+  tools: ChatTool[];
+  messages: unknown[];
+};
+
+/** A line of a chat step's answer: text as it's written, then the whole message and its cost,
+ * or what went wrong. */
+export type ChatEvent =
+  | { type: "text"; text: string }
+  | {
+      type: "done";
+      message: { content: unknown[]; stop_reason: string | null; model: string };
+      cost: AiCost;
+    }
+  | { type: "error"; status: number; detail: string; code?: string; cost: AiCost };
+
+/** `GET /api/ai/v1/me/usage`: what Lu cost the person in a month (UTC): the Chats bucket, by
+ * operation. */
+export type LuUsage = {
+  month: string;
+  usd: number | null;
+  calls: number;
+  operations: { operation: LuOperation; count: number; usd: number | null }[];
+};
+
+/** Models Lu has been checked with (the first is the default unless the server says otherwise). */
+export const LU_MODELS = [
+  "claude-opus-5",
+  "claude-sonnet-5",
+  "claude-opus-5-5",
+  "claude-fable-5-1",
+];

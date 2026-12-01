@@ -1,0 +1,35 @@
+{
+  "name": "@luminous-money/tools",
+  "version": "0.1.0",
+  "license": "GPL-2.0-or-later",
+  "description": "The tools an AI works with a book through, as the user: the MCP server's and Lu's (the in-app assistant's), with the skills that teach them.",
+  "type": "module",
+  "sideEffects": false,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "skills"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "clean": "rm -Rf ./dist",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@luminous-money/ledger-client": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.3"
+  }
+}

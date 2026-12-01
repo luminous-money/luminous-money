@@ -1,0 +1,6 @@
+# Production-safe settings for lu (APP_ENV=production, the default).
+PORT=3000
+LU_DATA_DIR=/data
+LEDGER_URL=http://ledger:8000
+APP_URL=http://app:3000
+AI_URL=http://ai:3000

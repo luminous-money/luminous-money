@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
+import { AskLuButton } from "../components/Lu.js";
 
 import { UNALLOCATED } from "../../shared/funds.js";
 import {
@@ -160,6 +161,12 @@ export function FundPage({ book, name }: { book: string; name: string }) {
             />
           )}
         </h1>
+        {fund && (
+          <AskLuButton
+            className="plain small"
+            items={[{ kind: budget ? "budget" : "fund", book, ref: fund.name, label: fund.name }]}
+          />
+        )}
         <p className="muted">
           {fund ? (budget ? "Budget" : "Goal") : ""}
           {fund?.muted && " · muted: kept out of the way"}

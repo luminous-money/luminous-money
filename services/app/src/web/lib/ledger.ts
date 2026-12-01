@@ -531,6 +531,14 @@ export const api = {
       })
     ),
 
+  /** Transactions by ID (those that exist), as Lu's blocks list them. */
+  transactionsById: (book_id: string, ids: string[]): Promise<Transaction[]> =>
+    unwrap(
+      ledger.GET("/api/ledger/v1/books/{book_id}/transactions", {
+        params: { path: { book_id }, query: { id: ids, limit: ids.length } },
+      })
+    ),
+
   transaction: (book_id: string, directive_id: string): Promise<Transaction> =>
     unwrap(
       ledger.GET("/api/ledger/v1/books/{book_id}/transactions/{directive_id}", {

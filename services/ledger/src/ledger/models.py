@@ -811,6 +811,22 @@ class Directive(Api):
     updated_at: str = Field(description="Changes on every write; send it back with edits.")
 
 
+class Change(Api):
+    """One change to a directive (attribution, Lu's milestone): what was done, when, for whom, and
+    what it came through."""
+
+    seq: int
+    op: Literal["put", "delete"] = Field(description="put: added (the first) or changed; delete: deleted.")
+    at: str = Field(description="When, in UTC.")
+    user_id: str | None = Field(description="Who it was for; null for changes from before this was kept.")
+    via: str | None = Field(
+        description=(
+            "What it came through: `app`, `lu;chat=<id>`, `mcp;client=<id>;name=<name>`, "
+            "`token;name=<name>` (names URI-encoded); null when not said."
+        )
+    )
+
+
 Role = Literal["owner", "manage", "write", "read"]
 
 

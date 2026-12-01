@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
+import { Activity } from "../components/Attribution.js";
 
 import {
   cents,
@@ -49,6 +50,7 @@ export function LoanPage({ book, id }: { book: string; id: string }) {
       <header className="page-head">
         <Crumbs />
         <h1>{loan.data?.name ?? "Loan"}</h1>
+        {loan.data && <Activity book={book} kind="loan" item={id} version={loan.data.updated_at} />}
       </header>
       {loan.isPending && <Loading />}
       {loan.error && <p className="card error">{explain(loan.error)}</p>}

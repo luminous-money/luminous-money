@@ -481,6 +481,21 @@ export const MIGRATIONS: Migration[] = [
   // (`fund_star`): budgets' own stars go. Divided accounts go too (funds took over what they
   // were for), and with them a rule's part.
   ["DROP TABLE budget_star", "ALTER TABLE category_rule DROP COLUMN part"],
+  // 29: attribution (Lu's milestone): each change to what `app` keeps (a rule, a schedule, a
+  // loan, the book's settings, an account's file formats), who it was for and what it came
+  // through (`X-Acting-Via`), so their pages can say "Changed by Lu for Kael".
+  [
+    createTable("activity", [
+      "id INTEGER PRIMARY KEY AUTOINCREMENT",
+      "book_id TEXT NOT NULL",
+      "user_id TEXT NOT NULL",
+      "via TEXT",
+      "kind TEXT NOT NULL", // rule, schedule, loan, settings, profiles
+      "item TEXT", // its ID (an account's name for profiles); null for the book's settings
+      "op TEXT NOT NULL", // added, changed, deleted
+    ]),
+    "CREATE INDEX activity_item ON activity (book_id, kind, item, id)",
+  ],
 ];
 
 type StoredRow = ImportRow & { fingerprint: string | null };
@@ -1713,6 +1728,7 @@ export class AppDb {
         "DELETE FROM reconcile_draft WHERE book_id = ?",
         "DELETE FROM book_migration WHERE book_id = ?",
         "DELETE FROM reference_transaction WHERE book_id = ?",
+        "DELETE FROM activity WHERE book_id = ?",
       ])
         this.db.prepare(sql).run(book);
     });
@@ -1734,6 +1750,45 @@ export class AppDb {
            updated_at = excluded.updated_at`
       )
       .run(profile.user_id, profile.name, profile.email, stamp, stamp);
+  }
+
+  // Attribution (Lu's milestone)
+
+  /** Record a change to something `app` keeps: who it was for, and what it came through. */
+  recordActivity(a: {
+    book: string;
+    user: string;
+    via: string | null;
+    kind: string;
+    item: string | null;
+    op: "added" | "changed" | "deleted";
+  }): void {
+    const stamp = now();
+    this.db
+      .prepare(
+        `INSERT INTO activity (book_id, user_id, via, kind, item, op, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(a.book, a.user, a.via, a.kind, a.item, a.op, stamp, stamp);
+  }
+
+  /** The changes to one thing (`item` null: the book's settings), oldest first. */
+  activity(
+    book: string,
+    kind: string,
+    item: string | null
+  ): { user_id: string; via: string | null; op: string; created_at: string }[] {
+    return this.db
+      .prepare(
+        `SELECT user_id, via, op, created_at FROM activity
+         WHERE book_id = ? AND kind = ? AND item IS ? ORDER BY id`
+      )
+      .all(book, kind, item) as {
+      user_id: string;
+      via: string | null;
+      op: string;
+      created_at: string;
+    }[];
   }
 
   userProfiles(users: string[]): Map<string, Profile> {

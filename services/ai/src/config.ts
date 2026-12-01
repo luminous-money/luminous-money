@@ -46,6 +46,10 @@ const configDef = {
   /** Claude's models: reading what a receipt says, and categorizing splits. */
   claudeExtractModel: configValue("AI_CLAUDE_EXTRACT_MODEL", "str", "claude-sonnet-5"),
   claudeCategorizeModel: configValue("AI_CLAUDE_CATEGORIZE_MODEL", "str", "claude-opus-5"),
+  /** Lu (optional): a book's memories are the guidance its categorizing reads. */
+  luUrl: configValue("LU_URL", "str", "http://lu:3000"),
+  /** Lu's model, unless a person chooses another in Lu's settings. */
+  claudeChatModel: configValue("AI_CLAUDE_CHAT_MODEL", "str", "claude-opus-5"),
 };
 
 const checked = validate(configDef);

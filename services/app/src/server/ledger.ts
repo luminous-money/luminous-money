@@ -20,10 +20,12 @@ import {
   type TransactionIn,
 } from "@luminous-money/ledger-client";
 
+import { viaHeader } from "./acting.js";
 import type { FileIn } from "./images.js";
 
 export type Book = components["schemas"]["Book"];
 export type Attachment = components["schemas"]["Attachment"];
+export type Change = components["schemas"]["Change"];
 export type LedgerPage = components["schemas"]["LedgerPage"];
 export type TransactionEdit = components["schemas"]["TransactionEdit"];
 export type PriceIn = components["schemas"]["PriceIn"];
@@ -175,6 +177,8 @@ export interface LedgerPort {
   ): Promise<Attachment>;
   /** An attachment's file, as it was attached. */
   attachmentFile(book: string, attachment: string): Promise<FileIn>;
+  /** Who changed a directive (a transaction), and through what, oldest first (attribution). */
+  history(book: string, directive: string): Promise<Change[]>;
   /** Change an account's settings (only those given), against its version. */
   setAccount(book: string, account: string, patch: AccountPatch): Promise<Account>;
   /** What reconciling an account needs, with transactions to 14 days past `through` (M14). */
@@ -214,7 +218,7 @@ const stagingQuery = (options?: Staging) => (options?.staging ? { staging: true 
 const BY_ID = 100;
 
 export function httpLedger(baseUrl: string, userId: string): LedgerPort {
-  const client = createLedgerClient({ baseUrl, headers: { "X-User-Id": userId } });
+  const client = createLedgerClient({ baseUrl, headers: { "X-User-Id": userId, ...viaHeader() } });
   const unwrap = async <T>(
     call: Promise<{ data?: T; error?: unknown; response: Response }>
   ): Promise<T> => {
@@ -513,7 +517,11 @@ export function httpLedger(baseUrl: string, userId: string): LedgerPort {
         `${baseUrl}/api/ledger/v1/books/${encodeURIComponent(book)}/transactions/${encodeURIComponent(transaction)}/attachments?filename=${encodeURIComponent(file.name)}`,
         {
           method: "POST",
-          headers: { "X-User-Id": userId, "content-type": file.type || "application/octet-stream" },
+          headers: {
+            "X-User-Id": userId,
+            ...viaHeader(),
+            "content-type": file.type || "application/octet-stream",
+          },
           body: file.bytes,
         }
       );
@@ -530,7 +538,7 @@ export function httpLedger(baseUrl: string, userId: string): LedgerPort {
     async attachmentFile(book, attachment) {
       const response = await fetch(
         `${baseUrl}/api/ledger/v1/books/${encodeURIComponent(book)}/attachments/${encodeURIComponent(attachment)}`,
-        { headers: { "X-User-Id": userId } }
+        { headers: { "X-User-Id": userId, ...viaHeader() } }
       );
       if (!response.ok) throw new LedgerError(response.status, "couldn't read the attachment");
       const disposition = response.headers.get("content-disposition") ?? "";
@@ -540,6 +548,12 @@ export function httpLedger(baseUrl: string, userId: string): LedgerPort {
         bytes: new Uint8Array(await response.arrayBuffer()),
       };
     },
+    history: (book, directive) =>
+      unwrap(
+        client.GET("/api/ledger/v1/books/{book_id}/directives/{directive_id}/history", {
+          params: { path: { book_id: book, directive_id: directive } },
+        })
+      ),
     setAccount: (book, account, patch) =>
       unwrap(
         client.PATCH("/api/ledger/v1/books/{book_id}/accounts/{account}", {

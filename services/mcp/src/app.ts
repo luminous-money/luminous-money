@@ -13,8 +13,7 @@ import { bodyLimit } from "hono/body-limit";
 import { Hono, type Context as HonoContext } from "hono";
 
 import { sessionServer } from "./server.js";
-import type { Tool } from "./tool.js";
-import { api, type Fetch, type User } from "./upstream.js";
+import { api, type Fetch, type Tool, type User } from "@luminous-money/tools";
 
 export const PATH = "/api/mcp/v1";
 const SWEEP_MS = 60_000;
@@ -39,7 +38,8 @@ function userOf(c: HonoContext): User | undefined {
   const id = c.req.header("x-user-id");
   if (!id) return undefined;
   const headers: Record<string, string> = {};
-  for (const name of ["x-user-name", "x-user-email", "x-user-email-verified"]) {
+  // X-Acting-Via is auth's (a connected app's, by name): its writes say they came through it.
+  for (const name of ["x-user-name", "x-user-email", "x-user-email-verified", "x-acting-via"]) {
     const value = c.req.header(name);
     if (value) headers[name] = value;
   }

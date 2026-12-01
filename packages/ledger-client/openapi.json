@@ -1153,6 +1153,62 @@
         "title": "Card",
         "type": "object"
       },
+      "Change": {
+        "description": "One change to a directive (attribution, Lu's milestone): what was done, when, for whom, and\nwhat it came through.",
+        "properties": {
+          "at": {
+            "description": "When, in UTC.",
+            "title": "At",
+            "type": "string"
+          },
+          "op": {
+            "description": "put: added (the first) or changed; delete: deleted.",
+            "enum": [
+              "put",
+              "delete"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who it was for; null for changes from before this was kept.",
+            "title": "User Id"
+          },
+          "via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it came through: `app`, `lu;chat=<id>`, `mcp;client=<id>;name=<name>`, `token;name=<name>` (names URI-encoded); null when not said.",
+            "title": "Via"
+          }
+        },
+        "required": [
+          "seq",
+          "op",
+          "at",
+          "user_id",
+          "via"
+        ],
+        "title": "Change",
+        "type": "object"
+      },
       "CommodityIn": {
         "additionalProperties": false,
         "properties": {
@@ -7920,6 +7976,59 @@
           }
         },
         "summary": "Update Directive"
+      }
+    },
+    "/api/ledger/v1/books/{book_id}/directives/{directive_id}/history": {
+      "get": {
+        "description": "Who changed a directive (a transaction is one), and through what, oldest first.",
+        "operationId": "directive_history_api_ledger_v1_books__book_id__directives__directive_id__history_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "directive_id",
+            "required": true,
+            "schema": {
+              "title": "Directive Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "book_id",
+            "required": true,
+            "schema": {
+              "title": "Book Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Change"
+                  },
+                  "title": "Response Directive History Api Ledger V1 Books  Book Id  Directives  Directive Id  History Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Directive History"
       }
     },
     "/api/ledger/v1/books/{book_id}/export": {

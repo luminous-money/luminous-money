@@ -58,6 +58,12 @@ books, each independent: switching books is like switching profiles.
 - **Reports:** this month's spending against the budget and a projection, cash flow, breakdowns
   by account over any range of months (as a donut, or a bar a month), down to each split, the
   largest transactions, net worth, and what an account typically comes to.
+- **Lu, the assistant in the app:** a circle in the corner opens a chat beside the page (full
+  screen on a phone) that sees the page you're on and what you've selected, shows the app's own
+  lists and budget bars, and works on your books and settings as you, never past your role.
+  What it changes says "Lu for you". It reads photos, PDFs and CSVs you send it, keeps memories
+  (yours and each book's), learns from your chats overnight, and runs routines by hand, on a
+  schedule or after a bank sync. It runs on a key of your own, with its own line in the AI's costs.
 - **Claude, or any AI assistant:** an MCP server, so Claude (claude.ai, its apps, Claude Code)
   can find, categorize, enter and report on your books as you, after you allow it.
 - **Running it:** one command installs, upgrades (backing up first), backs up and restores
@@ -148,8 +154,10 @@ services/
   app/                TypeScript: PWA, imports, the pipeline           → /ui, /api/app/v1
   ai/                 TypeScript: AI settings, reading receipts         → /api/ai/v1
   shops/              Python: shops' orders, Amazon first               → /api/shops/v1
-  mcp/                TypeScript: the MCP server, its tools and skills  → /api/mcp/v1
+  mcp/                TypeScript: the MCP server                        → /api/mcp/v1
+  lu/                 TypeScript: Lu, the in-app assistant: chats, routines → /api/lu/v1
 packages/
+  tools/              the tools an AI works with a book through, and their skills (MCP's, Lu's)
   ledger-client/      typed client generated from the ledger's OpenAPI schema
   ai-api/             the ai service's types, shared with app and the PWA
   db/                 SQLite for the TypeScript services: migrations, timestamps, health, lint
@@ -158,6 +166,7 @@ tests/
   e2e/                API end-to-end tests through the gateway
   ui/                 browser end-to-end tests (Playwright) through the gateway
   simplefin-fake/     a stand-in SimpleFIN Bridge for the end-to-end stacks
+  evals/              Lu's evals on the real model, run by hand (`pnpm eval`)
 scripts/              luminous-money (the deployment command), and the scripts behind pnpm's
 docs/                 design, the roadmap, deploying
   milestones/         each milestone's plan (.archived/ once done; m99-follow-ups/ for loose ends)

@@ -13,14 +13,18 @@ import {
 
 import { randomUUID } from "node:crypto";
 
-import type {
-  AiCost,
-  AiCredential,
-  AiSettings,
-  AiSettingsPatch,
-  AiUsage,
-  Eagerness,
-  ProviderName,
+import {
+  LU_MODELS,
+  type AiCost,
+  type AiCredential,
+  type AiSettings,
+  type AiSettingsPatch,
+  type AiUsage,
+  type Eagerness,
+  type LuOperation,
+  type LuSettings,
+  type LuUsage,
+  type ProviderName,
 } from "@luminous-money/ai-api";
 
 export type Operation = AiUsage["operations"][number]["operation"];
@@ -73,7 +77,42 @@ export const MIGRATIONS: Migration[] = [
     "CREATE INDEX ai_credential_user ON ai_credential (user_id)",
     "ALTER TABLE ai_setting ADD COLUMN credential_id TEXT REFERENCES ai_credential (id) ON DELETE SET NULL",
   ],
+  // 5: Lu, the in-app assistant: a person's own settings for it (the key of theirs that pays,
+  // the model, a monthly limit), and what its calls cost them: the Chats bucket, a person's
+  // rather than a book's, since a chat reaches every book they're in.
+  [
+    createTable("ai_person", [
+      "user_id TEXT PRIMARY KEY",
+      "provider TEXT NOT NULL DEFAULT 'claude'",
+      "credential_id TEXT REFERENCES ai_credential (id) ON DELETE SET NULL",
+      "model TEXT",
+      "limit_usd REAL",
+    ]),
+    createTable("ai_person_usage", [
+      "user_id TEXT NOT NULL",
+      "chat_id TEXT",
+      "operation TEXT NOT NULL", // chat, routine, reflect
+      "ok INTEGER NOT NULL",
+      "models TEXT NOT NULL", // JSON
+      "calls INTEGER NOT NULL",
+      "input_tokens INTEGER NOT NULL",
+      "output_tokens INTEGER NOT NULL",
+      "cache_read_input_tokens INTEGER NOT NULL",
+      "cache_creation_input_tokens INTEGER NOT NULL",
+      "usd REAL", // null: a model's prices aren't known
+    ]),
+    "CREATE INDEX ai_person_usage_user ON ai_person_usage (user_id, created_at)",
+  ],
 ];
+
+type PersonRow = {
+  user_id: string;
+  provider: ProviderName;
+  credential_id: string | null;
+  model: string | null;
+  limit_usd: number | null;
+  updated_at: string;
+};
 
 /** The key a book uses: a person's, or (`user_id` null) the book's own from before. */
 export type BookKey = {
@@ -265,9 +304,147 @@ export class AiDb {
     );
   }
 
-  /** Forget a person's keys (their account is being deleted). */
+  /** Forget a person's keys, Lu's settings and what Lu cost them (their account is being
+   * deleted). */
   forgetUser(user: string): void {
+    this.db.prepare("DELETE FROM ai_person WHERE user_id = ?").run(user);
+    this.db.prepare("DELETE FROM ai_person_usage WHERE user_id = ?").run(user);
     this.db.prepare("DELETE FROM ai_credential WHERE user_id = ?").run(user);
+  }
+
+  // Lu: a person's own settings, and what it cost them
+
+  private person(user: string): PersonRow | undefined {
+    return this.db.prepare("SELECT * FROM ai_person WHERE user_id = ?").get(user) as
+      PersonRow | undefined;
+  }
+
+  /** The person's settings for Lu (the defaults until first saved). */
+  luSettings(user: string, providers: ProviderName[], defaultModel: string): LuSettings {
+    const r = this.person(user);
+    const key = this.luKey(user);
+    const provider = r?.provider ?? "claude";
+    return {
+      provider,
+      model: r?.model ?? defaultModel,
+      models: [...new Set([defaultModel, ...LU_MODELS])],
+      credential: { set: !!key, hint: key?.hint ?? null, id: key?.id ?? null },
+      limit_usd: r?.limit_usd ?? null,
+      ready: providers.includes(provider) && (!!key || provider === "fake"),
+      updated_at: r?.updated_at ?? null,
+    };
+  }
+
+  /** The key Lu runs on, if the person chose one (still theirs: deleting it unsets it). */
+  luKey(user: string): BookKey | null {
+    const r = this.person(user);
+    if (!r?.credential_id) return null;
+    const k = this.db
+      .prepare("SELECT * FROM ai_credential WHERE id = ? AND user_id = ?")
+      .get(r.credential_id, user) as KeyRow | undefined;
+    return k ? { id: k.id, user_id: k.user_id, credential: k.credential, hint: k.hint } : null;
+  }
+
+  /** Change the person's settings for Lu, against the version read (null: never saved). */
+  patchLu(
+    user: string,
+    patch: {
+      updated_at: string | null;
+      provider?: ProviderName;
+      model?: string;
+      limit_usd?: number | null;
+      credential_id?: string | null;
+    }
+  ): void {
+    transaction(this.db, () => {
+      const current = this.person(user);
+      if ((current?.updated_at ?? null) !== patch.updated_at)
+        throw new StaleVersion("Lu's settings changed since they were read");
+      const next = {
+        provider: "claude" as ProviderName,
+        credential_id: null as string | null,
+        model: null as string | null,
+        limit_usd: null as number | null,
+        ...current,
+        ...(patch.provider !== undefined ? { provider: patch.provider } : {}),
+        ...(patch.model !== undefined ? { model: patch.model || null } : {}),
+        ...(patch.limit_usd !== undefined ? { limit_usd: patch.limit_usd } : {}),
+        ...(patch.credential_id !== undefined ? { credential_id: patch.credential_id } : {}),
+      };
+      const stamp = after(current?.updated_at);
+      this.db
+        .prepare(
+          `INSERT INTO ai_person (user_id, provider, credential_id, model, limit_usd, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (user_id) DO UPDATE SET provider = excluded.provider,
+             credential_id = excluded.credential_id, model = excluded.model,
+             limit_usd = excluded.limit_usd, updated_at = excluded.updated_at`
+        )
+        .run(user, next.provider, next.credential_id, next.model, next.limit_usd, stamp, stamp);
+    });
+  }
+
+  /** Record what a step of Lu's cost the person. */
+  recordPersonUsage(
+    user: string,
+    chat: string | null,
+    operation: LuOperation,
+    ok: boolean,
+    cost: AiCost
+  ): void {
+    const stamp = now();
+    this.db
+      .prepare(
+        `INSERT INTO ai_person_usage (user_id, chat_id, operation, ok, models, calls, input_tokens,
+           output_tokens, cache_read_input_tokens, cache_creation_input_tokens, usd, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        user,
+        chat,
+        operation,
+        ok ? 1 : 0,
+        JSON.stringify(cost.models),
+        cost.calls,
+        cost.input_tokens,
+        cost.output_tokens,
+        cost.cache_read_input_tokens,
+        cost.cache_creation_input_tokens,
+        cost.usd,
+        stamp,
+        stamp
+      );
+  }
+
+  /** What Lu cost the person in a month (YYYY-MM, UTC), by operation: the Chats bucket. */
+  personUsage(user: string, month: string): LuUsage {
+    const rows = this.db
+      .prepare(
+        `SELECT operation, COUNT(*) AS count, SUM(calls) AS calls, SUM(usd) AS usd,
+           SUM(usd IS NULL AND calls > 0) AS unpriced
+         FROM ai_person_usage WHERE user_id = ? AND created_at LIKE ?
+         GROUP BY operation ORDER BY operation`
+      )
+      .all(user, `${month}-%`) as {
+      operation: LuOperation;
+      count: number;
+      calls: number;
+      usd: number | null;
+      unpriced: number;
+    }[];
+    const operations = rows.map((r) => ({
+      operation: r.operation,
+      count: r.count,
+      usd: r.unpriced ? null : (r.usd ?? 0),
+    }));
+    return {
+      month,
+      calls: rows.reduce((n, r) => n + r.calls, 0),
+      usd: operations.some((o) => o.usd === null)
+        ? null
+        : operations.reduce((n, o) => n + (o.usd ?? 0), 0),
+      operations,
+    };
   }
 
   /** Forget a book (once it's deleted). */

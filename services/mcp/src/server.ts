@@ -11,13 +11,20 @@ import {
   type Tool as McpTool,
 } from "@modelcontextprotocol/sdk/types.js";
 
-import { INSTRUCTIONS, SKILLS } from "./skills.js";
-import { DOMAINS, type Context, type Domain, type Tool } from "./tool.js";
-import { ApiError } from "./upstream.js";
+import {
+  domainsOn,
+  explain,
+  INSTRUCTIONS,
+  loadSkill,
+  offeredOn,
+  refusal,
+  type Context,
+  type Tool,
+} from "@luminous-money/tools";
 
 const VERSION = process.env.LUMINOUS_MONEY_VERSION ?? "dev";
 
-const LOAD_SKILL: McpTool = {
+const loadSkillTool = (domains: string[]): McpTool => ({
   name: "load_skill",
   title: "Load a Luminous Money skill",
   description:
@@ -25,11 +32,11 @@ const LOAD_SKILL: McpTool = {
     "first, before any other tool; then the domain a tool names (`[loans] …`) before using it.",
   inputSchema: {
     type: "object",
-    properties: { domain: { type: "string", enum: [...DOMAINS], description: "Which skill." } },
+    properties: { domain: { type: "string", enum: domains, description: "Which skill." } },
     required: ["domain"],
   },
   annotations: { readOnlyHint: true, openWorldHint: false },
-};
+});
 
 /** How a tool is listed: its domain first, and annotations that say what its name does. */
 export function listed(tool: Tool): McpTool {
@@ -55,49 +62,31 @@ const text = (t: string, isError = false): CallToolResult => ({
   ...(isError ? { isError: true } : {}),
 });
 
-/** What a refusal from the ledger or `app` says to the model. */
-function explain(error: unknown): string {
-  if (!(error instanceof ApiError)) throw error;
-  if (error.status === 409)
-    return (
-      `Refused (409): ${error.message}. It changed since you read it, or it conflicts: read it ` +
-      "again, check the change still makes sense, and retry with the new `updated_at`."
-    );
-  if (error.status === 404) return `Not found (404): ${error.message}.`;
-  if (error.status === 403) return `Not allowed (403): ${error.message}.`;
-  return `Refused (${error.status}): ${error.message}.`;
-}
-
-export function sessionServer(tools: Tool[], context: () => Context): Server {
+/** A session's server, with the tools offered to outside clients (Lu's own stay Lu's). */
+export function sessionServer(all: Tool[], context: () => Context): Server {
+  const tools = all.filter((t) => offeredOn(t, "mcp"));
+  const domains = domainsOn(tools, "mcp");
   const byName = new Map(tools.map((t) => [t.name, t]));
-  const loaded = new Set<Domain>();
+  const loaded = new Set<string>();
   const server = new Server(
     { name: "luminous-money", title: "Luminous Money", version: VERSION },
     { capabilities: { tools: {} }, instructions: INSTRUCTIONS }
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: [LOAD_SKILL, ...tools.map(listed)],
+    tools: [loadSkillTool(domains), ...tools.map(listed)],
   }));
 
   server.setRequestHandler(CallToolRequestSchema, async (request): Promise<CallToolResult> => {
     const { name, arguments: args = {} } = request.params;
     if (name === "load_skill") {
-      const domain = args.domain as Domain;
-      if (!DOMAINS.includes(domain))
-        return text(`There's no ${String(domain)} skill: one of ${DOMAINS.join(", ")}.`, true);
-      const first = !loaded.has("base") && domain !== "base";
-      loaded.add("base").add(domain);
-      return text(first ? `${SKILLS.base}\n\n---\n\n${SKILLS[domain]}` : SKILLS[domain]);
+      const loading = loadSkill(loaded, String(args.domain), domains);
+      return text(loading.text, loading.isError);
     }
     const tool = byName.get(name);
     if (!tool) return text(`There's no tool called ${name}.`, true);
-    for (const domain of new Set<Domain>(["base", tool.domain]))
-      if (!loaded.has(domain))
-        return text(
-          `Load the ${domain} skill first: load_skill("${domain}"). It says how this works.`,
-          true
-        );
+    const refused = refusal(loaded, tool);
+    if (refused) return text(refused, true);
     try {
       const result = await tool.run(context(), args);
       return text(result === undefined || result === null ? "Done." : JSON.stringify(result));

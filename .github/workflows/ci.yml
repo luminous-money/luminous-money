@@ -18,3 +18,20 @@ jobs:
         run: docker buildx bake test
       - name: End to end
         run: ./scripts/e2e.sh
+
+  # Lu's evals run by hand (the Eval workflow); this only says, as a notice, when a push changed
+  # what Lu's model sees, so they're worth running. It never fails the build.
+  lu-fingerprint:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: pnpm --filter "@luminous-money/lu..." build
+      - run: pnpm --filter @luminous-money/evals fingerprint --check
+

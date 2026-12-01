@@ -22,7 +22,7 @@ variable "SOURCE" {
 }
 
 group "default" {
-  targets = ["gateway", "auth", "ledger", "app", "ai", "shops", "mcp"]
+  targets = ["gateway", "auth", "ledger", "app", "ai", "shops", "mcp", "lu"]
 }
 
 group "test" {
@@ -30,7 +30,7 @@ group "test" {
 }
 
 group "release" {
-  targets = ["gateway-release", "auth-release", "ledger-release", "app-release", "ai-release", "shops-release", "mcp-release"]
+  targets = ["gateway-release", "auth-release", "ledger-release", "app-release", "ai-release", "shops-release", "mcp-release", "lu-release"]
 }
 
 # Service images
@@ -94,6 +94,17 @@ target "mcp" {
     workspace = "target:workspace"
   }
   tags = ["${REGISTRY}/mcp:${VERSION}"]
+  args = { VERSION = VERSION }
+}
+
+# Lu, the in-app assistant: people's chats, memories, skills and routines.
+target "lu" {
+  context    = "."
+  dockerfile = "services/lu/Dockerfile"
+  contexts = {
+    workspace = "target:workspace"
+  }
+  tags = ["${REGISTRY}/lu:${VERSION}"]
   args = { VERSION = VERSION }
 }
 
@@ -204,4 +215,8 @@ target "shops-release" {
 
 target "mcp-release" {
   inherits = ["mcp", "_release"]
+}
+
+target "lu-release" {
+  inherits = ["lu", "_release"]
 }

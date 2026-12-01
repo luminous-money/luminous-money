@@ -65,20 +65,27 @@ export function api(base: string, user: User, fetcher: Fetch = fetch): Api {
       for (const v of Array.isArray(value) ? value : [value])
         url.searchParams.append(key, String(v));
     }
-    // A string goes as text (BQL), a form as itself (multipart), anything else as JSON.
+    // A string goes as text (BQL), a form as itself (multipart), a file (a Blob) as itself with
+    // the type it's given, anything else as JSON.
     const text = typeof body === "string";
     const form = body instanceof FormData;
+    const file = body instanceof Blob;
     const response = await fetcher(url.href, {
       method,
       headers: {
         "x-user-id": user.id,
         ...user.headers,
-        ...(body === undefined || form
+        ...(body === undefined || form || file
           ? {}
           : { "content-type": text ? "text/plain" : "application/json" }),
         ...headers,
       },
-      body: body === undefined ? undefined : text || form ? body : JSON.stringify(body),
+      body:
+        body === undefined
+          ? undefined
+          : text || form || file
+            ? (body as string | FormData | Blob)
+            : JSON.stringify(body),
     });
     const raw = await response.text();
     let parsed: unknown = raw;

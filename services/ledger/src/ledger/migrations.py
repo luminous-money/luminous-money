@@ -400,6 +400,14 @@ MIGRATIONS: list[list[str | Callable[[sqlite3.Connection], None]]] = [
     # 17: a book's latest change, found by index (funds keep what they work out of a book while
     # it hasn't changed, and ask on every read).
     ["CREATE INDEX change_book ON change(book_id, seq)"],
+    # 18: attribution (Lu's milestone). Each change says who it was for (`X-User-Id`) and what it
+    # came through (`X-Acting-Via`: the app, Lu, a connected app, an API token); older ones
+    # don't know. A directive's history is read by index.
+    [
+        "ALTER TABLE change ADD COLUMN actor_id TEXT",
+        "ALTER TABLE change ADD COLUMN via TEXT",
+        "CREATE INDEX change_directive ON change(directive_id, seq)",
+    ],
 ]
 
 

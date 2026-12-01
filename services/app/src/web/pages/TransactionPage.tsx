@@ -1,5 +1,7 @@
 import type { Transaction } from "@luminous-money/ledger-client";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { AskLuButton } from "../components/Lu.js";
+import { TransactionHistory } from "../components/Attribution.js";
 import { Link, useLocation } from "wouter";
 
 import { Attachments, type Pending } from "../components/Attachments.js";
@@ -218,6 +220,17 @@ function Editor({
               </span>
             )}
             <Overflow>
+              <AskLuButton
+                className="menu-item"
+                items={[
+                  {
+                    kind: "transaction",
+                    book,
+                    ref: t.id,
+                    label: [payee.trim() || narration.trim() || "No payee", t.date].join(" · "),
+                  },
+                ]}
+              />
               <Link
                 className="menu-item"
                 href={withBack(
@@ -239,6 +252,7 @@ function Editor({
               )}
             </Overflow>
           </div>
+          <TransactionHistory book={book} id={t.id} version={t.updated_at} />
           <div className="txn-headline">
             <h2>{payee.trim() || narration.trim() || "No payee"}</h2>
             {headline && (

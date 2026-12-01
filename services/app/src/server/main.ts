@@ -19,6 +19,7 @@ import { MigrationStore } from "./migrate/store.js";
 import { readWaiting } from "./orders/read.js";
 import { OrdersStore } from "./orders/store.js";
 import { shopsJob } from "./orders/sync.js";
+import { httpLu } from "./lu.js";
 import { httpShops } from "./shops.js";
 import { createSystem } from "./system.js";
 import { pricesJob } from "./prices.js";
@@ -53,7 +54,10 @@ const orderDeps = {
   categorizers,
   shopsFor,
 };
+// Lu (optional): told what a sync, an import or a receipt brought, for its routines.
+const lu = httpLu(config.luUrl);
 const simplefin = {
+  staged: (book: string, ids: string[]) => lu.happened(book, "sync", ids),
   store: new SimplefinStore(db.db),
   sealer: new Sealer(config.simplefin.encryptionKey, "SIMPLEFIN_ENCRYPTION_KEY"),
   policy: { hosts: config.simplefin.hosts, allowInsecure: config.simplefin.allowInsecure },
@@ -112,6 +116,7 @@ serve(
       shopsFor,
       peers,
       system: { facts: system, admins },
+      lu,
     }).fetch,
     port,
     hostname: config.host,

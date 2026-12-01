@@ -3,7 +3,7 @@ import { Hono } from "hono";
 
 import { createApp } from "./app.js";
 import { config } from "./config.js";
-import { TOOLS } from "./tools/index.js";
+import { TOOLS } from "@luminous-money/tools";
 
 const { app, sessions } = createApp({
   tools: TOOLS,

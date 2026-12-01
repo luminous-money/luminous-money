@@ -570,6 +570,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/ledger/v1/books/{book_id}/directives/{directive_id}/history": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Directive History
+     * @description Who changed a directive (a transaction is one), and through what, oldest first.
+     */
+    get: operations["directive_history_api_ledger_v1_books__book_id__directives__directive_id__history_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/ledger/v1/books/{book_id}/export": {
     parameters: {
       query?: never;
@@ -1746,6 +1766,36 @@ export interface components {
       brand?: ("visa" | "mastercard" | "amex" | "discover" | "other") | null;
       /** Last Four */
       last_four: string;
+    };
+    /**
+     * Change
+     * @description One change to a directive (attribution, Lu's milestone): what was done, when, for whom, and
+     *     what it came through.
+     */
+    Change: {
+      /**
+       * At
+       * @description When, in UTC.
+       */
+      at: string;
+      /**
+       * Op
+       * @description put: added (the first) or changed; delete: deleted.
+       * @enum {string}
+       */
+      op: "put" | "delete";
+      /** Seq */
+      seq: number;
+      /**
+       * User Id
+       * @description Who it was for; null for changes from before this was kept.
+       */
+      user_id: string | null;
+      /**
+       * Via
+       * @description What it came through: `app`, `lu;chat=<id>`, `mcp;client=<id>;name=<name>`, `token;name=<name>` (names URI-encoded); null when not said.
+       */
+      via: string | null;
     };
     /** CommodityIn */
     CommodityIn: {
@@ -5026,6 +5076,38 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  directive_history_api_ledger_v1_books__book_id__directives__directive_id__history_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        directive_id: string;
+        book_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Change"][];
+        };
       };
       /** @description Validation Error */
       422: {

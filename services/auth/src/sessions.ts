@@ -252,12 +252,18 @@ export class ApiTokens {
     );
   }
 
-  /** The user a valid token belongs to. Records its use (at most once a minute). */
-  check(secret: string): string | undefined {
+  /** The user a valid token belongs to, and its name. Records its use (at most once a minute). */
+  check(secret: string): { user_id: string; name: string } | undefined {
     const row = this.db
-      .prepare("SELECT id, user_id, expires_at, last_used_at FROM api_token WHERE hash = ?")
+      .prepare("SELECT id, user_id, name, expires_at, last_used_at FROM api_token WHERE hash = ?")
       .get(hashSecret(secret)) as
-      | { id: string; user_id: string; expires_at: string | null; last_used_at: string | null }
+      | {
+          id: string;
+          user_id: string;
+          name: string;
+          expires_at: string | null;
+          last_used_at: string | null;
+        }
       | undefined;
     if (!row || (row.expires_at && ms(row.expires_at) <= Date.now())) return undefined;
     if (!row.last_used_at || ms(row.last_used_at) + 60_000 < Date.now()) {
@@ -266,6 +272,6 @@ export class ApiTokens {
         .prepare("UPDATE api_token SET last_used_at = ?, updated_at = ? WHERE id = ?")
         .run(stamp, stamp, row.id);
     }
-    return row.user_id;
+    return { user_id: row.user_id, name: row.name };
   }
 }

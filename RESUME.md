@@ -4,7 +4,66 @@ Where We Left Off
 _Updated 2026-12-01._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-01): the desktop app, built whole, `v1.14.0` to `v1.14.3`
+## Latest (2026-12-01, later): Lu, the in-app assistant, built, `v1.15.0`
+
+Kael: implement the plan and release; learning nightly, never a chat twice, its learnings as
+alerts with no confirmation (deletable); MCP getting Lu's things is low priority; files early;
+and (mid-build) every way into Lu hidden without a key. Built whole, in one change set.
+[The plan](docs/milestones/.archived/lu/PLAN.md) (archived: done) has "As built" and the 17
+calls; design.md's "Lu, the in-app assistant" has the reasons; M99's "Lu" has what's left.
+
+- **Attribution** (step 1): `auth`'s `/verify` answers `X-Acting-Via` (`app`, `token;name=…`,
+  `mcp;client=…;name=…`), which Traefik puts on every request (routes.yml's
+  `authResponseHeaders`), replacing a forged one. The ledger records it on each `change` row
+  (`actor.py`: a context variable set by ASGI middleware; migration 18) and answers
+  `GET …/directives/{id}/history`; `app` passes it on (`acting.ts`, `AsyncLocalStorage`), keeps
+  its own changes in `activity` (migration 29, `activity.ts`), and names who
+  (`…/transactions/:id/history`, `…/activity`). MCP forwards it. Shown on a transaction's page,
+  rules', schedules' and loans' (`components/Attribution.tsx`).
+- **`@luminous-money/tools`** (step 2): MCP's tools, schemas, skills and upstream client, moved;
+  `surfaces` (the new `settings` tools are Lu's), `done` (what a write did), gating and `explain`
+  shared. MCP unchanged but for listing only its surface.
+- **`ai`** (step 3): `POST /me/chat` (one model step on the person's key, streamed as JSON
+  lines; prompt caching, compaction, the refusal fallback; system messages folded into the
+  person's turn for models without them), `/me/lu` (key, model, monthly limit: `ai_person`),
+  `/me/usage` (the Chats bucket: `ai_person_usage`); the fake provider plays scripts (`/tool`,
+  `/text`, `/fail`, echo). Categorizing reads the book's memories from `lu` (its guidance adopted
+  once); `LU_URL`, `AI_CLAUDE_CHAT_MODEL`.
+- **`services/lu`** (step 4): chats as append-only events, the turn runner (`runner.ts`), one
+  context system message per turn (`context.ts`), Lu's tools (`lutools.ts`: blocks, ask, working
+  set, memories, skills, routines, title, files), SSE with heartbeats, files (`files.ts`),
+  routines (`routines.ts`: schedules, gathered events, review and budget checks, ceilings),
+  learning (`reflect.ts`), `/internal/events` from `app` (`lu.ts` there: syncs, imports,
+  receipts) and `/internal/books/:book/memories` for `ai`. In compose, bake, routes, the release,
+  the CLI's health, the e2e stack and the desktop app's services.
+- **The PWA** (steps 5 to 7): `components/Lu.tsx` (the circle, rising above action bars; the
+  docked panel or the phone's modal; chats, the tray, blocks, Markdown with `lu://` chips, the
+  composer with files and the page chip), `lib/lu.ts` (API, the live chat, the provider),
+  `lib/luText.ts` (links, Markdown, pages), `pages/LuSettings.tsx` (`/lu`: memories, skills,
+  routines, notices), "Your key for Lu" on the AI page (guidance points to memories), Ask Lu… and
+  Add to chat in Select mode (`useBulkActions`), Ask Lu about this on a transaction's, an
+  account's and a fund's page.
+- **Evals** (step 8): `tests/evals` (`pnpm eval [smoke|full|plumbing]`): its own stack, synthetic
+  books, 14 cases, graders (the book after, the path, the answer, a judged rubric), the
+  fingerprint (`fingerprint.ts`, CI's non-blocking `lu-fingerprint` job), `eval.yml` (by hand,
+  `ANTHROPIC_API_KEY` secret). Plumbing passes; **the real suites haven't run** (Kael's key and
+  go-ahead first), so there's no baseline yet.
+- **Tests:** lu 18, ai 33 (Lu's 10), app 399 (attribution's 5, Lu's text 5), auth 34, mcp 10,
+  tools 4, the ledger's attribution 3; e2e `lu.test.ts` (6) and browser `lu.spec.ts` (5).
+  `pnpm test` passes; `pnpm e2e` passes (123 API, 155 in the browser, the command). Its first
+  run failed 9 AI-page tests: "Your key for Lu"'s Provider matched theirs (Playwright matches
+  names by substring), so it's "Lu runs on" now; and the phone's overlap check raced the
+  circle's first measurement under load, so it polls.
+  Screenshotted at 1280 and 390, light and dark: found and fixed the composer pushing Send out of
+  the panel, the circle over a bar that wasn't stuck to the bottom, a clipped title, ratings on
+  every step, and a phone's modal reopening over the page.
+
+**Next:** Kael sets his key for Lu (the AI page) on Emmer after upgrading (`./luminous-money
+upgrade 1.15.0`; Emmer is on `v1.12.0`, his call), tries it, and says what comes up; runs
+`pnpm eval smoke --baseline` (or the Eval workflow, after adding the secret) when he's happy to
+spend about $1; reviews the 17 calls. Then M99's "Lu", or the order in docs/PLAN.md's Ahead.
+
+## Before that (2026-12-01): the desktop app, built whole, `v1.14.0` to `v1.14.3`
 
 Kael: the spike is a success; asked whether there's a better way than Electron, chose to keep it
 for the window and tray and split the host from it, ahead of the services' changes; write the
@@ -59,7 +118,7 @@ build it.
 **Next:** Kael tries the dmg on his Mac (the README's "On a Mac, unsigned"). Emmer stays on
 `v1.12.0` (Kael: don't upgrade it); `./luminous-money upgrade 1.14.3` there when he says. Then Lu.
 
-## Latest (2026-11-30, later still): the desktop app's spike, working on Linux
+## Before that (2026-11-30, later still): the desktop app's spike, working on Linux
 
 Kael: an Electron app people download and run as a self-contained local service (the web UI
 unchanged, a [Lu] tray to manage it); build the spike, which he runs on Linux and macOS (no
@@ -98,7 +157,7 @@ spike's findings and steps 2 to 7; design.md's "The desktop app" has the calls w
 has the steps and the five things to check); then step 2, the services' changes (`HOST`, routes'
 services in their own file, the system page by deployment, snapshot's extra file, an internal key).
 
-## Latest (2026-11-30, later): a goal's Delete, a fund page's Add…, `v1.13.0`
+## Before that (2026-11-30, later): a goal's Delete, a fund page's Add…, `v1.13.0`
 
 Kael: fix a fund page's spacing; hold its Add… form (with a loading indicator) until the account
 shows, and make its account choice the searchable picker, read-only; finish what the last
@@ -151,7 +210,7 @@ goal, which owned `Assets:Property` (the house's whole value) and overdrew Unall
 
 **Next:** Emmer's upgrade to `v1.13.1` (the delete confirmation, released) when Kael wants it; then Lu.
 
-## Latest (2026-11-30): Budgets and goals, built, `v1.12.0`
+## Before that (2026-11-30): Budgets and goals, built, `v1.12.0`
 
 Kael: pick up where the other agent left off, implement the whole milestone, commit, publish the
 release, upgrade Emmer and restore his funds as the milestone's docs say. All five steps of
@@ -207,13 +266,13 @@ has the decisions and the calls made while building it.
 - **Kael's book** (step 5, from `docs/milestones/.archived/budgets-and-goals/funds-before.private.md`):
   restored on Emmer; see the section above.
 
-## Latest (2026-11-28, later): Lu, the in-app assistant, planned
+## Before that (2026-11-28, later): Lu, the in-app assistant, planned
 
 Kael: time for an in-app AI assistant, deeply integrated, named Lu (the brief is in
-[its plan](docs/milestones/lu/PLAN.md)). Kael asked for a new milestone with a detailed plan,
+[its plan](docs/milestones/.archived/lu/PLAN.md)). Kael asked for a new milestone with a detailed plan,
 questions as needed, and a visual explanation for a technical product manager. No code changed.
 
-- **The plan:** `docs/milestones/lu/PLAN.md`. **The overview:** `docs/milestones/lu/overview.html`
+- **The plan:** `docs/milestones/.archived/lu/PLAN.md`. **The overview:** `docs/milestones/.archived/lu/overview.html`
   (self-contained, light and dark; open it in a browser). It was rendered at 1280 and 390 wide
   under Playwright and fixed until nothing overlapped or overflowed.
 - **Kael's eight decisions** (asked 2026-11-28):

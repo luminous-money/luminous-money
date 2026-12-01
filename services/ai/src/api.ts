@@ -9,6 +9,7 @@
  * book. A key is sealed at rest and never sent back.
  */
 import { bodyLimit } from "hono/body-limit";
+import { stream } from "hono/streaming";
 import { Hono, type Context } from "hono";
 
 import type { Sealer } from "@luminous-money/db";
@@ -20,9 +21,13 @@ import {
   type AiHealth,
   type AiSettingsPatch,
   type CategorizeIn,
+  type ChatEvent,
+  type ChatStepIn,
   type ExtractIn,
   type LoanTableIn,
+  type LuSettingsPatch,
   type ProviderName,
+  LU_OPERATIONS,
 } from "@luminous-money/ai-api";
 
 import { StaleVersion, type AiDb, type BookKey, type Operation } from "./db.js";
@@ -45,11 +50,18 @@ export function createApi({
   sealer,
   providers,
   roleOf,
+  chatModel = "claude-opus-5",
+  memoriesOf,
 }: {
   db: AiDb;
   sealer: Sealer;
   providers: Provider[];
   roleOf: RoleOf;
+  /** Lu's model, unless the person chose another. */
+  chatModel?: string;
+  /** A book's memories (Lu's), the guidance its categorizing reads; given the book's old
+   * guidance, which becomes its first memory. Null when Lu can't be asked. */
+  memoriesOf?: (book: string, guidance: string | null, user: string) => Promise<string[] | null>;
 }) {
   const api = new Hono<Env>().basePath("/api/ai/v1");
   // A receipt's or a loan table's file comes as base64, from `app` (which keeps receipts to 5 MB,
@@ -66,7 +78,7 @@ export function createApi({
   /** Up, and with which providers: what the PWA checks before offering anything AI. */
   api.get("/health", (c) => c.json({ status: "ok", providers: names } satisfies AiHealth));
 
-  for (const path of ["/books/*", "/credentials", "/credentials/*", "/me"])
+  for (const path of ["/books/*", "/credentials", "/credentials/*", "/me", "/me/*"])
     api.use(path, async (c, next) => {
       const user = c.req.header("x-user-id");
       if (!user) return c.json({ detail: "not logged in" }, 401);
@@ -217,6 +229,143 @@ export function createApi({
       : c.json({ detail: "not found" }, 404)
   );
 
+  // Lu, the in-app assistant: the person's own key, model and limit; its cost, the person's
+  // (the Chats bucket); and one model step of a chat at a time, for the `lu` service.
+
+  const thisMonth = () => new Date().toISOString().slice(0, 7);
+
+  api.get("/me/lu", (c) => c.json(db.luSettings(c.get("user"), names, chatModel)));
+
+  /** Change Lu's settings, against `updated_at`: the key (one of the person's, or one pasted,
+   * kept as theirs), the model, a monthly limit. */
+  api.patch("/me/lu", async (c) => {
+    const user = c.get("user");
+    const patch = (await c.req.json().catch(() => null)) as LuSettingsPatch | null;
+    if (!patch || !("updated_at" in patch))
+      return c.json({ detail: "send the updated_at you read (null if none)" }, 422);
+    if (patch.provider !== undefined && !names.includes(patch.provider))
+      return c.json({ detail: `the provider is one of ${names.join(", ")}` }, 422);
+    if (
+      patch.model !== undefined &&
+      (typeof patch.model !== "string" || !/^[\w.-]*$/.test(patch.model))
+    )
+      return c.json({ detail: "the model is a model's ID, like claude-opus-5" }, 422);
+    if (
+      patch.limit_usd !== undefined &&
+      patch.limit_usd !== null &&
+      !(typeof patch.limit_usd === "number" && patch.limit_usd >= 0)
+    )
+      return c.json({ detail: "the limit is dollars a month, or none" }, 422);
+    let credential = patch.credential_id;
+    if (patch.api_key !== undefined) {
+      const key = newKey(
+        user,
+        patch.provider ?? db.luSettings(user, names, chatModel).provider,
+        patch.api_key
+      );
+      if (!key) return c.json({ detail: "paste the whole API key" }, 422);
+      credential = key.id;
+    } else if (typeof credential === "string" && !db.key(user, credential))
+      return c.json({ detail: "that isn't one of your keys" }, 422);
+    try {
+      db.patchLu(user, {
+        updated_at: patch.updated_at,
+        provider: patch.provider,
+        model: patch.model,
+        limit_usd: patch.limit_usd,
+        credential_id: credential,
+      });
+    } catch (error) {
+      if (error instanceof StaleVersion)
+        return c.json({ detail: error.message, code: "stale" }, 409);
+      throw error;
+    }
+    return c.json(db.luSettings(user, names, chatModel));
+  });
+
+  /** What Lu cost the person in a month (`?month=YYYY-MM`, UTC; default this one). */
+  api.get("/me/usage", (c) => {
+    const month = c.req.query("month") ?? thisMonth();
+    if (!/^\d{4}-\d{2}$/.test(month)) return c.json({ detail: "the month is YYYY-MM" }, 422);
+    return c.json(db.personUsage(c.get("user"), month));
+  });
+
+  /**
+   * One model step of a chat of Lu's, on the person's key, its answer streamed back as JSON
+   * lines (`ChatEvent`): text as it's written, then the message and its cost. Refused (409)
+   * without a key, or past the month's limit. What it cost is the person's, whatever the
+   * answer (a refusal costs too).
+   */
+  api.post("/me/chat", async (c) => {
+    const user = c.get("user");
+    const input = (await c.req.json().catch(() => null)) as ChatStepIn | null;
+    if (
+      !input ||
+      typeof input.chat_id !== "string" ||
+      !LU_OPERATIONS.includes(input.operation) ||
+      typeof input.system !== "string" ||
+      !Array.isArray(input.tools) ||
+      !Array.isArray(input.messages)
+    )
+      return c.json(
+        { detail: "send the chat, the operation, the system prompt, tools and messages" },
+        422
+      );
+    const settings = db.luSettings(user, names, chatModel);
+    if (!settings.ready)
+      return c.json(
+        { detail: "Lu needs one of your API keys: choose it in Lu's settings", code: "no-key" },
+        409
+      );
+    const spent = db.personUsage(user, thisMonth()).usd ?? 0;
+    if (settings.limit_usd !== null && spent >= settings.limit_usd)
+      return c.json(
+        {
+          detail: `this month's limit for Lu (${formatUsd(settings.limit_usd)}) is reached: raise it in Lu's settings`,
+          code: "limit",
+        },
+        409
+      );
+    const provider = providers.find((p) => p.name === settings.provider)!;
+    const key = db.luKey(user);
+    const credential = key ? sealer.open(key.credential) : null;
+    c.header("content-type", "application/x-ndjson");
+    return stream(c, async (out) => {
+      const abort = new AbortController();
+      out.onAbort(() => abort.abort());
+      let cost = NO_COST;
+      const meter: Meter = (call) => {
+        cost = addCost(cost, call);
+        console.log(
+          `user ${user}: ${input.operation} call: ${call.model}, ${call.input_tokens} in, ${call.output_tokens} out, ` +
+            `${call.cache_read_input_tokens} cache read, ${call.cache_creation_input_tokens} cache written: ` +
+            `about ${formatUsd(call.usd)}`
+        );
+      };
+      const send = (event: ChatEvent) => out.write(`${JSON.stringify(event)}\n`);
+      try {
+        const message = await provider.chat(
+          { ...input, model: settings.model },
+          credential,
+          meter,
+          (text) => void send({ type: "text", text }),
+          abort.signal
+        );
+        db.recordPersonUsage(user, input.chat_id, input.operation, true, cost);
+        await send({ type: "done", message, cost });
+      } catch (error) {
+        if (cost.calls) db.recordPersonUsage(user, input.chat_id, input.operation, false, cost);
+        if (error instanceof ReadFailed) {
+          console.warn(`user ${user}: ${input.operation} failed: ${error.message}`);
+          await send({ type: "error", status: 422, detail: error.message, cost });
+        } else {
+          console.error(`user ${user}: ${input.operation} failed:`, error);
+          await send({ type: "error", status: 500, detail: "Lu's model call failed", cost });
+        }
+      }
+    });
+  });
+
   /** Forget the caller's keys (`app` calls this when their account is deleted). */
   api.delete("/me", (c) => {
     db.forgetUser(c.get("user"));
@@ -326,6 +475,10 @@ export function createApi({
       return c.json({ detail: "send the transactions, the accounts and the currency" }, 422);
     const { settings } = use;
     const tags = settings.suggest_tags && Array.isArray(input.tags) ? input.tags : [];
+    // The book's memories are its guidance (one store, Lu's decision 3); its old guidance
+    // field became the first of them. Without Lu, the field as before.
+    const memories = await memoriesOf?.(c.req.param("book")!, settings.guidance, c.get("user"));
+    const guidance = memories ? memories.join("\n") || null : settings.guidance;
     return answer(c, "categorize", (meter) =>
       use.provider
         .categorize(
@@ -334,7 +487,7 @@ export function createApi({
             history: settings.suggest_tags ? (input.history ?? []) : untagged(input.history ?? []),
             reference: Array.isArray(input.reference) ? input.reference : [],
             tags,
-            guidance: settings.guidance,
+            guidance,
             creation: settings.create_accounts ? { eagerness: settings.eagerness } : null,
           },
           use.credential,

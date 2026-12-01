@@ -6,9 +6,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createApp, PATH } from "../src/app.js";
-import { SKILLS } from "../src/skills.js";
-import { DOMAINS } from "../src/tool.js";
-import { TOOLS } from "../src/tools/index.js";
+import { DOMAINS, offeredOn, SKILLS, TOOLS } from "@luminous-money/tools";
 
 type Seen = { method: string; url: URL; headers: Record<string, string>; body: unknown };
 
@@ -58,7 +56,9 @@ beforeEach(() => {
 async function connect(user = "kael") {
   const client = new Client({ name: "test", version: "1" });
   const transport = new StreamableHTTPClientTransport(new URL(base), {
-    requestInit: { headers: { "x-user-id": user, "x-user-name": "Kael" } },
+    requestInit: {
+      headers: { "x-user-id": user, "x-user-name": "Kael", "x-acting-via": "mcp;name=Claude" },
+    },
   });
   await client.connect(transport);
   const call = async (name: string, args: Record<string, unknown> = {}) => {
@@ -83,8 +83,14 @@ describe("the tools", () => {
     const { client } = await connect();
     expect(client.getInstructions()).toMatch(/load_skill\("base"\)/);
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(TOOLS.length + 1);
+    // Lu's own (settings) stay Lu's.
+    expect(tools).toHaveLength(TOOLS.filter((t) => offeredOn(t, "mcp")).length + 1);
     const by = new Map(tools.map((t) => [t.name, t]));
+    expect(by.has("write_book_settings")).toBe(false);
+    expect(
+      (by.get("load_skill")!.inputSchema as { properties: { domain: { enum: string[] } } })
+        .properties.domain.enum
+    ).not.toContain("settings");
     expect(by.get("load_skill")!.annotations?.readOnlyHint).toBe(true);
     expect(by.get("read_loans")!.description).toMatch(/^\[loans\] /);
     expect(by.get("read_loans")!.annotations).toMatchObject({ readOnlyHint: true });
@@ -139,7 +145,12 @@ describe("calls", () => {
     expect(JSON.parse((await call("read_books")).text)).toEqual([
       { id: "b1", name: "Home", role: "owner" },
     ]);
-    expect(seen[0]!.headers).toMatchObject({ "x-user-id": "kael", "x-user-name": "Kael" });
+    // What it came through goes on too: the connected app's writes are marked as its own.
+    expect(seen[0]!.headers).toMatchObject({
+      "x-user-id": "kael",
+      "x-user-name": "Kael",
+      "x-acting-via": "mcp;name=Claude",
+    });
 
     const transaction = {
       date: "2026-11-18",

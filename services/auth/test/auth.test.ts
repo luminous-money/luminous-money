@@ -305,6 +305,8 @@ describe("tokens", () => {
     expect(ok.headers.get("x-user-id")).toBe(tokens.user.id);
     // Not confirmed yet: an admin named by this email wouldn't count.
     expect(ok.headers.get("x-user-email-verified")).toBe("false");
+    // Acting through the app itself (attribution): always said, so Traefik replaces a forged one.
+    expect(ok.headers.get("x-acting-via")).toBe("app");
 
     await call("/token/revoke", { method: "POST", json: { refresh_token: tokens.refresh_token } });
     expect((await call("/verify", { headers: bearer(tokens.access_token) })).status).toBe(401);
@@ -345,6 +347,7 @@ describe("tokens", () => {
     expect(token.hint).toBe(secret.slice(-4));
     const verified = await call("/verify", { headers: bearer(secret) });
     expect(verified.headers.get("x-user-id")).toBe(tokens.user.id);
+    expect(verified.headers.get("x-acting-via")).toBe("token;name=backups");
     expect((await call("/sessions", { headers: bearer(secret) })).status).toBe(403);
 
     await call(`/tokens/${token.id}`, { method: "DELETE", headers: bearer(tokens.access_token) });
@@ -635,7 +638,12 @@ describe("OAuth for MCP clients", () => {
     expect(traded.status).toBe(200);
     const tokens = (await traded.json()) as { access_token: string; refresh_token: string };
 
-    expect((await verify(tokens.access_token)).status).toBe(200);
+    const verified = await verify(tokens.access_token);
+    expect(verified.status).toBe(200);
+    // Its writes are the connected app's, for the person (attribution).
+    expect(verified.headers.get("x-acting-via")).toBe(
+      `mcp;client=${encodeURIComponent(client.client_id)};name=Claude`
+    );
     expect((await verify(tokens.access_token, "/api/ledger/v1/books")).status).toBe(401);
     expect((await call("/me", { headers: bearer(tokens.access_token) })).status).toBe(401);
 

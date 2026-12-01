@@ -1,6 +1,7 @@
 import { Link, useLocation } from "wouter";
 
 import { displayName, shortName, shown } from "../lib/accounts.js";
+import { AskLuButton } from "../components/Lu.js";
 import { formatMoney, isNegative } from "../lib/decimal.js";
 import { withBack } from "../lib/navigation.js";
 import { AccountValueNote, headline } from "../components/AccountValue.js";
@@ -138,6 +139,10 @@ export function AccountLedger({ book, account }: { book: string; account: string
           </h1>
           {canWrite && !selection.selecting && (
             <Overflow label="Account actions" vertical>
+              <AskLuButton
+                className="menu-item"
+                items={[{ kind: "account", book, ref: account, label: account }]}
+              />
               {reconcilable && (
                 <Link href={withBack(`${base}/reconcile`, here)} className="menu-item">
                   Reconcile

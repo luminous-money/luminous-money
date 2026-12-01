@@ -113,6 +113,8 @@ services:
       - AI_ENCRYPTION_KEY
       - AI_CLAUDE_EXTRACT_MODEL
       - AI_CLAUDE_CATEGORIZE_MODEL
+      # Lu's model, unless a person chooses another in Lu's settings (default claude-opus-5).
+      - AI_CLAUDE_CHAT_MODEL
     volumes:
       - data:/data
     logging: *logging
@@ -138,6 +140,20 @@ services:
     image: ${LUMINOUS_MONEY_REGISTRY:-luminous-money}/mcp:${LUMINOUS_MONEY_VERSION:-dev}
     environment:
       - APP_ENV=${APP_ENV:-production}
+    logging: *logging
+    deploy: *restart
+
+  # Lu, the in-app assistant: people's chats, memories, skills and routines (on the data
+  # volume: lu.sqlite and the files sent to it), working with their books as them, on a key of
+  # their own (the ai service's). Optional: without it (or ai), the app offers no assistant.
+  lu:
+    image: ${LUMINOUS_MONEY_REGISTRY:-luminous-money}/lu:${LUMINOUS_MONEY_VERSION:-dev}
+    environment:
+      - APP_ENV=${APP_ENV:-production}
+      # When the nightly look back at chats runs (HH:MM, this server's clock; default 03:30).
+      - LU_REFLECT_AT
+    volumes:
+      - data:/data
     logging: *logging
     deploy: *restart
 

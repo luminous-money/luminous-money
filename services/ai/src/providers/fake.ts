@@ -12,8 +12,17 @@
  *   bandage, thermometer or first aid is tagged with it.
  * - **A loan's table:** twelve payments of a made-up $12,000 loan at 6%, first due on the 1st
  *   of next January, with $100.00 of escrow each.
- * - **Cost:** each operation is one made-up call, `FAKE_CALL` ($0.0042), so costs can be shown
- *   and summed in tests.
+ * - **A chat step of Lu's** plays the person's last message as a script, so tests can drive Lu
+ *   through every part of a turn without a model:
+ *   - lines `/tool <name> <JSON input>` call those tools (all in one step);
+ *   - `/text <markdown>` answers exactly that (the rest of the message);
+ *   - `/fail` fails, as a model that couldn't answer would;
+ *   - anything else is echoed: "You said: …", with "I see: …" (the first line of the app's
+ *     context that came with it: the page, if it says) and "You sent N files." when there were
+ *     any.
+ *   After tool results, it says what each tool answered, a line each ("<tool>: <answer>").
+ * - **Cost:** each operation (or chat step) is one made-up call, `FAKE_CALL` ($0.0042), so costs
+ *   can be shown and summed in tests.
  */
 import type {
   CategorizeOut,
@@ -22,7 +31,80 @@ import type {
   ReceiptFacts,
 } from "@luminous-money/ai-api";
 
-import type { CategorizeInput, Meter, Provider } from "./types.js";
+import {
+  ReadFailed,
+  type CategorizeInput,
+  type ChatAnswer,
+  type ChatInput,
+  type Meter,
+  type Provider,
+} from "./types.js";
+
+type Message = { role: string; content: unknown };
+type Block = { type: string; text?: string; id?: string; name?: string; [key: string]: unknown };
+const blocksOf = (content: unknown): Block[] =>
+  typeof content === "string" ? [{ type: "text", text: content }] : (content as Block[]);
+const textOf = (content: unknown) =>
+  blocksOf(content)
+    .filter((b) => b.type === "text")
+    .map((b) => b.text ?? "")
+    .join("\n");
+
+/** What the fake answers to a chat (see above). */
+export function fakeChat(messages: Message[]): Omit<ChatAnswer, "model"> {
+  const lastUser = messages.findLastIndex((m) => m.role === "user");
+  const turn = messages[lastUser];
+  const results = turn ? blocksOf(turn.content).filter((b) => b.type === "tool_result") : [];
+  if (results.length) {
+    const asked = messages.slice(0, lastUser).findLast((m) => m.role === "assistant")?.content as
+      Block[] | undefined;
+    const names = new Map((asked ?? []).map((b) => [b.id, b.name]));
+    const lines = results.map((r) => {
+      const said = Array.isArray(r.content) ? textOf(r.content) : String(r.content ?? "");
+      return `${names.get(r.tool_use_id as string) ?? "a tool"}: ${r.is_error ? "couldn't: " : ""}${said.slice(0, 300)}`;
+    });
+    return { content: [{ type: "text", text: lines.join("\n") }], stop_reason: "end_turn" };
+  }
+  const said = turn ? textOf(turn.content).trim() : "";
+  if (said.startsWith("/fail")) throw new ReadFailed("the fake provider failed, as asked");
+  if (said.startsWith("/text "))
+    return { content: [{ type: "text", text: said.slice(6) }], stop_reason: "end_turn" };
+  const calls = said
+    .split("\n")
+    .map((line) => /^\/tool\s+(\S+)\s*(.*)$/.exec(line.trim()))
+    .filter((m): m is RegExpExecArray => !!m);
+  if (calls.length)
+    return {
+      content: [
+        { type: "text", text: "On it." },
+        ...calls.map((m, i) => ({
+          type: "tool_use",
+          id: `fake_${lastUser}_${i}`,
+          name: m[1],
+          input: m[2] ? JSON.parse(m[2]) : {},
+        })),
+      ],
+      stop_reason: "tool_use",
+    };
+  const context = messages
+    .slice(lastUser + 1)
+    .filter((m) => m.role === "system")
+    .map((m) => {
+      // The page, if the context says it; else its first line.
+      const lines = textOf(m.content).split("\n");
+      return lines.find((l) => / is on /.test(l)) ?? lines[0];
+    })
+    .join(" ");
+  const files = turn
+    ? blocksOf(turn.content).filter((b) => b.type === "image" || b.type === "document").length
+    : 0;
+  const reply = [
+    `You said: ${said}`,
+    ...(context ? [`I see: ${context}`] : []),
+    ...(files ? [`You sent ${files} file${files === 1 ? "" : "s"}.`] : []),
+  ].join("\n");
+  return { content: [{ type: "text", text: reply }], stop_reason: "end_turn" };
+}
 
 export const FAKE_CARD = { brand: "visa", last_four: "4242" } as const;
 
@@ -136,5 +218,20 @@ export const fake: Provider = {
       rows,
       note: "Read by the fake provider",
     };
+  },
+
+  async chat(
+    input: ChatInput,
+    _credential: string | null,
+    meter: Meter,
+    onText: (text: string) => void
+  ): Promise<ChatAnswer> {
+    const answer = fakeChat(input.messages as Message[]);
+    meter(FAKE_CALL);
+    // Told as it's written, a word at a time, as a model streams.
+    for (const block of answer.content as Block[])
+      if (block.type === "text")
+        for (const word of (block.text ?? "").split(/(?<= )/)) onText(word);
+    return { ...answer, model: "fake" };
   },
 };

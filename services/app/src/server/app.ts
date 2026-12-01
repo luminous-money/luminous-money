@@ -17,6 +17,7 @@ import type { ShopsPort } from "./shops.js";
 import { stackHealth, type Peers } from "./health.js";
 import { UPLOAD_LIMIT } from "./images.js";
 import type { System } from "./system.js";
+import type { LuPort } from "./lu.js";
 
 export function createApp(
   webRoot: string,
@@ -32,6 +33,8 @@ export function createApp(
     peers?: Peers;
     /** The system page's facts and its admins. */
     system?: { facts: System; admins: Set<string> };
+    /** Lu, the in-app assistant: told what happens, for its routines. */
+    lu?: LuPort;
   }
 ) {
   const app = new Hono();

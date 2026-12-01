@@ -25,7 +25,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Body, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 
-from . import bodies, budgets, chart, engine, fundbook, funds, investments, models, reconcile
+from . import actor, bodies, budgets, chart, engine, fundbook, funds, investments, models, reconcile
 from .service import Ledger, NameTaken, NotFound, TooLarge
 from .store import Row, StaleVersion, Store
 
@@ -111,6 +111,7 @@ def create_app(ledger: Ledger) -> FastAPI:
     )
     app.state.ledger = ledger
     app.add_middleware(bodies.BodyLimit, limit_for=body_limit)
+    app.add_middleware(actor.Actor)
     api = APIRouter(prefix="/api/ledger/v1")
 
     @app.get("/health", include_in_schema=False)
@@ -801,6 +802,15 @@ def create_app(ledger: Ledger) -> FastAPI:
     @api.get("/books/{book_id}/directives/{directive_id}")
     def get_directive(book_id: MemberBook, directive_id: str) -> models.Directive:
         return _row(ledger.get(book_id, directive_id))
+
+    @api.get("/books/{book_id}/directives/{directive_id}/history")
+    def directive_history(book_id: MemberBook, directive_id: str) -> list[models.Change]:
+        """Who changed a directive (a transaction is one), and through what, oldest first."""
+        return [
+            models.Change(seq=r["seq"], op=r["op"], at=r["created_at"], user_id=r["actor_id"], via=r["via"])
+            for r in ledger.store.history(book_id, directive_id)
+            if r["op"] in ("put", "delete")
+        ]
 
     @api.put("/books/{book_id}/directives/{directive_id}", responses={409: {"description": "Stale version"}})
     def update_directive(

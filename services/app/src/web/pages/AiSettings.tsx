@@ -25,6 +25,15 @@ import {
 } from "../lib/queries.js";
 import { Loading } from "../components/Loading.js";
 import { Crumbs } from "../components/Crumbs.js";
+import {
+  useLuSettings,
+  useLuStatus,
+  useLuUsage,
+  usePatchLuSettings,
+  type LuSettings,
+  type LuSettingsPatch,
+} from "../lib/lu.js";
+import { Link } from "wouter";
 
 const EAGERNESS: [Eagerness, string][] = [
   ["reluctant", "Reluctant: only when nothing fits"],
@@ -69,7 +78,144 @@ export function AiSettingsPanel({ book }: { book: string }) {
         />
       )}
       {health.data && <Spending book={book} />}
+      {health.data && <LuKey providers={health.data.providers} />}
     </>
+  );
+}
+
+const LU_OPERATIONS = {
+  chat: "Chats",
+  routine: "Routines",
+  reflect: "Looking back (learning)",
+} as const;
+
+/**
+ * Lu's key (Lu's milestone): one of your keys (or a new one pasted, kept as yours) pays for your
+ * chats with Lu wherever they reach, its model, and a monthly limit; and what Lu cost you this
+ * month, the Chats bucket. Without a key, Lu isn't offered anywhere.
+ */
+function LuKey({ providers }: { providers: string[] }) {
+  const status = useLuStatus();
+  const settings = useLuSettings(status.data?.reason !== "down");
+  const keys = useAiKeys();
+  const usage = useLuUsage(!!settings.data);
+  const patch = usePatchLuSettings();
+  const [pasting, setPasting] = useState(false);
+  const [key, setKey] = useState("");
+  const [limit, setLimit] = useState<string | null>(null);
+  if (status.data?.reason === "down" || !settings.data) return null;
+  const lu = settings.data;
+  const change = (p: Omit<LuSettingsPatch, "updated_at">) =>
+    patch.mutate(
+      { ...p, updated_at: lu.updated_at },
+      { onSuccess: () => (setPasting(false), setKey("")) }
+    );
+  return (
+    <section className="card editor" aria-label="Your key for Lu">
+      <h2 className="section-title">Your key for Lu</h2>
+      <p className="small muted">
+        Lu, the assistant, works with all your books as you. Your chats with it, its routines and
+        its nightly look back are paid by this key, wherever they reach. Without one, Lu isn&apos;t
+        offered.
+      </p>
+      {providers.length > 1 && (
+        <label>
+          Lu runs on
+          <select
+            value={lu.provider}
+            onChange={(e) => change({ provider: e.target.value as LuSettings["provider"] })}
+          >
+            {providers.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        Lu&apos;s key
+        <select
+          value={pasting ? "new" : (lu.credential.id ?? "")}
+          onChange={(e) =>
+            e.target.value === "new"
+              ? setPasting(true)
+              : (setPasting(false), change({ credential_id: e.target.value || null }))
+          }
+        >
+          <option value="">None</option>
+          {(keys.data ?? []).map((k) => (
+            <option key={k.id} value={k.id}>
+              Your key …{k.hint}
+            </option>
+          ))}
+          <option value="new">Paste a new key…</option>
+        </select>
+      </label>
+      {pasting && (
+        <form
+          className="row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            change({ api_key: key });
+          }}
+        >
+          <input
+            type="password"
+            autoComplete="off"
+            value={key}
+            onChange={(e) => setKey(e.target.value)}
+            placeholder="sk-ant-…"
+            aria-label="API key"
+          />
+          <button type="submit" disabled={key.length < 8 || patch.isPending}>
+            Use it
+          </button>
+        </form>
+      )}
+      <label>
+        Lu&apos;s model
+        <select value={lu.model} onChange={(e) => change({ model: e.target.value })}>
+          {[...new Set([lu.model, ...lu.models])].map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Lu&apos;s limit a month ($; empty for none)
+        <input
+          type="number"
+          min="0"
+          step="1"
+          value={limit ?? (lu.limit_usd === null ? "" : String(lu.limit_usd))}
+          onChange={(e) => setLimit(e.target.value)}
+          onBlur={() => {
+            if (limit === null) return;
+            const value = limit.trim() === "" ? null : Number(limit);
+            if (value !== lu.limit_usd) change({ limit_usd: value });
+            setLimit(null);
+          }}
+        />
+      </label>
+      <p className={lu.ready ? "small" : "small muted"} role="status">
+        {lu.ready
+          ? "Lu is ready: the circle in the corner opens it."
+          : "Lu isn't ready: choose a key."}
+      </p>
+      {usage.data && (
+        <p className="small">
+          This month:{" "}
+          {usage.data.operations.length
+            ? usage.data.operations
+                .map((o) => `${LU_OPERATIONS[o.operation]} ${formatUsd(o.usd)} (${o.count})`)
+                .join(" · ")
+            : "nothing yet"}
+        </p>
+      )}
+      {patch.error && <p className="error">{explain(patch.error)}</p>}
+    </section>
   );
 }
 
@@ -276,6 +422,9 @@ function Form({ book, settings, manage }: { book: string; settings: Settings; ma
   const patch = usePatchAi(book);
   const health = useAiHealth();
   const [guidance, setGuidance] = useState(settings.guidance ?? "");
+  // With Lu deployed, the book's memories are its guidance (Lu's decision 3).
+  const luStatus = useLuStatus();
+  const luThere = !!luStatus.data && luStatus.data.reason !== "down";
   const change = (changes: Partial<Settings>) =>
     patch.mutate({ ...changes, updated_at: settings.updated_at } as never);
   const providers = health.data?.providers ?? ["claude"];
@@ -355,20 +504,27 @@ function Form({ book, settings, manage }: { book: string; settings: Settings; ma
                 ))}
               </select>
             </label>
-            <label>
-              Guidance
-              <textarea
-                rows={4}
-                value={guidance}
-                disabled={!manage}
-                onChange={(e) => setGuidance(e.target.value)}
-                onBlur={() =>
-                  guidance.trim() !== (settings.guidance ?? "") &&
-                  change({ guidance: guidance.trim() || null })
-                }
-                placeholder="I like detailed, deep hierarchies: say what, not why."
-              />
-            </label>
+            {luThere ? (
+              <p className="small">
+                Guidance is the book&apos;s memories now: categorizing reads them, and so does Lu.{" "}
+                <Link href="/lu">Memories</Link>
+              </p>
+            ) : (
+              <label>
+                Guidance
+                <textarea
+                  rows={4}
+                  value={guidance}
+                  disabled={!manage}
+                  onChange={(e) => setGuidance(e.target.value)}
+                  onBlur={() =>
+                    guidance.trim() !== (settings.guidance ?? "") &&
+                    change({ guidance: guidance.trim() || null })
+                  }
+                  placeholder="I like detailed, deep hierarchies: say what, not why."
+                />
+              </label>
+            )}
           </>
         )}
       </section>

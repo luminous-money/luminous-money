@@ -220,17 +220,20 @@ export function createApp(services: Services) {
 
   /** Who's calling: from an access token (Bearer or cookie) whose session is live, or an API
    * token. Disabled users are nobody. A connected app's token (its audience the MCP server's)
-   * counts only `forMcp`: a request on its way to the MCP server. */
+   * counts only `forMcp`: a request on its way to the MCP server. `via` is what they're acting
+   * through (attribution, Lu's milestone): the app, an API token, or a connected app. */
   const caller = async (
     c: Context,
     { forMcp = false } = {}
-  ): Promise<{ user: User; session?: Session } | undefined> => {
+  ): Promise<{ user: User; session?: Session; via: string } | undefined> => {
     const token = bearer(c) ?? cookie(c, ACCESS);
     if (!token) return undefined;
     if (token.startsWith(API_TOKEN_PREFIX)) {
-      const id = apiTokens.check(token);
-      const user = id ? users.get(id) : undefined;
-      return user && !user.disabled_at ? { user } : undefined;
+      const found = apiTokens.check(token);
+      const user = found ? users.get(found.user_id) : undefined;
+      return user && !user.disabled_at
+        ? { user, via: `token;name=${encodeURIComponent(found!.name)}` }
+        : undefined;
     }
     const claims = await keys.verify(token);
     if (!claims) return undefined;
@@ -240,7 +243,10 @@ export function createApp(services: Services) {
       return undefined;
     if (claims.aud !== (session.audience ?? AUDIENCE)) return undefined;
     if (session.audience && !forMcp) return undefined;
-    return { user, session };
+    const via = session.client_id
+      ? `mcp;client=${encodeURIComponent(session.client_id)};name=${encodeURIComponent(session.device)}`
+      : "app";
+    return { user, session, via };
   };
 
   /** Routes for anyone logged in (`session: true`: only with a login session, not an API
@@ -765,6 +771,9 @@ export function createApp(services: Services) {
     c.header("X-User-Email", encodeURIComponent(found.user.email));
     // Whether that email is confirmed: an admin is named by email, so only a confirmed one counts.
     c.header("X-User-Email-Verified", found.user.email_verified_at ? "true" : "false");
+    // What they're acting through, for attribution: always sent, so Traefik replaces whatever
+    // the client sent (it copies only headers this answer has).
+    c.header("X-Acting-Via", found.via);
     return c.body(null, 200);
   });
 

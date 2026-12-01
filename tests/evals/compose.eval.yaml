@@ -1,0 +1,6 @@
+# The evals' stack: the e2e stack (compose.e2e.yaml) with the gateway published on this machine's
+# loopback, on a free port, so `pnpm eval` reaches it from the host.
+services:
+  traefik:
+    ports:
+      - "127.0.0.1::80"

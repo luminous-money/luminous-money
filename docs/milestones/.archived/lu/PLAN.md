@@ -1,10 +1,11 @@
 Lu, the in-app assistant: plan
 ==================================================================================================
 
-> **Status: planned (2026-11-28), not started.** Kael's brief and answers to eight questions are
-> below. What Claude decided without asking is under [Calls to review](#calls-to-review), and
-> what's still open is under [Open questions](#open-questions). [The overview](overview.html)
-> (open it in a browser) explains it in pictures, for a technical product manager.
+> **Status: built (2026-12-01), released as `v1.15.0`.** Kael's brief, his eight decisions and his
+> answers when the build started are below; [As built](#as-built-2026-12-01) says what the build
+> did differently and what it left, and [Calls to review](#calls-to-review) what Claude decided
+> without asking. [The overview](overview.html) (open it in a browser) explains it in pictures,
+> as planned.
 
 ## The brief (Kael, 2026-11-28)
 
@@ -533,9 +534,65 @@ Made without asking, on 2026-11-28:
 
 ## Open questions
 
-1. **Learning:** when `reflect` runs (nightly, or after each chat), whether what it records waits
-   for your OK, and its model.
-2. **MCP and Lu's extras:** should Claude over MCP get your skills, memories and the config tools?
-3. **Files in a chat:** wanted soon?
+Answered by Kael on 2026-12-01 (below, and in design.md), but for the fourth:
+
+1. ~~**Learning:** when `reflect` runs, whether what it records waits for your OK, and its model.~~
+   Nightly, never a chat twice, no confirmation: learnings show as notices, deletable.
+2. ~~**MCP and Lu's extras.**~~ Nice to have, low priority: not built (M99).
+3. ~~**Files in a chat.**~~ Early: built.
 4. **The circle on Review:** the swipe stack fills a phone's width. If the circle gets in the way of
-   a swipe there, it moves (`useLuCircle`) or hides; that's decided once it's tried.
+   a swipe there, it moves or hides; decided once Kael has tried it.
+
+## Kael's answers when the build started (2026-12-01)
+
+> 1. Learning routines should run nightly, but shouldn't reprocess already processed chats. New
+>    learnings should show up as an alert, but shouldn't need confirmation. You can delete them if
+>    you don't like them.
+> 2. It would be nice for Claude over MCP to have access to this stuff, but it's low priority.
+> 3. Uploading files would be really helpful, I'd like to implement that early if possible.
+>
+> Implement the plan and publish a new release when you're done.
+
+And, mid-build: "of course all entrypoints to the chat should be hidden if an AI API key isn't
+set." So Lu shows nowhere without a key of the person's chosen for it, except the AI page's
+"Your key for Lu", where it's chosen (the plan had the circle open a setup card).
+
+## As built (2026-12-01)
+
+All eleven steps, in one change set, with these differences from the plan:
+
+- **Learning is built** (Kael's answer 1): `reflect.ts`. Each night after `LU_REFLECT_AT` (03:30,
+  the server's clock), each person's finished chats the look back hasn't read go to the model in
+  one chat of its own (`operation: reflect`, unlisted, at most 20 chats or 60,000 characters a
+  night), where only reading and memories and skills are allowed. Each memory it saves is a
+  notice ("Lu learned: …", with Forget); the chats are marked read either way.
+- **Files are built** (answer 3): photos, PDFs and CSVs or text (`files.ts`: 5 MB, 10 MB, 1 MB),
+  uploaded to `/api/lu/v1/files`, held by reference in messages, read in for the model, and used
+  by `write_capture_receipt`, `write_import_file` and `write_attach_file`.
+- **Keys:** `ai` keeps Lu's settings per person (`ai_person`: the key, the model, the limit) and its
+  usage apart from books' (`ai_person_usage`, a table of its own rather than nullable columns on
+  `ai_usage`).
+- **The review event** (the queue past 25) is worked out by Lu after a sync, and **the budget
+  event** by an hourly check of budget status (each budget once a period); `app` only says what a
+  sync, an import or a receipt brought. **The month event** fires on a month's first day.
+- **Attribution's history** is a ledger endpoint of its own (`GET …/directives/{id}/history`), not
+  fields on every transaction; `app` names who (`GET …/transactions/:id/history`,
+  `GET …/activity`). Shown on a transaction's page (its first and latest change), and rules',
+  schedules' and loans' pages. Review cards don't carry a Lu mark yet.
+- **The page** comes from each route (`pageFromPath`) with what's selected; pages can say more
+  (`usePageContext`), though none does yet.
+- **Reports aren't a block** (`show_report` wasn't built): Lu links to Reports instead. Blocks are
+  transactions, accounts, budgets, goals and questions.
+- **The docked panel is 26rem wide,** not resizable yet (`--lu-width`); it opens again where it
+  was left on a wide screen, but not on a phone (a full-screen Lu reopening over the page it
+  loads got in the way). ⌘J or Ctrl+J opens and closes it; on a phone, Back closes it.
+- **Evals:** the harness, 14 cases (7 smoke) and the free plumbing suite, run green on the fake
+  provider; **not run on the real model**, which spends money on Kael's key (decision 8: the cost
+  stated first, then his go-ahead), so `baseline.json` has no fingerprint yet and CI's notice says
+  so on every push until the first `pnpm eval smoke --baseline`. The plan's 60 cases are still to
+  write.
+- **Not done:** the site and its video (the `update-marketing` skill), MCP getting Lu's skills
+  and memories (answer 2), and Lu on the desktop app tried on a Mac (it's an entry in its
+  services, untried there).
+
+

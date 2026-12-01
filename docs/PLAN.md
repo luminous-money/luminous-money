@@ -40,14 +40,16 @@ Roughly in order; each is elaborated with Kael when it starts.
       2026-12-01, released as `v1.14.0` to `v1.14.3` (the installers); signing and auto-update
       wait for Kael's keys (M99).
 
-- [ ] **Lu, the in-app assistant** (Kael, 2026-11-28: "time to add"; [its plan](milestones/lu/PLAN.md),
-      with [an overview in pictures](milestones/lu/overview.html)): an AI assistant inside the
-      app, opened from a magic circle in the corner. It acts on selections (a chat's working
-      set), shows the app's own data in the chat, knows the page you're on, and works on your
-      books and config as you, across your books and never past your role. What it does is
-      attributed ("Lu for Kael"). Also routines, skills, memories, evals run by hand, and chats
-      as their own AI cost bucket. Planned with Kael's eight decisions; 17 calls and 4
-      questions await review. Not started: attribution comes first.
+- [x] **Lu, the in-app assistant** (Kael, 2026-11-28: "time to add";
+      [its plan](milestones/.archived/lu/PLAN.md), with
+      [an overview in pictures](milestones/.archived/lu/overview.html)): an AI assistant inside
+      the app, opened from a magic circle in the corner (only with a key of yours chosen for it).
+      It acts on selections (a chat's working set), shows the app's own data in the chat, knows
+      the page you're on, reads files you send, and works on your books and config as you, across
+      your books and never past your role. What it does is attributed ("Lu for Kael"), MCP's
+      writes too. Routines, skills, memories, nightly learning, evals run by hand, and chats as
+      their own AI cost bucket. Built 2026-12-01, released as `v1.15.0`. Its 17 calls await
+      review; the evals' first real run (and baseline) waits for Kael's go-ahead.
 
 - [x] **Budgets and goals** (Kael, 2026-11-28; [its plan](milestones/.archived/budgets-and-goals/PLAN.md)):
       funds became the one engine under budgets (spending, refilled each period) and goals

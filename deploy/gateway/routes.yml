@@ -4,8 +4,9 @@
 #
 # Every API route except auth's own goes through the `session` middleware: Traefik asks auth's
 # verify endpoint first, refuses the request (401) if there's no valid session, and otherwise
-# forwards it with X-User-Id (and X-User-Name, X-User-Email, X-User-Email-Verified) set from
-# auth's answer, replacing anything the client sent: auth always sends all four.
+# forwards it with X-User-Id (and X-User-Name, X-User-Email, X-User-Email-Verified, and
+# X-Acting-Via: the app, an API token or a connected app, for attribution) set from auth's
+# answer, replacing anything the client sent: auth always sends all five.
 http:
   routers:
     auth-api:
@@ -34,6 +35,12 @@ http:
       rule: PathPrefix(`/api/mcp/v1`)
       service: mcp
       middlewares: [security-headers, session]
+    # Lu, the in-app assistant. Its chats stream as server-sent events: Traefik passes them as
+    # they come.
+    lu-api:
+      rule: PathPrefix(`/api/lu/v1`)
+      service: lu
+      middlewares: [security-headers, session]
     # OAuth's metadata for MCP clients (RFC 9728, RFC 8414): public, at the root, as they look
     # for it there.
     oauth-metadata:
@@ -60,7 +67,8 @@ http:
         # Pass on the request's X-Forwarded-* (Proto: https behind a TLS proxy), which the
         # entrypoints' forwardedHeaders.trustedIPs already strip from anyone untrusted.
         trustForwardHeader: true
-        authResponseHeaders: [X-User-Id, X-User-Name, X-User-Email, X-User-Email-Verified]
+        authResponseHeaders:
+          [X-User-Id, X-User-Name, X-User-Email, X-User-Email-Verified, X-Acting-Via]
     # Every response (scale readiness, S2): HSTS over HTTPS only (TLS here, or a trusted proxy's
     # X-Forwarded-Proto: https, which Traefik doesn't count as HTTPS without sslProxyHeaders), no
     # type guessed, never framed (the OAuth consent is a click away from giving a book away), and
@@ -113,3 +121,7 @@ http:
       loadBalancer:
         servers:
           - url: http://mcp:3000
+    lu:
+      loadBalancer:
+        servers:
+          - url: http://lu:3000

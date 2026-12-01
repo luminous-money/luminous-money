@@ -58,6 +58,10 @@ import { applyRule, coveredBy, settle, suggestUnconfirmed } from "./categorize/s
 import type { CategoryRuleIn, CategoryRulePatch } from "../shared/rules.js";
 import { LedgerError, type Book, type LedgerPort, type Member } from "./ledger.js";
 import { simplefinRoutes } from "./simplefin/routes.js";
+import { actingVia } from "./acting.js";
+import { recordActivity } from "./activity.js";
+import { stagedIds, type LuPort } from "./lu.js";
+import type { ChangeView } from "../shared/attribution.js";
 import type { SimplefinDeps } from "./simplefin/sync.js";
 
 type Env = { Variables: { user: string } };
@@ -75,7 +79,7 @@ function isTimeZone(zone: string): boolean {
 /** What bank feeds need beyond the rest (simplefin/). */
 export type SimplefinServices = Pick<
   SimplefinDeps,
-  "store" | "sealer" | "policy" | "fetcher" | "clock" | "synced"
+  "store" | "sealer" | "policy" | "fetcher" | "clock" | "synced" | "staged"
 >;
 
 /** A refused request's body: what's wrong, and `code: "stale"` when it's an edit made against a
@@ -97,7 +101,10 @@ export function createApi({
   aiFor,
   shopsFor,
   system,
+  lu,
 }: {
+  /** Lu, the in-app assistant: told what happened (for routines); optional. */
+  lu?: LuPort;
   db: AppDb;
   ledgerFor: (userId: string) => LedgerPort;
   /** The ai service as the user (M16); without it, receipts are made unread. */
@@ -117,6 +124,8 @@ export function createApi({
     migrations.migration(book)?.state.reference ? seenFrom(migrations.history(book)) : undefined;
 
   api.get("/health", (c) => c.json({ status: "ok" }));
+  // What every request came through, passed on to the ledger (attribution).
+  api.use("*", (c, next) => actingVia(c.req.header("x-acting-via"), next));
 
   const caller = async (c: Context<Env>, next: Next) => {
     const user = c.req.header("x-user-id");
@@ -145,6 +154,7 @@ export function createApi({
   api.use("/me", caller);
   api.use("/system", caller);
   api.use("/system/*", caller);
+  api.use("/books/:book/*", recordActivity(db));
 
   // The system page (production readiness): admins only, named by email in the config and
   // confirmed. Anyone else is told there's nothing here.
@@ -191,6 +201,57 @@ export function createApi({
   const owned = async (user: string, book: string) =>
     (await ledgerFor(user).book(book)) !== undefined;
 
+  // Attribution (Lu's milestone): who changed something, and through what, with their names.
+
+  const named = (changes: Omit<ChangeView, "name">[]): ChangeView[] => {
+    const people = db.userProfiles([
+      ...new Set(changes.flatMap((c) => (c.user_id ? [c.user_id] : []))),
+    ]);
+    return changes.map((c) => ({ ...c, name: (c.user_id && people.get(c.user_id)?.name) || null }));
+  };
+
+  /** Who changed a transaction (any directive), and through what, oldest first. */
+  api.get("/books/:book/transactions/:id/history", async (c) => {
+    const { book, id } = c.req.param();
+    const ledger = ledgerFor(c.get("user"));
+    if (!(await ledger.book(book))) return c.json({ detail: "not found" }, 404);
+    const changes = await ledger.history(book, id);
+    return c.json(
+      named(
+        changes.map((h, i) => ({
+          op:
+            h.op === "delete"
+              ? ("deleted" as const)
+              : i === 0
+                ? ("added" as const)
+                : ("changed" as const),
+          at: h.at,
+          user_id: h.user_id,
+          via: h.via,
+        }))
+      )
+    );
+  });
+
+  /** Who changed a rule, a schedule, a loan (`?kind=rule&item=<id>`), the book's settings
+   * (`?kind=settings`) or an account's file formats (`?kind=profiles&item=<account>`). */
+  api.get("/books/:book/activity", async (c) => {
+    const book = c.req.param("book");
+    if (!(await owned(c.get("user"), book))) return c.json({ detail: "not found" }, 404);
+    const kind = c.req.query("kind");
+    if (!kind) return c.json({ detail: "say which kind" }, 422);
+    return c.json(
+      named(
+        db.activity(book, kind, c.req.query("item") ?? null).map((a) => ({
+          op: a.op as ChangeView["op"],
+          at: a.created_at,
+          user_id: a.user_id,
+          via: a.via,
+        }))
+      )
+    );
+  });
+
   /** Forget what's the caller's alone (auth calls this when their account is deleted): their
    * bank connections here, and their AI keys and shop sign-ins in those services, as far as
    * they can be reached (a service that's down or not deployed holds nothing anyone can use:
@@ -201,6 +262,7 @@ export function createApi({
     for (const [service, forget] of [
       ["ai", () => aiFor?.(user).forgetUser()],
       ["shops", () => shopsFor?.(user).forgetUser()],
+      ["lu", () => lu?.forgetUser(user)],
     ] as const)
       await Promise.resolve(forget()).catch((error: unknown) =>
         console.error(`forgetting user ${user} in ${service} failed:`, error)
@@ -313,6 +375,7 @@ export function createApi({
         userId: c.get("user"),
         categorizers,
       });
+      lu?.happened(book, "sync", stagedIds(result.rows));
       return c.json(await pairAfterImport({ db, ledger, book }, result), 201);
     } catch (error) {
       if (error instanceof ImportProblem) {
@@ -464,6 +527,9 @@ export function createApi({
         },
         today: bookToday(db, book),
         onStep,
+      }).then((made) => {
+        lu?.happened(book, "receipt", [made.transaction_id]);
+        return made;
       })
     );
   });
@@ -946,6 +1012,9 @@ export function createApi({
     }
     db.forgetBook(book);
     await aiFor?.(c.get("user")).forgetBook(book);
+    await lu?.forgetBook(c.get("user"), book).catch(() => {
+      // Lu isn't deployed, or is down: what it kept of the book is no one's to reach.
+    });
     return c.body(null, 204);
   });
 

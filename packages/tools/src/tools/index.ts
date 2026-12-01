@@ -12,6 +12,7 @@ import { reconcileTools } from "./reconciling.js";
 import { reportTools } from "./reports.js";
 import { reviewTools } from "./review.js";
 import { scheduleTools } from "./schedules.js";
+import { settingsTools } from "./settings.js";
 
 export const TOOLS: Tool[] = [
   ...baseTools,
@@ -26,4 +27,5 @@ export const TOOLS: Tool[] = [
   ...reconcileTools,
   ...receiptTools,
   ...importTools,
+  ...settingsTools,
 ];

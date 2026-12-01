@@ -6,3 +6,4 @@ AUTH_URL=http://auth:3000
 GATEWAY_URL=http://traefik:8082
 LEDGER_URL=http://ledger:8000
 AI_URL=http://ai:3000
+LU_URL=http://lu:3000

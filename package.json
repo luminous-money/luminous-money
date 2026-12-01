@@ -22,7 +22,8 @@
     "up": "docker buildx bake && docker compose up",
     "typecheck": "pnpm -r typecheck",
     "format": "prettier --write \"{apps,packages,services,tests}/*/src/**/*.{ts,tsx,css}\"",
-    "prettier": "prettier --check \"{apps,packages,services,tests}/*/src/**/*.{ts,tsx,css}\""
+    "prettier": "prettier --check \"{apps,packages,services,tests}/*/src/**/*.{ts,tsx,css}\"",
+    "eval": "node --experimental-strip-types --no-warnings=ExperimentalWarning tests/evals/src/run.ts"
   },
   "prettier": {
     "printWidth": 100,

@@ -30,6 +30,23 @@ const api = createApi({
   sealer: new Sealer(config.encryptionKey, "AI_ENCRYPTION_KEY"),
   providers,
   roleOf: rolesFrom(config.ledgerUrl),
+  chatModel: config.providers.includes("claude") ? config.claudeChatModel : "fake",
+  memoriesOf: async (book, guidance, user) => {
+    try {
+      const response = await fetch(
+        `${config.luUrl}/internal/books/${encodeURIComponent(book)}/memories`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ guidance, user }),
+          signal: AbortSignal.timeout(3000),
+        }
+      );
+      return response.ok ? ((await response.json()) as { memories: string[] }).memories : null;
+    } catch {
+      return null; // Lu isn't deployed, or is down: the book's guidance field, as before
+    }
+  },
 });
 
 // Its health, beside the API (not routed outside): for the stack's healthchecks and app's summary.

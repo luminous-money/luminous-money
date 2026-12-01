@@ -1,5 +1,6 @@
 import type { Transaction } from "@luminous-money/ledger-client";
 import { useMemo, useState } from "react";
+import { Activity } from "../components/Attribution.js";
 import { Link, useLocation } from "wouter";
 
 import {
@@ -115,6 +116,7 @@ export function ScheduleEditor({ book, id }: { book: string; id?: string }) {
       <header className="page-head">
         <Crumbs />
         <h1>{id ? "Edit schedule" : "New schedule"}</h1>
+        {id && <Activity book={book} kind="schedule" item={id} />}
       </header>
       {loading && <Loading />}
       {existing.error && <p className="card error">{explain(existing.error)}</p>}

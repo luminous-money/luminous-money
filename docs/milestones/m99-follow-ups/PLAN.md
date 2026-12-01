@@ -206,6 +206,25 @@ Mobile usability is [M20](../m20-design-polish/PLAN.md)'s.
   providers first (Google, Apple, GitHub, or any OIDC issuer); Luminous Money as an OIDC
   provider; scoped API tokens; CAPTCHA; terms and privacy pages for a public service.
 
+### Lu, the in-app assistant
+
+Left over from [its milestone](../.archived/lu/PLAN.md) (2026-12-01):
+
+- **The evals' first real run:** `pnpm eval smoke --baseline` (about $1 on Kael's key; it asks
+  first), then commit `tests/evals/baseline.json`. Until then CI's notice says there's no
+  baseline. More cases: the plan's 60 (14 so far).
+- **Claude over MCP getting Lu's skills and memories** (Kael: nice, low priority): `load_skill`
+  offering the person's and their books' skills, and a `read_memories` tool, through `lu`.
+- **The site and its video** (the `update-marketing` skill): Lu isn't on them yet.
+- **A report block** (`show_report`): Lu links to Reports instead of drawing a chart.
+- **Resizing the docked panel** (the plan's 360 to 640 px): it's 26rem.
+- **Pages saying more about themselves** (`usePageContext`: filters in words, a subject's label);
+  each route's fallback says the page and its subject.
+- **Review cards marking what Lu changed** (a small Lu mark).
+- **The circle on Review's swipe stack** (open question 4): moved or hidden if it gets in the way.
+- **Lu on the desktop app on a Mac:** in its services, not tried there.
+- **The 17 calls** in [the plan](../.archived/lu/PLAN.md#calls-to-review).
+
 ### The MCP server
 
 Left over from [its milestone](../.archived/mcp-server/PLAN.md) (2026-11-18):

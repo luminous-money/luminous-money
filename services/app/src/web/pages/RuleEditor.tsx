@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
+import { Activity } from "../components/Attribution.js";
 
 import { UNALLOCATED } from "../../shared/funds.js";
 import { payeeKey } from "../../shared/payees.js";
@@ -65,6 +66,7 @@ export function RuleEditor({ book, id }: { book: string; id?: string }) {
       <header className="page-head">
         <Crumbs />
         <h1>{id ? "Edit rule" : "New rule"}</h1>
+        {id && <Activity book={book} kind="rule" item={id} />}
       </header>
       {loading && <Loading />}
       {existing.error && <p className="card error">{explain(existing.error)}</p>}

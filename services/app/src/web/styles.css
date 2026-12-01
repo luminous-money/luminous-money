@@ -5412,3 +5412,473 @@ button.filter-pill svg {
     min-height: 2.25rem;
   }
 }
+
+/* Lu, the in-app assistant: the magic circle, and the panel it opens (docked beside the page on a
+   wide screen, full screen on a phone). Its colors are the app's: the accent's ring, cards' paper. */
+
+.icon-button {
+  border: none;
+  background: none;
+  box-shadow: none;
+  padding: 0.25rem 0.45rem;
+  min-height: 0;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.icon-button.on {
+  color: var(--accent);
+}
+
+.lu-circle {
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 40;
+  width: 3.5rem;
+  height: 3.5rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  background: var(--card);
+  box-shadow: var(--shadow-pop);
+  isolation: isolate;
+  transition: bottom 0.2s ease;
+}
+
+/* The ring: the accent, turning while Lu works. */
+.lu-circle::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: -2;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    var(--accent),
+    color-mix(in srgb, var(--accent) 35%, #7b6cff),
+    color-mix(in srgb, var(--accent) 60%, #19b5d8),
+    var(--accent)
+  );
+}
+
+.lu-circle::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  border-radius: 50%;
+  background: var(--card);
+}
+
+.lu-circle.working::before {
+  animation: lu-turn 1.6s linear infinite;
+}
+
+@keyframes lu-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.lu-dot {
+  position: absolute;
+  top: 0.1rem;
+  right: 0.1rem;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--bad);
+  border: 2px solid var(--card);
+}
+
+/* It never covers what matters: gone while a dialog or the camera is open. */
+body:has(.dialog-backdrop) .lu-circle,
+body:has(.camera) .lu-circle {
+  display: none;
+}
+
+/* Room below each page's last row, so nothing has to stay under the circle. */
+.app-main main {
+  padding-bottom: 5rem;
+}
+
+.lu-panel {
+  position: fixed;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+  color: var(--ink);
+}
+
+.lu-panel.modal {
+  inset: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.lu-panel.docked {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--lu-width, 26rem);
+  border-left: 1px solid var(--line);
+  box-shadow: var(--shadow-pop);
+}
+
+/* Docked, the page narrows beside it. */
+@media (min-width: 64rem) {
+  body.lu-docked {
+    padding-right: var(--lu-width, 26rem);
+  }
+}
+
+.lu-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.lu-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.lu-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lu-head-mark {
+  color: var(--accent);
+  display: inline-flex;
+}
+
+.lu-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  text-align: left;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.lu-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.75rem;
+  overscroll-behavior: contain;
+}
+
+.lu-search {
+  width: 100%;
+  margin-bottom: 0.75rem;
+}
+
+.lu-chats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.lu-chat-row {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  text-align: left;
+  border: none;
+  box-shadow: none;
+  background: none;
+  padding: 0.55rem 0.5rem;
+  border-radius: var(--radius);
+}
+
+.lu-chat-row:hover {
+  background: var(--accent-soft);
+}
+
+.lu-chat-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lu-notices {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+  background: var(--paper);
+}
+
+.lu-notices-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.lu-notices ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1rem;
+}
+
+.lu-tray {
+  margin: 0.5rem 0.75rem 0;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.lu-tray-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.lu-items {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  max-height: 11rem;
+  overflow-y: auto;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.lu-items li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.lu-chip {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 0.92em;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+@media (prefers-color-scheme: dark) {
+  .lu-chip {
+    color: var(--ink);
+  }
+}
+
+.lu-events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.lu-you {
+  justify-self: end;
+  max-width: 88%;
+  display: grid;
+  gap: 0.3rem;
+  justify-items: end;
+}
+
+.lu-you p {
+  margin: 0;
+  padding: 0.45rem 0.75rem;
+  border-radius: 1rem 1rem 0.25rem 1rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lu-said,
+.lu-writing {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.lu-md p,
+.lu-md ul,
+.lu-md ol,
+.lu-md pre {
+  margin: 0 0 0.5rem;
+}
+
+.lu-md ul,
+.lu-md ol {
+  padding-left: 1.25rem;
+}
+
+.lu-md pre {
+  white-space: pre-wrap;
+  font-size: 0.85rem;
+  background: var(--paper);
+  padding: 0.5rem;
+  border-radius: var(--radius);
+}
+
+.lu-rate {
+  display: inline-flex;
+  gap: 0.1rem;
+  opacity: 0.6;
+}
+
+.lu-did {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.lu-did span:first-child {
+  color: var(--good);
+  font-weight: 700;
+}
+
+.lu-error {
+  color: var(--bad);
+}
+
+.lu-cost {
+  justify-self: end;
+}
+
+.lu-list {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  padding: 0.35rem 0.5rem;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+
+.lu-list-head {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  padding: 0.1rem 0.25rem 0.35rem;
+}
+
+.lu-accounts {
+  list-style: none;
+  margin: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.lu-accounts li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.lu-budget {
+  padding: 0.25rem 0;
+}
+
+.lu-ask p {
+  margin: 0 0 0.4rem;
+}
+
+.lu-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.lu-composer {
+  border-top: 1px solid var(--line);
+  padding: 0.5rem 0.75rem 0.75rem;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.lu-composer-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.lu-sees {
+  font-size: 0.78rem;
+  padding: 0.1rem 0.55rem;
+  min-height: 0;
+  border-radius: 999px;
+  color: var(--muted);
+  box-shadow: none;
+}
+
+.lu-sees.off {
+  text-decoration: line-through;
+}
+
+.lu-input {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.35rem;
+}
+
+.lu-input textarea {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 0;
+  resize: none;
+  min-height: 2.5rem;
+  max-height: 9rem;
+  field-sizing: content;
+}
+
+.lu-hello {
+  margin-top: 1rem;
+}
+
+.attribution {
+  display: grid;
+  gap: 0.1rem;
+  margin: 0.25rem 0;
+}
+
+.attribution-line {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+
+.attribution-line svg {
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lu-circle.working::before {
+    animation: none;
+  }
+}

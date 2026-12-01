@@ -356,6 +356,22 @@ certificate, how much data there is, the last backup, and whether a newer releas
 **Check now**). It changes nothing: it says what to run on the server. Anyone else gets "not
 found".
 
+## Lu, the assistant in the app
+
+Lu runs in the stack as its own service (`lu`), beside `ai`, and needs nothing set up on the
+server: each person chooses one of their own API keys for it on the **AI page** (Your key for
+Lu), with its model and a monthly limit if they want one. Until they do, nothing of Lu shows for
+them. Its chats, memories, skills and routines are on the data volume (`lu.sqlite`, and the files
+sent to it in `lu-files/`), so backups carry them.
+
+- **Behind a proxy of your own,** Lu's chats stream as server-sent events: Lu sends a heartbeat
+  every 15 seconds and `X-Accel-Buffering: no`, so nginx's defaults (a 60-second read timeout,
+  buffering) need no change. Another proxy must not buffer `/api/lu/v1/chats/*/events`.
+- **Settings** (optional): `AI_CLAUDE_CHAT_MODEL` (Lu's default model, `claude-opus-5`) and
+  `LU_REFLECT_AT` (when the nightly look back at chats runs, `03:30` on the server's clock).
+- **What it costs** is each person's, on their own key: the AI page lists Lu's month (chats,
+  routines, and the nightly look back) apart from what books' receipts and categorizing cost.
+
 ## Connecting Claude (the MCP server)
 
 Luminous Money has an MCP server, so an AI assistant (Claude, or any MCP client) can read and

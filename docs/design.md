@@ -2300,8 +2300,8 @@ the spike's numbers. Kael's calls, with their reasons:
 - **OAuth from the start:** claude.ai's and the Claude apps' connectors sign in by OAuth, so
   without it they couldn't connect at all (below). API tokens still work as Bearer.
 - **No rule for the AI's writes:** it does what the user asks, or uses its judgement, as the
-  user would in the app. It stages or confirms as the app can; nothing marks its writes (until
-  Lu's attribution, below: Kael, 2026-11-28, every write will say it came through Claude).
+  user would in the app. It stages or confirms as the app can; nothing marked its writes until
+  Lu's attribution (below: Kael, 2026-11-28): every write now says it came through Claude.
 - **Skills from the server:** MCP has no way to give a client a skill, so the server brings its
   own (`services/mcp/skills/<domain>.md`): one tool, `load_skill(domain)`, and twelve domains
   (base, review, accounts, budgets, reports, funds, investments, loans, schedules, reconciling,
@@ -2360,12 +2360,12 @@ the spike's numbers. Kael's calls, with their reasons:
   routes included. The `mcp` service reaches the ledger and `app` inside the stack with
   `X-User-Id`, so the token goes no further than the tools.
 
-### Lu, the in-app assistant (decided 2026-11-28, not built)
+### Lu, the in-app assistant (decided 2026-11-28, built 2026-12-01, `v1.15.0`)
 
 An AI assistant inside the app, opened from a circle in the corner. [Its
-plan](milestones/lu/PLAN.md) has Kael's brief, the design and the calls made without asking;
-[the overview](milestones/lu/overview.html) explains it in pictures. Kael's calls, with their
-reasons:
+plan](milestones/.archived/lu/PLAN.md) has Kael's brief, the design, what the build settled and the
+calls made without asking; [the overview](milestones/.archived/lu/overview.html) explains it in
+pictures. Kael's calls, with their reasons:
 
 - **A chat is the person's, across their books:** an assistant that compares the household's book
   with a personal one, or follows you from one to the other, can't be bound to one book. Each call
@@ -2382,8 +2382,8 @@ reasons:
   its writers and take over the AI page's guidance, so categorizing and receipts learn from what Lu
   learns: one store.
 - **A key of the person's, chosen for Lu, pays,** since a chat spans books. Chats are their own
-  bucket in the AI's costs (`chat`, and `routine` for routines' runs), counted against the person
-  rather than a book.
+  bucket in the AI's costs (`chat`, `routine` for routines' runs, `reflect` for the nightly look
+  back), counted against the person rather than a book.
 - **Routines are saved prompts with triggers** (by hand, a schedule, an event); each run is a chat.
 - **Every write says who it was for and through what** (`X-Acting-Via`: the app, Lu, a connected
   app by name, an API token), stamped by `auth` so it can't be forged from outside. MCP's writes
@@ -2391,6 +2391,53 @@ reasons:
 - **Evals run when wanted, not on every push:** locally, or by a workflow started by hand, since
   they spend real money. A fingerprint of what the model sees says when a change could affect Lu
   at all.
+
+Kael's answers when the build started (2026-12-01):
+
+- **Without a key for Lu, every way into it is hidden** (the circle, Select mode's Ask Lu… and Add
+  to chat, Ask Lu about this): an assistant that can't answer shouldn't be offered. The key is
+  chosen on the AI page ("Your key for Lu"), which is the one place Lu shows without one.
+- **Learning runs nightly, never reads a chat twice, and needs no confirmation:** what it learns
+  is a memory, told as a notice ("Lu learned: …") with Forget beside it. Deleting what you don't
+  want is cheaper than approving everything.
+- **Files in a chat early:** photos, PDFs and CSVs, which Lu reads and can turn into a receipt's
+  transaction, an import, or an attachment.
+- **MCP getting Lu's skills and memories:** wanted, low priority; not built (M99).
+
+What building it settled:
+
+- **`lu` is a service of its own; its model calls go through `ai`.** `ai` answers and never
+  writes books, and Lu writes; keys never leave `ai`, which runs one model step at a time (`POST
+  /me/chat`, streamed as JSON lines) and prices it, so nothing else talks to a model. Lu's tools
+  are MCP's, moved into `@luminous-money/tools` (each tool says the surfaces it's on: Lu's
+  settings tools are Lu's), plus its own (blocks, the working set, memories, skills, routines,
+  files).
+- **A turn runs on its own and streams.** The person's message starts it and the request answers
+  202; the PWA follows the chat's events (server-sent, resumed by `Last-Event-ID`, a heartbeat
+  every 15 seconds and `X-Accel-Buffering: no` for Emmer's nginx). Closing the panel doesn't stop
+  it; a restart does, and the chat says so.
+- **The transcript is append-only, and the app's context is one system message per turn**, right
+  after the person's message (the API's mid-conversation system messages: the operator's channel,
+  apart from tool results, which may carry text from outside). It says only what's new: the page,
+  the date, working-set changes, a book's memories the first time the chat is in it. A model
+  without system messages (Sonnet 5) is told it in the person's turn instead.
+- **Files are kept by reference** (`lu_file` in the transcript, the bytes in `lu-files/`), read in
+  each time the model is asked, so the transcript stays small.
+- **Blocks are live:** Lu's `show_*` draw the app's own rows and bars, fetched when shown, so they
+  say what's true now. Only `lu://` links are links in Lu's text.
+- **Attribution is kept where each service keeps its changes:** the ledger's change rows (an
+  ASGI middleware puts the request's actor in a context variable the store reads, so no call site
+  passes it), and `app`'s `activity` table (one middleware for rules, schedules, loans, settings and
+  file layouts). `app` passes the request's via on to the ledger (`AsyncLocalStorage`).
+- **The book's guidance becomes its first memory the first time its AI categorizes:** `ai` asks
+  `lu` for the book's memories, handing over the old guidance once; without Lu, the field as
+  before. With Lu deployed, the AI page points to memories instead of the field.
+- **Events come from `app`** (a sync's or an import's staged transactions, a receipt) inside the
+  stack; Lu works out the rest itself: the review queue past 25 after a sync, a budget past its
+  target hourly, a month's first day.
+- **A routine's run has a ceiling** ($0.50 to start), events are gathered for 10 minutes, and three
+  failed runs pause it. **The nightly look back only reads and records** memories and skills: any
+  other tool is refused in it.
 
 ### The desktop app (decided 2026-11-30, built 2026-12-01)
 
@@ -2501,7 +2548,8 @@ The design separates four things:
 | `ledger` | Python | System of record for all books. Runs the Beancount engine (booking, validation, BQL). Owns Beancount import/export, the change log and backup chunks. |
 | `app` | TypeScript | Serves the PWA (React + Vite + `vite-plugin-pwa`) and its API (Hono): CSV profiles and imports. Hosts the participants, the context builder and the resolver chain, and owns import history (later schedules too). Modules get split into their own services only when there's a reason. |
 | `ai` | TypeScript | Everything AI (M16): each book's AI settings and sealed credential, the providers (Claude; a fake for tests), and reading receipts for `app` to stage. Reads; never writes books. |
-| `mcp` | TypeScript | The MCP server: AI clients work with a book as the user, through the ledger's and `app`'s APIs, with skills to load first. No database. |
+| `mcp` | TypeScript | The MCP server: AI clients work with a book as the user, through the ledger's and `app`'s APIs (the tools in `@luminous-money/tools`), with skills to load first. No database. |
+| `lu` | TypeScript | Lu, the in-app assistant: people's chats, working sets, memories, skills and routines; the turn runner, acting as the person through the same tools, its model steps through `ai`. |
 
 ## The review app
 

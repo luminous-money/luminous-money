@@ -19,6 +19,8 @@ import { aiCostSentence } from "./ai.js";
 import { appApi } from "./appApi.js";
 import { formatMoney } from "./decimal.js";
 import { explain, useBulk, useFunds, useShort, useTags } from "./queries.js";
+import { useLuSelection, type ItemIn } from "./lu.js";
+import { useLuActions } from "../components/Lu.js";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -72,6 +74,10 @@ export function useBulkActions({
     updated_at: string;
     tags?: string[];
     postings?: { account: string; tags?: string[] | null }[];
+    /** How Lu's working set names it. */
+    payee?: string | null;
+    narration?: string | null;
+    date?: string;
   }[];
   /** Accounts to categorize as. */
   accounts?: string[];
@@ -220,5 +226,15 @@ export function useBulkActions({
       },
     },
   ];
-  return { actions, busy: busy || suggest.isPending };
+  // Lu (its milestone): a new chat about what's selected, or adding it to the open one; and
+  // what's selected, for its composer's "Add selected". Nothing without Lu.
+  const items: ItemIn[] = chosen.map((t) => ({
+    kind: "transaction",
+    book,
+    ref: t.id,
+    label: [t.payee ?? t.narration ?? "(no description)", t.date].filter(Boolean).join(" · "),
+  }));
+  useLuSelection(items);
+  const lu = useLuActions(items);
+  return { actions: [...actions, ...lu], busy: busy || suggest.isPending };
 }

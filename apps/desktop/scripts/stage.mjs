@@ -32,7 +32,7 @@ const STAGE = join(HERE, "stage");
 const PYTHON = join(HERE, "runtime/python/bin/python3");
 const UV = join(HERE, ".cache/uv/uv");
 
-const NODE_SERVICES = ["auth", "app", "ai", "mcp"];
+const NODE_SERVICES = ["auth", "app", "ai", "mcp", "lu"];
 const PYTHON_SERVICES = ["ledger", "shops"];
 const only = process.argv.slice(2);
 const wanted = (name) => only.length === 0 || only.includes(name);

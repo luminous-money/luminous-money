@@ -33,6 +33,7 @@ const neighbours = (ports: Ports) => ({
   APP_URL: local(ports.app),
   AI_URL: local(ports.ai),
   SHOPS_URL: local(ports.shops),
+  LU_URL: local(ports.lu),
   GATEWAY_URL: local(ports.gatewayPing),
 });
 
@@ -97,6 +98,7 @@ export const SERVICES: Service[] = [
   nodeService("app", "dist/server/main.js", "APP_DATA_DIR"),
   nodeService("ai", "dist/main.js", "AI_DATA_DIR"),
   nodeService("mcp", "dist/main.js"),
+  nodeService("lu", "dist/main.js", "LU_DATA_DIR"),
 ];
 
 /**

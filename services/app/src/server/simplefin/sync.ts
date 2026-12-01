@@ -37,6 +37,8 @@ export const OVERLAP_DAYS = 5;
 /** History ends after this long with nothing in it (a quiet savings account can go months). */
 export const QUIET_DAYS = 180;
 
+import { stagedIds } from "../lu.js";
+
 export type SimplefinDeps = {
   db: AppDb;
   store: SimplefinStore;
@@ -50,6 +52,8 @@ export type SimplefinDeps = {
   /** Told the books a sync brought transactions into (shops' charges waiting for them are
    * tried again: orders/read.ts). */
   synced?: (books: string[]) => void;
+  /** Told the transactions a link's sync staged in its book (Lu's routines run after them). */
+  staged?: (book: string, ids: string[]) => void;
 };
 
 export class OutOfRequests extends Error {
@@ -192,7 +196,10 @@ export async function syncConnection(
   const results: ImportResult[] = [];
   for (const link of deps.store.links(connection.id)) {
     const result = await importLink(deps, link);
-    if (result) results.push(result);
+    if (result) {
+      results.push(result);
+      deps.staged?.(link.book_id, stagedIds(result.rows));
+    }
   }
   // Then reconcile what agrees with the bank (M14), once everything's in.
   for (const link of deps.store.links(connection.id))

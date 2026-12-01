@@ -40,6 +40,8 @@ import {
   ReadFailed,
   sumOf,
   type CategorizeInput,
+  type ChatAnswer,
+  type ChatInput,
   type Provider,
   type Meter,
 } from "./types.js";
@@ -59,6 +61,50 @@ type ImageType = (typeof IMAGES)[number];
 
 /** The server-side fallback on a refusal (`fallbacks: "default"`), for the models that offer it. */
 const FALLBACKS = /^claude-(opus-5|fable-5)/;
+
+/** Models that take mid-conversation system messages (the app's context in a chat of Lu's);
+ * others are told it in the person's turn instead. */
+const SYSTEM_MESSAGES = /^claude-(opus-5|opus-4-8|fable-5|mythos)/;
+
+type Message = { role: string; content: unknown };
+type Block = { type: string; text?: string; [key: string]: unknown };
+
+const blocks = (content: unknown): Block[] =>
+  typeof content === "string" ? [{ type: "text", text: content }] : [...(content as Block[])];
+
+/** Lu's messages for a model without system messages: each one's text joins the person's turn
+ * before it, marked as the app's. */
+export function systemAsContext(messages: Message[]): Message[] {
+  const out: Message[] = [];
+  for (const m of messages) {
+    if (m.role !== "system") {
+      out.push(m);
+      continue;
+    }
+    const note: Block = {
+      type: "text",
+      text: `<app-context>\n${blocks(m.content)
+        .map((b) => b.text ?? "")
+        .join("\n")}\n</app-context>`,
+    };
+    const last = out.at(-1);
+    if (last?.role === "user")
+      out[out.length - 1] = { ...last, content: [...blocks(last.content), note] };
+    else out.push({ role: "user", content: [note] });
+  }
+  return out;
+}
+
+/** The messages with a cache breakpoint on the person's last turn, so the next step reads the
+ * conversation so far from the cache. A copy: what Lu keeps is unchanged. */
+export function cachedThrough(messages: Message[]): Message[] {
+  const at = messages.findLastIndex((m) => m.role === "user");
+  if (at < 0) return messages;
+  const content = blocks(messages[at]!.content);
+  if (!content.length) return messages;
+  content[content.length - 1] = { ...content.at(-1)!, cache_control: { type: "ephemeral" } };
+  return messages.map((m, i) => (i === at ? { ...m, content } : m));
+}
 
 export const EXTRACT_SYSTEM = `You read photos and scans of receipts for a personal accounting app, and report what each receipt says. You don't categorize anything, and you know nothing about the person's accounts: report only what's on the receipt.
 
@@ -375,6 +421,54 @@ export function claude({ extractModel, categorizeModel, client }: ClaudeOptions)
         meter
       );
       return checkedLoanTable(answer);
+    },
+
+    async chat(
+      input: ChatInput,
+      credential: string | null,
+      meter: Meter,
+      onText: (text: string) => void,
+      signal?: AbortSignal
+    ): Promise<ChatAnswer> {
+      const api = connect(credential);
+      const { model } = input;
+      const fallback = FALLBACKS.test(model);
+      const messages = cachedThrough(
+        SYSTEM_MESSAGES.test(model)
+          ? (input.messages as Message[])
+          : systemAsContext(input.messages as Message[])
+      );
+      // The tool list, then the system prompt: the same in every chat, cached once.
+      const tools = input.tools.map((t, i) =>
+        i === input.tools.length - 1 ? { ...t, cache_control: { type: "ephemeral" } } : t
+      );
+      const params = {
+        model,
+        max_tokens: 32000,
+        thinking: { type: "adaptive" },
+        betas: ["compact-2026-01-12", ...(fallback ? ["server-side-fallback-2026-07-01"] : [])],
+        ...(fallback ? { fallbacks: "default" } : {}),
+        context_management: { edits: [{ type: "compact_20260112" }] },
+        system: [{ type: "text", text: input.system, cache_control: { type: "ephemeral" } }],
+        tools,
+        messages,
+      } as unknown as Params;
+      let message: Anthropic.Beta.BetaMessage;
+      try {
+        const stream = api.beta.messages.stream(params, { signal });
+        stream.on("text", (text: string) => onText(text));
+        message = await stream.finalMessage();
+      } catch (error) {
+        if (signal?.aborted) throw new ReadFailed("stopped");
+        throw failure(error, model);
+      }
+      if (message.usage)
+        for (const call of callsOf(message.model ?? model, message.usage as Usage)) meter(call);
+      return {
+        content: message.content as unknown[],
+        stop_reason: message.stop_reason ?? null,
+        model: message.model ?? model,
+      };
     },
   };
 }

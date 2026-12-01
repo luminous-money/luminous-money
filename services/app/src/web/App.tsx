@@ -8,6 +8,9 @@ import { FindBar } from "./components/FindBar.js";
 import { Loading } from "./components/Loading.js";
 import { Menu } from "./components/Menu.js";
 import { Nav } from "./components/Nav.js";
+import { LuCircle, LuPanel } from "./components/Lu.js";
+import { LuProvider } from "./lib/lu.js";
+import { LuSettingsPage } from "./pages/LuSettings.js";
 import type { BookInfo } from "./lib/appApi.js";
 import { bookHome, rememberBook, startingBook, useBookInPath } from "./lib/books.js";
 import {
@@ -71,7 +74,13 @@ export function App() {
           Luminous Money
         </footer>
         {/* What a bulk action is doing, and then did (lib/bulk.ts). */}
-        <Toaster position="bottom-center" theme="system" closeButton />
+        {/* On a phone, toasts sit above Lu's circle in the corner. */}
+        <Toaster
+          position="bottom-center"
+          theme="system"
+          closeButton
+          mobileOffset={{ bottom: "5.5rem" }}
+        />
       </div>
     </Router>
   );
@@ -163,7 +172,30 @@ function Gate() {
 
   const start = startingBook(user, books.data)!;
   return (
+    <LuProvider>
+      <SignedIn books={books.data} book={book} inPath={inPath} start={start} search={search} />
+    </LuProvider>
+  );
+}
+
+/** The app, signed in with books: the sidebar, the page, and Lu (its circle and its panel). */
+function SignedIn({
+  books,
+  book,
+  inPath,
+  start,
+  search,
+}: {
+  books: BookInfo[];
+  book: BookInfo | undefined;
+  inPath: string | undefined;
+  start: BookInfo;
+  search: string;
+}) {
+  return (
     <div className="app-frame">
+      <LuCircle />
+      <LuPanel />
       <aside className="sidebar">
         <div className="sidebar-inner">
           <Link href="/" className="brand" aria-label="Luminous Money">
@@ -174,7 +206,7 @@ function Gate() {
         </div>
       </aside>
       <div className="app-main">
-        <Masthead books={books.data} book={book ?? (inPath ? undefined : start)} />
+        <Masthead books={books} book={book ?? (inPath ? undefined : start)} />
         {book?.role === "read" && (
           <p className="readonly-note small" role="status">
             You can see {book.name}, but not change it.
@@ -191,12 +223,15 @@ function Gate() {
                 book you'd start in, if you can change it, else the first you can. */}
             <Route path="/receipt">
               <Redirect
-                to={`${bookHome((start.role !== "read" ? start : (books.data.find((b) => b.role !== "read") ?? start)).id)}/receipt?${search}`}
+                to={`${bookHome((start.role !== "read" ? start : (books.find((b) => b.role !== "read") ?? start)).id)}/receipt?${search}`}
                 replace
               />
             </Route>
             <Route path="/books">
               <Books />
+            </Route>
+            <Route path="/lu">
+              <LuSettingsPage />
             </Route>
             <Route path="/account">
               <Account />

@@ -26,6 +26,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from decimal import Decimal
 
+from . import actor
 from .engine import Directive
 from .migrations import after, migrate, now
 
@@ -875,11 +876,21 @@ class Store:
 
     def _change(self, book_id: str, directive_id: str | None, op: str) -> int:
         stamp = now()
+        acting = actor.current.get()
         cur = self._conn.execute(
-            "INSERT INTO change (book_id, directive_id, op, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-            (book_id, directive_id, op, stamp, stamp),
+            "INSERT INTO change (book_id, directive_id, op, actor_id, via, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (book_id, directive_id, op, acting.user_id, acting.via, stamp, stamp),
         )
         return cur.lastrowid
+
+    def history(self, book_id: str, directive_id: str) -> list[sqlite3.Row]:
+        """A directive's changes, oldest first: what was done, when, for whom and through what."""
+        return self._conn.execute(
+            "SELECT seq, op, actor_id, via, created_at FROM change"
+            " WHERE directive_id = ? AND book_id = ? ORDER BY seq",
+            (directive_id, book_id),
+        ).fetchall()
 
 
 def _row(r: sqlite3.Row) -> Row:
