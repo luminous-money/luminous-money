@@ -21,7 +21,9 @@ app.setName("Luminous Money");
 if (process.argv.includes("--host")) {
   app.setPath("userData", paths.hostProfile());
   app.dock?.hide();
-  void app.whenReady().then(runHost);
+  // One host: its lock is on its own profile, apart from the app's.
+  if (!app.requestSingleInstanceLock()) app.exit(0);
+  else void app.whenReady().then(runHost);
 } else {
   app.setPath("userData", home());
   runApp();

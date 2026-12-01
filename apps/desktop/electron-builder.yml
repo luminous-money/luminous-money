@@ -1,7 +1,6 @@
 # Packaging (`pnpm dist`, after `pnpm runtimes` and `pnpm services`), on the platform it's for.
 appId: money.luminous.desktop
 productName: Luminous Money
-executableName: luminous-money
 # luminous-money-1.14.0-linux-x86_64.AppImage, luminous-money-1.14.0-mac-arm64.dmg
 artifactName: luminous-money-${version}-${os}-${arch}.${ext}
 directories:
@@ -21,6 +20,7 @@ asar: true
 
 linux:
   target: [AppImage]
+  executableName: luminous-money
   category: Office
   icon: stage/icons/icon-512.png
 

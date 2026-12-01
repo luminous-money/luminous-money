@@ -1,8 +1,9 @@
 Desktop: plan
 ==================================================================================================
 
-> **Status: done (2026-12-01),** released as `v1.14.0` (the server) and `v1.14.1` (with the
-> installers: `v1.14.0`'s desktop job ran `pnpm stage`, pnpm's own command). Steps 1 to 7 are
+> **Status: done (2026-12-01),** released as `v1.14.0` to `v1.14.2`: the first two published the
+> server but not both installers (`pnpm stage` is pnpm's own command; macOS refused dangling
+> links in the staged services), and `v1.14.2` has the AppImage and the dmg. Steps 1 to 7 are
 > built and checked on Linux; step 8 (signing, auto-update) waits for Kael's keys and is in
 > [M99](../../m99-follow-ups/PLAN.md#the-desktop-app), with what else it left over, Kael's macOS
 > run among it. [`apps/desktop/README.md`](../../../../apps/desktop/README.md) says how to use,
@@ -180,6 +181,12 @@ the host's children, each on 127.0.0.1 and a port chosen at start:
   entry is synchronous now). The version is read once: a new version installed over a running one
   (a Mac's /Applications) changes the file under it. Amazon's Chromium, downloaded by the bundled
   Python's Playwright, took 20 seconds and 681 MB.
+- **Releasing it:** `pnpm stage` is pnpm 11's own command (the script is `pnpm services`);
+  macOS's packaging refuses a dangling link, and pnpm's deploy leaves one per service (its link
+  to its own source), so staging drops links that don't resolve inside the service; the app's
+  status loop could overlap itself while a host started and start two (one look and one start at
+  a time now, and the host takes Electron's single-instance lock on its own profile); a stopped
+  host could stall in `app.exit` (it exits after 3 seconds regardless).
 - **Checked on Linux, under Xvfb through the DevTools protocol:** Setup; sign-up (the admin
   confirmed with no link; the System page with the desktop's advice); Settings (Back up now, a
   reset link, saving, Restore, start at login); Stop leaving nothing; a backup before a new

@@ -120,6 +120,8 @@ export async function runHost(): Promise<void> {
     await supervisor.stop();
     closeControl();
     app.exit(0);
+    // Should Chromium hold it up, it still goes.
+    setTimeout(() => process.exit(0), 3000).unref();
   };
 
   const routes: Routes = {
@@ -198,7 +200,15 @@ export async function runHost(): Promise<void> {
       return {};
     },
   };
-  const closeControl = await serveControl(paths.socket(), routes);
+  let closeControl: () => void;
+  try {
+    closeControl = await serveControl(paths.socket(), routes);
+  } catch (error) {
+    // Another host took the socket first: it's that one's.
+    console.error(`the control socket is taken (${error}): another host runs`);
+    app.exit(0);
+    return;
+  }
   process.on("SIGTERM", () => void stop());
   process.on("SIGINT", () => void stop());
   console.log(`host ${release} (pid ${process.pid}) at ${paths.socket()}`);

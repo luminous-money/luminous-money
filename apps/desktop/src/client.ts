@@ -39,11 +39,19 @@ function startHost(): void {
   child.unref();
 }
 
+let ensuring: Promise<Status> | null = null;
+
 /**
  * The host, running this app's version: found, or started (stopping one of another version first,
- * as an upgrade does). Resolves with its status once it answers.
+ * as an upgrade does). Resolves with its status once it answers. One at a time: callers while a
+ * host starts share its start.
  */
-export async function ensureHost(): Promise<Status> {
+export function ensureHost(): Promise<Status> {
+  ensuring ??= findOrStart().finally(() => (ensuring = null));
+  return ensuring;
+}
+
+async function findOrStart(): Promise<Status> {
   const found = await reachable();
   if (found && found.version === version()) return found;
   if (found) {

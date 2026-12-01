@@ -208,8 +208,21 @@ async function stopEverything(): Promise<void> {
   app.quit();
 }
 
+let following = false;
+
 /** Follow the host: its state into the tray, and the window onto the PWA when it's ready. */
 async function follow(): Promise<void> {
+  // One look at a time: a host starting takes longer than the interval between them.
+  if (following) return;
+  following = true;
+  try {
+    await look();
+  } finally {
+    following = false;
+  }
+}
+
+async function look(): Promise<void> {
   try {
     const was = windowPage();
     current = await status();

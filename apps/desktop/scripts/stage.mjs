@@ -12,9 +12,18 @@
 //   node scripts/stage.mjs [SERVICE...]   only those services (default: all); `pnpm services` runs it
 //                                         (`pnpm stage` is pnpm's own command, for publishing)
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -30,6 +39,24 @@ const wanted = (name) => only.length === 0 || only.includes(name);
 
 const run = (command, args, options = {}) =>
   execFileSync(command, args, { stdio: "inherit", cwd: REPO, ...options });
+
+/**
+ * Remove links that don't resolve inside `root`: pnpm hoists each service's link to its own
+ * source (back into the repo), which nothing needs at run time, and which macOS's packaging
+ * refuses once it dangles.
+ */
+function dropStrayLinks(root, dir = root) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isSymbolicLink()) {
+      let target = null;
+      try {
+        target = realpathSync(path);
+      } catch {}
+      if (!target || !(target === root || target.startsWith(root + sep))) rmSync(path);
+    } else if (entry.isDirectory() && !lstatSync(path).isSymbolicLink()) dropStrayLinks(root, path);
+  }
+}
 
 const nodeServices = NODE_SERVICES.filter(wanted);
 if (nodeServices.length > 0) {
@@ -57,6 +84,7 @@ for (const name of nodeServices) {
   mkdirSync(dirname(out), { recursive: true });
   cpSync(join(tmp, name), out, { recursive: true, verbatimSymlinks: true });
   rmSync(tmp, { recursive: true, force: true });
+  dropStrayLinks(realpathSync(out));
 }
 // `deploy --prod` leaves the workspace's install noted as production-only, so pnpm's next run
 // would want to reinstall it so: note it whole again (nothing is fetched).
