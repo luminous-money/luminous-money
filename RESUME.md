@@ -37,7 +37,10 @@ build it.
   (one look at a time, one start at a time; the host takes Electron's lock on its own profile),
   and a stopped host could stall in `app.exit` (it exits after 3 s regardless). **`v1.14.2`**
   attached the AppImage; macOS ran out of open files packaging (its default is 256: the job
-  raises it). **`v1.14.3`** is the release with both installers.
+  raises it). **`v1.14.3`** is the release with both installers
+  (`luminous-money-1.14.3-linux-x86_64.AppImage`, `luminous-money-1.14.3-mac-arm64.dmg`); its
+  macOS job first waited 15 minutes for a runner GitHub didn't have (macOS arm64 capacity) and
+  was cancelled, then passed rerun (`gh run rerun <id> --failed`).
 - **Checked on Linux** (dev build and AppImage, under Xvfb through the DevTools protocol): Setup;
   sign-up with the admin confirmed and the System page's desktop advice; Settings (backup, reset
   link, save, restore, start at login); Stop leaving nothing; the backup before a new version's
