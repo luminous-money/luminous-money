@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { configValue, REQUIRED, validate, Validators, type ConfigError } from "@wymp/config-simple";
 import * as dotenv from "dotenv";
 
-import { UPDATE_POLICIES, type UpdatePolicy } from "./system.js";
+import { DEPLOYMENTS, UPDATE_POLICIES, type Deployment, type UpdatePolicy } from "./system.js";
 
 export const SIMPLEFIN_MODES = ["daily", "on-demand"] as const;
 export type SimplefinMode = (typeof SIMPLEFIN_MODES)[number];
@@ -34,6 +34,8 @@ const key256 = (value: string | undefined) =>
 const configDef = {
   env,
   port: configValue("PORT", "num", 3000),
+  /** The address to listen on (unset: every interface). The desktop app says 127.0.0.1. */
+  host: configValue("HOST", "str"),
   dataDir: configValue("APP_DATA_DIR", "str", "/data"),
   webRoot: configValue("WEB_ROOT", "str", fileURLToPath(new URL("../web", import.meta.url))),
   ledgerUrl: configValue("LEDGER_URL", "str", "http://ledger:8000"),
@@ -62,6 +64,12 @@ const configDef = {
     upgradeAt: configValue("LUMINOUS_MONEY_UPGRADE_AT", "str"),
     /** Where releases come from on GitHub. */
     repo: configValue("LUMINOUS_MONEY_REPO", "str", "luminous-money/luminous-money"),
+    /** What runs the stack (`server`, or `desktop`: the desktop app), for the page's advice. */
+    deployment: configValue(
+      "LUMINOUS_MONEY_DEPLOYMENT",
+      "server",
+      Validators.oneOf([...DEPLOYMENTS])
+    ) as Deployment | ConfigError,
   },
   simplefin: {
     /** Encrypts stored SimpleFIN access URLs. No default: `app` won't start without it. */

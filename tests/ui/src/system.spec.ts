@@ -45,3 +45,44 @@ test("no one else sees it", async ({ page }) => {
   await page.goto("/ui/system");
   await expect(page.getByText(/not found/i)).toBeVisible();
 });
+
+test("on the desktop app, it says the desktop's way to upgrade and back up", async ({ page }) => {
+  await setUpUser(page);
+  // The e2e stack is a server: the facts are a desktop's, as app answers with
+  // LUMINOUS_MONEY_DEPLOYMENT=desktop (its unit test checks that).
+  await page.route("**/api/app/v1/system/access", (route) =>
+    route.fulfill({ json: { admin: true } })
+  );
+  await page.route("**/api/app/v1/system", (route) =>
+    route.fulfill({
+      json: {
+        version: "1.14.0",
+        deployment: "desktop",
+        services: [{ name: "app", status: "up", version: "1.14.0", schema: 28 }],
+        data: { databases: [{ name: "ledger.sqlite", bytes: 4096 }], attachments: 0, total: 4096 },
+        backup: { made_at: "2026-12-01T03:00:00Z", version: "1.14.0" },
+        updates: {
+          policy: "notify",
+          upgrade_at: null,
+          latest: {
+            version: "1.15.0",
+            name: null,
+            url: "https://example.test/r",
+            published_at: null,
+          },
+          newer: true,
+          checked_at: "2026-12-01T05:00:00Z",
+          error: null,
+        },
+      },
+    })
+  );
+  await page.goto("/ui/system");
+
+  const release = page.getByRole("region", { name: "Release" });
+  await expect(release).toContainText("download it from the release and install it over this one");
+  await expect(release).not.toContainText("luminous-money upgrade");
+  const data = page.getByRole("region", { name: "Data" });
+  await expect(data).toContainText("The tray's Back up now makes one");
+  await expect(data).not.toContainText("luminous-money backup");
+});

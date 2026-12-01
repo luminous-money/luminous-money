@@ -24,6 +24,6 @@ root.get("/health", (c) =>
 );
 root.route("/", app);
 
-serve({ fetch: root.fetch, port: config.port }, (info) =>
+serve({ fetch: root.fetch, port: config.port, hostname: config.host }, (info) =>
   console.log(`mcp listening on :${info.port} (${config.env}), ${TOOLS.length} tools`)
 );

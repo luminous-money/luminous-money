@@ -4,6 +4,10 @@
  */
 
 export const UPDATE_POLICIES = ["off", "notify", "auto"] as const;
+
+/** What runs the stack: a server (Compose, `luminous-money`), or the desktop app (its tray). */
+export const DEPLOYMENTS = ["server", "desktop"] as const;
+export type Deployment = (typeof DEPLOYMENTS)[number];
 export type UpdatePolicy = (typeof UPDATE_POLICIES)[number];
 
 /** The gateway's certificate, when it serves HTTPS for a domain (see server/health.ts). */
@@ -43,6 +47,8 @@ export type ServiceFact = {
 export type SystemInfo = {
   /** The release running (app's, which every service shares). */
   version: string;
+  /** What runs it, so the page says how to upgrade and back up there. */
+  deployment: Deployment;
   services: ServiceFact[];
   certificate?: CertificateHealth;
   data: { databases: { name: string; bytes: number }[]; attachments: number; total: number };

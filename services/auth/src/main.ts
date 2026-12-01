@@ -29,7 +29,11 @@ if (config.mail.smtpUrl) {
 
 if (config.testUsers)
   console.warn("AUTH_TEST_USERS is on: anyone can log in as any email. Test stacks only.");
-const access = { mode: config.serviceMode, allowed: allowList(config.allowedEmails) };
+const access = {
+  mode: config.serviceMode,
+  allowed: allowList(config.allowedEmails),
+  confirmed: allowList(config.confirmedEmails),
+};
 if (access.mode === "private")
   console.log(
     access.allowed.length
@@ -53,6 +57,6 @@ const root = new Hono();
 root.get("/health", (c) => c.json(health("auth", services.db)));
 root.route("/", app);
 
-serve({ fetch: root.fetch, port: config.port }, (info) =>
+serve({ fetch: root.fetch, port: config.port, hostname: config.host }, (info) =>
   console.log(`auth listening on :${info.port} (${config.env})`)
 );

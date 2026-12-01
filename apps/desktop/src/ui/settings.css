@@ -1,0 +1,176 @@
+/* Settings and Setup: the PWA's look, roughly (its colours and cards), with nothing to load. */
+:root {
+  color-scheme: light dark;
+  --bg: #f2f3f5;
+  --card: #fff;
+  --text: #1f2933;
+  --muted: #5f6b7a;
+  --line: #d4d8de;
+  --accent: #0b5ea8;
+  --danger: #b42318;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  font-size: 15px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15181c;
+    --card: #1f2329;
+    --text: #e6e9ed;
+    --muted: #9aa4b1;
+    --line: #39404a;
+    --accent: #5ea8f2;
+    --danger: #f07167;
+  }
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+main {
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 20px 20px 40px;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+}
+h1 {
+  font-size: 20px;
+  font-weight: 600;
+}
+h2 {
+  font-size: 16px;
+  margin: 0 0 10px;
+}
+h3 {
+  font-size: 14px;
+  margin: 18px 0 4px;
+}
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin-top: 14px;
+}
+label {
+  display: block;
+  font-weight: 500;
+  font-size: 13px;
+  margin: 12px 0 4px;
+}
+label.check {
+  font-weight: 400;
+  font-size: 14px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+input[type="email"],
+input[type="text"],
+input[type="time"],
+input[type="number"],
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 9px;
+}
+input[type="time"],
+input[type="number"] {
+  width: 9em;
+}
+button {
+  font: inherit;
+  font-weight: 500;
+  border: 0;
+  border-radius: 8px;
+  padding: 7px 14px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button.quiet {
+  background: transparent;
+  color: var(--accent);
+  padding: 4px 8px;
+}
+button.danger {
+  background: var(--danger);
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.actions span {
+  margin-right: auto;
+}
+.inline {
+  display: flex;
+  gap: 8px;
+}
+.muted {
+  color: var(--muted);
+}
+.small {
+  font-size: 13px;
+}
+.error {
+  color: var(--danger);
+  font-size: 13px;
+}
+.link {
+  word-break: break-all;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  user-select: all;
+}
+ul#backup-list {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
+  max-height: 200px;
+  overflow: auto;
+}
+ul#backup-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+ul#backup-list li span {
+  margin-right: auto;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}

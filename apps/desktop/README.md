@@ -1,0 +1,87 @@
+The desktop app
+==================================================================================================
+
+The whole stack on one computer, with no Docker: a **host** runs each service as a child process
+(the ledger and shops on a bundled Python, auth, app, ai and mcp on Node, the gateway on the
+release's Traefik), and the **app** shows the PWA in its window, keeps a tray icon, and has
+Settings. Why it's built this way: [its plan](../../docs/milestones/.archived/desktop/PLAN.md) and
+design.md's "The desktop app".
+
+Linux (x64, an AppImage) and macOS (Apple silicon, a dmg); no Windows yet.
+
+## Using it
+
+- **First run** asks who uses it: your email (you're the admin) and anyone else's. Only they can
+  make an account, as on a [private server](../../docs/deploying.md#a-private-instance). Then
+  the window opens on the sign-in page: make your account there.
+- **Closing the window** leaves your books running, in the tray. The tray: Open, each service's
+  state, Back up now, Settings…, a new version when there is one, and Stop Luminous Money.
+- **Settings:** who may make an account and who's an admin; a password-reset link (this computer
+  can't send email); where backups go, when (daily, 03:00 at first) and how many to keep; Back up
+  now and Restore (a server's backups restore here, and these on a server); start at login (in
+  the tray, the window closed); its folder and logs.
+- **A new version** is installed over the old one, and the old one's books carry on: before its
+  first start it backs up (as `luminous-money upgrade` does), and opened while the old one runs,
+  the old one hands over to it.
+- **What it keeps** is in `~/.config/Luminous Money` (Linux) or
+  `~/Library/Application Support/Luminous Money` (macOS): `data/` (every database and the
+  attachments, as a server's data volume), `.env` (a server's settings keys, with the encryption
+  keys and the port made on first run), `backups/`, `logs/` (each service's, and the host's),
+  `gateway/` (Traefik's configuration, written at each start), `host.sock` (the host's control
+  socket) and `browsers/` (Amazon's Chromium, downloaded the first time it's needed).
+- **Nothing is reachable from the network:** the gateway and every service listen on this
+  computer's loopback only (`HOST=127.0.0.1`). The window is `http://127.0.0.1:<port>/ui/`, the
+  port chosen on first run and kept (the PWA's origin); a browser on the same computer works too.
+
+## How it runs
+
+One executable, two processes (`src/main.ts`):
+
+- **The host** (`luminous-money --host`, `src/host.ts`): the supervisor (`supervisor.ts`: start,
+  health, restart with back-off, stop, leftovers after a crash) over the services
+  (`services.ts`, one entry each, and `gateway.ts`), the settings (`settings.ts`), backups
+  (`backups.ts`), and the control API on `host.sock` (`control.ts`). It's Electron with no window:
+  on Linux on Chromium's headless platform (so it runs with no display), on macOS with no Dock
+  icon. From an AppImage it's started through the AppImage itself, whose files only exist while
+  it runs.
+- **The app** (`luminous-money`, `--hidden` at login, `--settings` for Settings; `src/gui.ts`):
+  finds the host or starts it (`client.ts`), takes over one of another version, and follows its
+  status. Settings and Setup are `src/ui/settings.*` with `preload.cts`.
+
+## Building it
+
+Needs Node 24 and pnpm (`corepack enable`), curl and tar. Not Docker, not Python: the runtimes
+are fetched.
+
+```sh
+pnpm install                 # at the repo's root
+cd apps/desktop
+pnpm runtimes                # Python, Traefik and uv (and Node, on Linux) into runtime/ and .cache/
+pnpm stage                   # the services built into stage/ (`pnpm stage ledger app` for some)
+pnpm start                   # run it from here
+pnpm dist                    # package it into release/
+pnpm test                    # its tests
+```
+
+Build on the platform it's for: the runtimes and the Python packages are native. A release's are
+built by the release workflow (`.github/workflows/release.yml`) and attached to the release. If
+`node_modules/electron/dist` is missing after `pnpm install` (pnpm skipped its install script),
+`node install.js` in `node_modules/electron` fetches it.
+
+**`LUMINOUS_MONEY_DESKTOP_HOME=/some/folder`** keeps everything there instead: for trying a build
+without touching your own (start at login still writes your real login items).
+
+## On a Mac, unsigned
+
+Until there's a Developer ID (the plan's decision 2), builds are ad-hoc signed, which Apple
+silicon needs to run them at all. One built on the Mac itself opens like any app. One downloaded
+is quarantined by Gatekeeper ("damaged" or "can't be opened"); after copying it to Applications:
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/Luminous Money.app"
+```
+
+Still to see on macOS (Kael): the tray icon in the menu bar; an image through sharp (a receipt's
+photo, or an attachment: on Linux, sharp under Electron's own Node logged GLib-CRITICAL, so Linux
+bundles a Node; if `logs/app.log` shows any on macOS, macOS needs `runtime/node` too, in
+`scripts/runtimes.mjs`); start at login; and Stop leaving nothing running.

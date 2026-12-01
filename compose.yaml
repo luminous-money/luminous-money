@@ -62,6 +62,8 @@ services:
       # LUMINOUS_MONEY_ALLOWED_EMAILS, comma-separated).
       - LUMINOUS_MONEY_SERVICE_MODE
       - LUMINOUS_MONEY_ALLOWED_EMAILS
+      # Emails confirmed with no link (a server without email): the operator vouches for them.
+      - LUMINOUS_MONEY_CONFIRMED_EMAILS
     volumes:
       - data:/data
     logging: *logging

@@ -35,6 +35,8 @@ const providers = (value: string | undefined) =>
 const configDef = {
   env,
   port: configValue("PORT", "num", 3000),
+  /** The address to listen on (unset: every interface). The desktop app says 127.0.0.1. */
+  host: configValue("HOST", "str"),
   dataDir: configValue("AI_DATA_DIR", "str", "/data"),
   ledgerUrl: configValue("LEDGER_URL", "str", "http://ledger:8000"),
   /** Encrypts each book's provider credential. No default: `ai` won't start without it. */

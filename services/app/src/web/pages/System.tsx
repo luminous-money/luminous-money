@@ -3,7 +3,8 @@
  * LUMINOUS_MONEY_ADMINS, and confirmed), and nobody else learns it exists beyond a 404. What's
  * running and whether it's healthy, the certificate, how much data there is, the last backup,
  * and whether a newer release is out. It changes nothing: upgrading and backing up happen on the
- * server (`luminous-money upgrade`, `luminous-money backup`), so the page says how.
+ * server (`luminous-money upgrade`, `luminous-money backup`), or in the desktop app's tray, so the
+ * page says how, for whichever runs it (`deployment`).
  */
 import { formatWhen } from "../lib/format.js";
 import { explain, useCheckUpdates, useSystemInfo } from "../lib/queries.js";
@@ -66,12 +67,19 @@ function Release({ info }: { info: SystemInfo }) {
             </a>{" "}
             is out.
           </p>
-          <p className="small muted">
-            {updates.policy === "auto" && updates.upgrade_at
-              ? `The server upgrades itself at ${updates.upgrade_at}. To do it now, on the server: `
-              : "To upgrade, on the server (it backs up first): "}
-            <code>./luminous-money upgrade</code>
-          </p>
+          {info.deployment === "desktop" ? (
+            <p className="small muted">
+              To upgrade, download it from the release and install it over this one: it backs up
+              before its first start.
+            </p>
+          ) : (
+            <p className="small muted">
+              {updates.policy === "auto" && updates.upgrade_at
+                ? `The server upgrades itself at ${updates.upgrade_at}. To do it now, on the server: `
+                : "To upgrade, on the server (it backs up first): "}
+              <code>./luminous-money upgrade</code>
+            </p>
+          )}
         </>
       ) : updates.latest ? (
         <p className="small muted">Up to date: {updates.latest.version} is the latest release.</p>
@@ -108,7 +116,9 @@ function Services({ info }: { info: SystemInfo }) {
                 ? [s.version && `version ${s.version}`, s.schema !== null && `schema ${s.schema}`]
                     .filter(Boolean)
                     .join(", ")
-                : "not answering (on the server, luminous-money logs says why)"}
+                : info.deployment === "desktop"
+                  ? "not answering (its log, in the tray's Settings, says why)"
+                  : "not answering (on the server, luminous-money logs says why)"}
             </span>
           </li>
         ))}
@@ -160,13 +170,22 @@ function Data({ info }: { info: SystemInfo }) {
         {data.databases.map((d) => `${d.name} ${formatBytes(d.bytes)}`).join(", ")}
         {data.attachments ? `, attachments ${formatBytes(data.attachments)}` : ""}.
       </p>
-      <p className="small muted">
-        {backup
-          ? `Last backup ${formatWhen(backup.made_at)} (${backup.version}). `
-          : "No backup made with luminous-money backup yet. "}
-        On the server: <code>./luminous-money backup --keep 14</code>, nightly from cron or a timer
-        (docs/deploying.md).
-      </p>
+      {info.deployment === "desktop" ? (
+        <p className="small muted">
+          {backup
+            ? `Last backup ${formatWhen(backup.made_at)} (${backup.version}). `
+            : "No backup yet. "}
+          The tray's Back up now makes one; its Settings say where they go and when.
+        </p>
+      ) : (
+        <p className="small muted">
+          {backup
+            ? `Last backup ${formatWhen(backup.made_at)} (${backup.version}). `
+            : "No backup made with luminous-money backup yet. "}
+          On the server: <code>./luminous-money backup --keep 14</code>, nightly from cron or a
+          timer (docs/deploying.md).
+        </p>
+      )}
     </section>
   );
 }

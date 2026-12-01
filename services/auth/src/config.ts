@@ -24,6 +24,8 @@ for (const file of [".env/local", `.env/${env}`])
 const configDef = {
   env,
   port: configValue("PORT", "num", 3000),
+  /** The address to listen on (unset: every interface). The desktop app says 127.0.0.1. */
+  host: configValue("HOST", "str"),
   dataDir: configValue("AUTH_DATA_DIR", "str", "/data"),
   /** Deleting an account deletes its books, through these. */
   ledgerUrl: configValue("LEDGER_URL", "str", "http://ledger:8000"),
@@ -44,6 +46,8 @@ const configDef = {
   ) as ServiceMode | ConfigError,
   /** Comma-separated. */
   allowedEmails: configValue("LUMINOUS_MONEY_ALLOWED_EMAILS", "str", ""),
+  /** Emails confirmed without a link (access.ts): the operator vouches for them. */
+  confirmedEmails: configValue("LUMINOUS_MONEY_CONFIRMED_EMAILS", "str", ""),
   /** Test stacks only: log in by email alone. */
   testUsers: configValue("AUTH_TEST_USERS", "bool", false),
 };

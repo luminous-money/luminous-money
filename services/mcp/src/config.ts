@@ -18,6 +18,8 @@ for (const file of [".env/local", `.env/${env}`])
 const configDef = {
   env,
   port: configValue("PORT", "num", 3000),
+  /** The address to listen on (unset: every interface). The desktop app says 127.0.0.1. */
+  host: configValue("HOST", "str"),
   ledgerUrl: configValue("LEDGER_URL", "str", "http://ledger:8000"),
   appUrl: configValue("APP_URL", "str", "http://app:3000"),
   /** How long a session nobody uses is kept, in hours. */

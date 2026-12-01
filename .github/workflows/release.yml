@@ -1,7 +1,7 @@
 # A version tag (`v0.1.0`) makes a release: the tests first, then every image for amd64 and arm64
 # on GitHub's registry (ghcr.io/<owner>/<repo>/<service>:<version>, and :latest), then a GitHub
 # release with the bundle a deployment needs: compose.yaml, env.example and the `luminous-money`
-# command (docs/deploying.md). A red build publishes nothing.
+# command (docs/deploying.md), and then the desktop app's installers. A red build publishes nothing.
 name: Release
 on:
   push:
@@ -63,3 +63,39 @@ jobs:
           cp compose.yaml scripts/luminous-money deploy/env.example bundle/
           gh release create "$GITHUB_REF_NAME" bundle/* --title "luminous-money ${GITHUB_REF_NAME#v}" \
             --generate-notes --verify-tag
+
+  # The desktop app (apps/desktop): built on each platform it's for (its runtimes and Python
+  # packages are native), and attached to the release the publish job made. Linux x64 as an
+  # AppImage; macOS on Apple silicon as a dmg, ad-hoc signed until there's a Developer ID
+  # (docs/milestones/.archived/desktop/PLAN.md, decision 2). Intel Macs build their own for now.
+  desktop:
+    needs: publish
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Runtimes and services
+        working-directory: apps/desktop
+        env:
+          LUMINOUS_MONEY_VERSION: ${{ github.ref_name }}
+        run: |
+          export LUMINOUS_MONEY_VERSION="${LUMINOUS_MONEY_VERSION#v}"
+          pnpm runtimes
+          pnpm stage
+      - name: Package
+        working-directory: apps/desktop
+        run: pnpm dist -c.extraMetadata.version="${GITHUB_REF_NAME#v}"
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          shopt -s nullglob # each platform has its own: an AppImage, or a dmg
+          gh release upload "$GITHUB_REF_NAME" apps/desktop/release/*.{AppImage,dmg} --clobber

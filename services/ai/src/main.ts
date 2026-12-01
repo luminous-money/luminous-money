@@ -37,7 +37,7 @@ const root = new Hono();
 root.get("/health", (c) => c.json(health("ai", db.db)));
 root.route("/", api);
 
-serve({ fetch: root.fetch, port: config.port }, (info) =>
+serve({ fetch: root.fetch, port: config.port, hostname: config.host }, (info) =>
   console.log(
     `ai listening on :${info.port} (${config.env}), providers: ${config.providers.join(", ")}`
   )

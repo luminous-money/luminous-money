@@ -237,6 +237,38 @@ describe("a private instance", () => {
   });
 });
 
+describe("emails the operator vouches for (LUMINOUS_MONEY_CONFIRMED_EMAILS)", () => {
+  it("are confirmed at sign-up, with no link sent; others still get one", async () => {
+    const { call, sent } = await setup({
+      access: { mode: "public", allowed: [], confirmed: ["kael@example.com"] },
+    });
+    expect((await signUp(call, "Kael@Example.com")).user).toMatchObject({ email_verified: true });
+    expect(sent).toEqual([]);
+    expect((await signUp(call, "jess@example.com")).user).toMatchObject({
+      email_verified: false,
+    });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("are confirmed at login, for an account made before they were vouched for", async () => {
+    const { call, services, users } = await setup();
+    await signUp(call, "kael@example.com");
+    expect(users.byEmail("kael@example.com")!.email_verified_at).toBeNull();
+    const vouched = createApp({
+      ...services,
+      access: { mode: "public", allowed: [], confirmed: ["kael@example.com"] },
+    });
+    const login = await vouched.request("/api/auth/v1/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "kael@example.com", password: PASSWORD, delivery: "body" }),
+    });
+    expect(login.status).toBe(200);
+    expect((await login.json()).user).toMatchObject({ email_verified: true });
+    expect(users.byEmail("kael@example.com")!.email_verified_at).not.toBeNull();
+  });
+});
+
 describe("tokens", () => {
   it("refresh rotates; a refresh token used again after the grace ends the session", async () => {
     const { call, services } = await setup();

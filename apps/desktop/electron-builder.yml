@@ -1,0 +1,36 @@
+# Packaging (`pnpm dist`, after `pnpm runtimes` and `pnpm stage`), on the platform it's for.
+appId: money.luminous.desktop
+productName: Luminous Money
+executableName: luminous-money
+# luminous-money-1.14.0-linux-x86_64.AppImage, luminous-money-1.14.0-mac-arm64.dmg
+artifactName: luminous-money-${version}-${os}-${arch}.${ext}
+directories:
+  output: release
+# The main process only; what it runs ships beside it, unpacked (child processes can't run
+# from inside an asar).
+files:
+  - dist/**/*
+  - package.json
+extraResources:
+  - from: runtime
+    to: runtime
+  - from: stage
+    to: stage
+    filter: ["**/*", "!.*-requirements.txt"]
+asar: true
+
+linux:
+  target: [AppImage]
+  category: Office
+  icon: stage/icons/icon-512.png
+
+mac:
+  target: [dmg]
+  category: public.app-category.finance
+  icon: stage/icons/icon-512.png
+  # Unsigned until it's proven out (the plan's decision 2): ad-hoc signed, which Apple silicon
+  # needs to run it at all. Opening a downloaded build needs Gatekeeper's quarantine lifted
+  # (apps/desktop/README.md); one built on the Mac itself has none.
+  identity: "-"
+  hardenedRuntime: false
+  gatekeeperAssess: false

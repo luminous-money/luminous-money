@@ -1,8 +1,87 @@
 Where We Left Off
 ==================================================================================================
 
-_Updated 2026-11-30._ Keep this current: every finalized change set updates it (see
+_Updated 2026-12-01._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
+
+## Latest (2026-12-01): the desktop app, built whole, `v1.14.0`
+
+Kael: the spike is a success; asked whether there's a better way than Electron, chose to keep it
+for the window and tray and split the host from it, ahead of the services' changes; write the
+milestone's detailed plan, build all of it, commit once (the milestone, not the spike alone) and
+release, but don't upgrade Emmer. [The plan](docs/milestones/.archived/desktop/PLAN.md) (archived:
+done) has the shape, Kael's nine decisions, the calls made and the findings; design.md's "The
+desktop app" has the reasons; [apps/desktop/README.md](apps/desktop/README.md) says how to use and
+build it.
+
+- **The shape:** one executable, two processes. The host (`--host`: Electron with no window,
+  headless on Linux) runs the services (`supervisor.ts`), the settings, backups and restore, behind
+  a control API on `host.sock` (`control.ts`). The app (`gui.ts`, `client.ts`) finds or starts the
+  host, takes over one of another version, shows the PWA, the tray, Setup and Settings
+  (`ui/settings.*`, `preload.cts`). Start at login opens the app hidden.
+- **The services' changes:** `HOST` (auth, app, ai, mcp; the desktop says 127.0.0.1); auth's
+  `LUMINOUS_MONEY_CONFIRMED_EMAILS` (emails vouched for, confirmed at sign-up or login; in
+  compose.yaml, env.example and deploying.md too); app's `LUMINOUS_MONEY_DEPLOYMENT` (the System
+  page's advice); shops' `ensure_browser` (Amazon's Chromium downloaded the first time).
+- **Releases:** the release workflow's `desktop` job builds the AppImage (ubuntu-latest) and the
+  dmg (macos-latest, arm64, ad-hoc signed) and attaches them to the release
+  (`luminous-money-<version>-<os>-<arch>.<ext>`).
+- **Checked on Linux** (dev build and AppImage, under Xvfb through the DevTools protocol): Setup;
+  sign-up with the admin confirmed and the System page's desktop advice; Settings (backup, reset
+  link, save, restore, start at login); Stop leaving nothing; the backup before a new version's
+  first start; a new version opened while the old runs taking over; the host outliving the app.
+  Fixed on the way: a second copy broke the first's network (an `await` before the lock), and the
+  version is read once.
+- **Tests:** the desktop's 9 (`apps/desktop/test/stack.test.ts`), auth's 2 (vouched emails), app's
+  1 (deployment) and a browser test (`system.spec.ts`, the desktop's advice, the facts routed),
+  shops' 2 (`test_browser.py`). `pnpm test` and `pnpm e2e` pass (150 in the browser, the API
+  suite, the command). This machine's Node is 22 (no `crypto.argon2`): run the TS tests
+  on `apps/desktop/runtime/node` (Node 24) outside Docker.
+- **Left over** (M99's "The desktop app"): signing, notarization and auto-update (Kael's keys);
+  the internal key; remote access; Intel Macs, Linux arm64, Windows; size; Kael's macOS run
+  (sharp, the tray, start at login); a browser test of Settings.
+
+**Next:** Kael tries the dmg on his Mac (the README's "On a Mac, unsigned"). Emmer stays on
+`v1.12.0` (Kael: don't upgrade it); `./luminous-money upgrade 1.14.0` there when he says. Then Lu.
+
+## Latest (2026-11-30, later still): the desktop app's spike, working on Linux
+
+Kael: an Electron app people download and run as a self-contained local service (the web UI
+unchanged, a [Lu] tray to manage it); build the spike, which he runs on Linux and macOS (no
+Windows). [Its plan](docs/milestones/desktop/PLAN.md) has the shape, Kael's seven decisions, the
+spike's findings and steps 2 to 7; design.md's "The desktop app" has the calls with their reasons.
+
+- **Built:** `apps/desktop/` ([its README](apps/desktop/README.md)). `scripts/runtimes.mjs` fetches
+  Python 3.12 (python-build-standalone), the gateway's Traefik (the version
+  `deploy/gateway/Dockerfile` pins), uv, and on Linux Node 24; `scripts/stage.mjs` builds the
+  services into `stage/` (TS ones by `pnpm deploy`, Python ones by `uv pip install --target`).
+  `src/`: `services.ts` (one entry per service), `supervisor.ts` (start, health, restart with
+  back-off, stop, leftovers after a crash), `gateway.ts` (Traefik's static config, and
+  routes.yml's URLs pointed at local ports), `settings.ts` (a `.env` with a server's keys, first
+  run's keys and kept port), `main.ts` (the window, the tray, the lifecycle).
+  `electron-builder.yml` packages an AppImage, and an ad-hoc signed dmg on a Mac.
+- **No service changed.** Repo changes around it: `apps/*` in the workspace (and in `test:unit`
+  and prettier's globs), `allowBuilds` for Electron's install script, `ELECTRON_SKIP_BINARY_DOWNLOAD`
+  in node.Dockerfile, and its dockerignore leaving out the desktop's builds but taking in
+  `deploy/gateway/routes.yml` (the desktop's test reads it).
+- **Proven on Linux, from the AppImage:** up in about 20 s; the PWA in the window with its service
+  worker in control; sign-up through the UI; a book through the gateway; data and the port kept
+  across restarts; a killed service restarted; Quit stops every child; a start after a crash stops
+  what the last run left. sharp under Electron's Node on Linux logged GLib-CRITICAL on every
+  image, so Linux bundles Node 24 (macOS stays on Electron's, unless Kael's run says otherwise).
+  The AppImage is 400 MB (1.2 GB unpacked).
+- **Tests:** `apps/desktop/test/stack.test.ts` (it runs every compose.yaml service; routes.yml's
+  URLs all become local; settings made once, mode 600). `pnpm test` passes (the desktop's 4 in
+  the workspace check with the rest: app 388, auth 32, ai 24, mcp 10, and the ledger's). `pnpm e2e`
+  wasn't run: no service, route or UI changed.
+- **No real data in it yet:** auth, app, ai and mcp listen on every interface and trust
+  `X-User-Id`, which Docker's network hides on a server but nothing hides on a desktop. Step 2's
+  `HOST` (and the internal key) closes it; the README says so.
+- **Not committed** (Kael didn't ask yet), so the Mac needs it committed and pulled first.
+
+**Next:** Kael builds and tries it on his Mac (`apps/desktop/README.md`'s "On a Mac, unsigned"
+has the steps and the five things to check); then step 2, the services' changes (`HOST`, routes'
+services in their own file, the system page by deployment, snapshot's extra file, an internal key).
 
 ## Latest (2026-11-30, later): a goal's Delete, a fund page's Add…, `v1.13.0`
 

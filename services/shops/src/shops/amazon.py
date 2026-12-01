@@ -13,6 +13,8 @@ import json
 import logging
 import os
 import re
+import subprocess
+import sys
 import time
 from decimal import Decimal
 from typing import Any, Callable
@@ -153,6 +155,26 @@ STUCK_SECONDS = 30  # one page, unchanged, before it's one nothing here can answ
 BROWSER_ARGS = ["--disable-blink-features=AutomationControlled"]
 
 
+def ensure_browser(pw: Any, step: Callable[[str], None], install: Callable[[], None] | None = None) -> None:
+    """Make sure Playwright's Chromium is there, downloading it the first time it's needed. The
+    server's image has it already; the desktop app downloads it on demand, into
+    PLAYWRIGHT_BROWSERS_PATH, rather than shipping it with every install (Desktop, decision 1)."""
+    if os.path.exists(pw.chromium.executable_path):
+        return
+    step("Downloading the browser Amazon's sign-in needs (once: a few hundred MB)…")
+    log.info("no Chromium at %s: downloading it", pw.chromium.executable_path)
+    (install or _install_chromium)()
+
+
+def _install_chromium() -> None:
+    done = subprocess.run(
+        [sys.executable, "-m", "playwright", "install", "chromium"], capture_output=True, text=True
+    )
+    if done.returncode != 0:
+        last = (done.stderr or done.stdout).strip().splitlines()[-1:] or ["no output"]
+        raise AmazonOrdersError(f"Couldn't download the browser Amazon's sign-in needs: {last[0]}")
+
+
 def browser_sign_in(session: Session, step: Callable[[str], None]) -> None:
     """Sign in to Amazon in a browser (the email, the password, a code made from the
     authenticator app's setup key) and make its cookies the session's. Raises NeedsPerson when
@@ -161,6 +183,7 @@ def browser_sign_in(session: Session, step: Callable[[str], None]) -> None:
     HTML, in the connection's `output` directory."""
     constants = session.config.constants
     with sync_playwright() as pw:
+        ensure_browser(pw, step)
         browser = pw.chromium.launch(headless=True, channel="chromium", args=BROWSER_ARGS)
         page = None
         try:
@@ -519,6 +542,7 @@ def save_invoices(session: Session, data_dir: str, book: str, numbers: list[str]
     base = session.config.constants.BASE_URL.rstrip("/") + "/"
     saved = 0
     with sync_playwright() as pw:
+        ensure_browser(pw, step)
         browser = pw.chromium.launch(headless=True, channel="chromium", args=BROWSER_ARGS)
         try:
             page = browser.new_page()

@@ -1,0 +1,213 @@
+// Settings and first run's Setup (#setup), on the host's API through the app (preload.cts).
+// Every save sends back the settings' `updated_at` as read; a stale one (409) reads them again.
+const desktop = window.desktop;
+const $ = (id) => document.getElementById(id);
+
+/** The host's answer, or an Error with its `detail` (and `status`). */
+async function host(method, path, body) {
+  const answer = await desktop.host(method, path, body);
+  if (answer.ok) return answer.value;
+  throw Object.assign(new Error(answer.detail), { status: answer.status });
+}
+
+function say(id, text) {
+  const element = $(id);
+  element.textContent = text ?? "";
+  element.hidden = !text;
+}
+
+const lines = (text) =>
+  text
+    .split(/[\n,]/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+const listed = (value) => (value ?? "").split(",").filter(Boolean).join("\n");
+
+const when = (iso) => new Date(iso).toLocaleString();
+const size = (bytes) =>
+  bytes > 1e9
+    ? `${(bytes / 1e9).toFixed(1)} GB`
+    : bytes > 1e6
+      ? `${(bytes / 1e6).toFixed(1)} MB`
+      : `${Math.ceil(bytes / 1e3)} KB`;
+
+let read = null; // the settings as last read: { updated_at, values }
+
+async function load() {
+  read = await host("GET", "/settings");
+  const v = read.values;
+  $("allowed").value = listed(v.LUMINOUS_MONEY_ALLOWED_EMAILS);
+  $("admins").value = listed(v.LUMINOUS_MONEY_ADMINS);
+  $("backup-dir").value = v.LUMINOUS_MONEY_BACKUP_DIR;
+  $("backup-daily").checked = !!v.LUMINOUS_MONEY_BACKUP_AT;
+  $("backup-at").value = v.LUMINOUS_MONEY_BACKUP_AT || "03:00";
+  $("backup-at").disabled = !v.LUMINOUS_MONEY_BACKUP_AT;
+  $("backup-keep").value = v.LUMINOUS_MONEY_BACKUP_KEEP;
+}
+
+/** Save `changes`; on a stale read, read again and say so. */
+async function save(changes, errorId, savedId) {
+  say(errorId, "");
+  try {
+    read = await host("PATCH", "/settings", { updated_at: read.updated_at, changes });
+    if (savedId) $(savedId).textContent = "Saved.";
+    return true;
+  } catch (error) {
+    if (error.status === 409) {
+      await load();
+      say(errorId, "They'd changed since you opened this: here they are now. Save again?");
+    } else say(errorId, error.message);
+    return false;
+  }
+}
+
+async function showBackups() {
+  const status = await host("GET", "/status");
+  $("backup-status").textContent = status.backup
+    ? `Last backup ${when(status.backup.made_at)}.`
+    : "No backup yet.";
+  const list = $("backup-list");
+  list.replaceChildren();
+  for (const backup of await host("GET", "/backups")) {
+    const item = document.createElement("li");
+    const name = document.createElement("span");
+    name.textContent = `${when(backup.made_at)} · ${size(backup.bytes)}`;
+    name.title = backup.name;
+    const restore = document.createElement("button");
+    restore.className = "quiet";
+    restore.textContent = "Restore…";
+    restore.addEventListener("click", () => restoreFrom(backup.file, when(backup.made_at)));
+    item.append(name, restore);
+    list.append(item);
+  }
+  if (!list.children.length) {
+    const none = document.createElement("li");
+    none.textContent = "None in this folder yet.";
+    list.append(none);
+  }
+}
+
+async function restoreFrom(file, label) {
+  say("restore-error", "");
+  const sure = confirm(
+    `Replace everything here with the backup from ${label}? What's here now is gone ` +
+      "(Back up now first to keep it)."
+  );
+  if (!sure) return;
+  document.body.style.cursor = "wait";
+  try {
+    await host("POST", "/restore", { file });
+    alert("Restored. Sign in again in Luminous Money's window.");
+    await load();
+    await showBackups();
+  } catch (error) {
+    say("restore-error", error.message);
+  } finally {
+    document.body.style.cursor = "";
+  }
+}
+
+function setUpMode() {
+  $("title").textContent = "Welcome to Luminous Money";
+  $("setup").hidden = false;
+  $("setup-you").focus();
+  $("setup-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const you = $("setup-you").value.trim();
+    const everyone = [you, ...lines($("setup-others").value)];
+    const unique = [...new Set(everyone.map((email) => email.toLowerCase()))];
+    const done = await save(
+      { LUMINOUS_MONEY_ALLOWED_EMAILS: unique.join(","), LUMINOUS_MONEY_ADMINS: you },
+      "setup-error"
+    );
+    if (done) await desktop.setUp();
+  });
+}
+
+function settingsMode() {
+  $("title").textContent = "Settings";
+  $("settings").hidden = false;
+
+  $("users-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    await save(
+      {
+        LUMINOUS_MONEY_ALLOWED_EMAILS: lines($("allowed").value).join(","),
+        LUMINOUS_MONEY_ADMINS: lines($("admins").value).join(","),
+      },
+      "users-error",
+      "users-saved"
+    );
+  });
+  $("reset-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    say("reset-error", "");
+    say("reset-link", "");
+    try {
+      const { link } = await host("POST", "/reset-link", { email: $("reset-email").value.trim() });
+      say("reset-link", link);
+    } catch (error) {
+      say("reset-error", error.message);
+    }
+  });
+
+  $("backup-daily").addEventListener("change", () => {
+    $("backup-at").disabled = !$("backup-daily").checked;
+  });
+  $("backup-dir-change").addEventListener("click", async () => {
+    const chosen = await desktop.chooseFolder();
+    if (chosen) $("backup-dir").value = chosen;
+  });
+  $("backups-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const saved = await save(
+      {
+        LUMINOUS_MONEY_BACKUP_DIR: $("backup-dir").value,
+        LUMINOUS_MONEY_BACKUP_AT: $("backup-daily").checked ? $("backup-at").value : "",
+        LUMINOUS_MONEY_BACKUP_KEEP: String($("backup-keep").value),
+      },
+      "backups-error",
+      "backups-saved"
+    );
+    if (saved) await showBackups();
+  });
+  $("backup-now").addEventListener("click", async () => {
+    $("backup-now").disabled = true;
+    $("backup-status").textContent = "Backing up…";
+    try {
+      await host("POST", "/backups");
+    } catch (error) {
+      say("restore-error", error.message);
+    } finally {
+      $("backup-now").disabled = false;
+      await showBackups();
+    }
+  });
+  $("restore-file").addEventListener("click", async () => {
+    const file = await desktop.chooseBackup();
+    if (file) await restoreFrom(file, file.split(/[\\/]/).pop());
+  });
+
+  $("login").addEventListener("change", () => desktop.setStartsAtLogin($("login").checked));
+  $("open-home").addEventListener("click", () => desktop.open("home"));
+  $("open-logs").addEventListener("click", () => desktop.open("logs"));
+  $("stop").addEventListener("click", () => {
+    if (confirm("Stop Luminous Money? Your books stop being reachable until you open it again."))
+      desktop.stop();
+  });
+}
+
+async function start() {
+  await load();
+  if (location.hash === "#setup") return setUpMode();
+  settingsMode();
+  $("login").checked = await desktop.startsAtLogin();
+  const status = await host("GET", "/status");
+  $("about").textContent =
+    `Version ${status.version}, at ${status.origin}. Its folder: ${status.home}`;
+  await showBackups();
+}
+
+start().catch((error) => {
+  document.body.textContent = `Settings couldn't load: ${error.message}`;
+});

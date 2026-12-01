@@ -124,6 +124,25 @@ describe("the system's facts", () => {
   });
 });
 
+describe("the deployment", () => {
+  const facts = (deployment?: "server" | "desktop") =>
+    createSystem({
+      version: "0.2.0",
+      dataDir: dataDir(),
+      peers,
+      policy: "off",
+      upgradeAt: null,
+      repo: "luminous-money/luminous-money",
+      fetchImpl: fakeFetch(null).fetchImpl,
+      ...(deployment ? { deployment } : {}),
+    }).info();
+
+  it("is a server unless the desktop app says so, for the page's advice", async () => {
+    expect((await facts()).deployment).toBe("server");
+    expect((await facts("desktop")).deployment).toBe("desktop");
+  });
+});
+
 describe("the system page", () => {
   const api = () => {
     const db = new AppDb(join(mkdtempSync(join(tmpdir(), "app-")), "app.sqlite"));

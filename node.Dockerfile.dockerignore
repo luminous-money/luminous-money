@@ -2,5 +2,12 @@
 **/dist
 services/ledger
 deploy
+# …but the gateway's routes, which the desktop's test checks it runs every service of.
+!deploy/gateway/routes.yml
 .git
 site
+# The desktop app's fetched runtimes and builds (apps/desktop/.gitignore)
+apps/desktop/runtime
+apps/desktop/stage
+apps/desktop/release
+apps/desktop/.cache

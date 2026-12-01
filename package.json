@@ -11,7 +11,7 @@
   "scripts": {
     "build": "docker buildx bake",
     "test": "docker buildx bake test",
-    "test:unit": "pnpm -r --filter \"./packages/**\" --filter \"./services/**\" test",
+    "test:unit": "pnpm -r --filter \"./apps/**\" --filter \"./packages/**\" --filter \"./services/**\" test",
     "e2e": "./scripts/e2e.sh",
     "test:cli": "./scripts/cli-test.sh",
     "icons": "./scripts/icons.sh",
@@ -21,8 +21,8 @@
     "release": "docker buildx bake release",
     "up": "docker buildx bake && docker compose up",
     "typecheck": "pnpm -r typecheck",
-    "format": "prettier --write \"{packages,services,tests}/*/src/**/*.{ts,tsx,css}\"",
-    "prettier": "prettier --check \"{packages,services,tests}/*/src/**/*.{ts,tsx,css}\""
+    "format": "prettier --write \"{apps,packages,services,tests}/*/src/**/*.{ts,tsx,css}\"",
+    "prettier": "prettier --check \"{apps,packages,services,tests}/*/src/**/*.{ts,tsx,css}\""
   },
   "prettier": {
     "printWidth": 100,

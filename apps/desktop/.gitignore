@@ -1,0 +1,5 @@
+# Fetched and built (scripts/runtimes.mjs, scripts/stage.mjs), and the packaged app.
+/runtime/
+/stage/
+/.cache/
+/release/

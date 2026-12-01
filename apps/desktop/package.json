@@ -1,0 +1,26 @@
+{
+  "name": "@luminous-money/desktop",
+  "version": "0.1.0",
+  "license": "GPL-2.0-or-later",
+  "private": true,
+  "description": "The desktop app: the whole stack on one computer, as child processes of Electron, with the PWA in its window and a tray to manage it.",
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && rm -rf dist/ui && cp -R src/ui dist/ui && cp ../../services/app/public/icon-192.png dist/ui/icon.png",
+    "clean": "rm -Rf ./dist ./stage",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "runtimes": "node scripts/runtimes.mjs",
+    "stage": "node scripts/stage.mjs",
+    "start": "pnpm build && electron .",
+    "dist": "pnpm build && electron-builder --publish never",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "electron": "45.5.0",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.3"
+  }
+}

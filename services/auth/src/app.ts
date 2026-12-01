@@ -25,7 +25,14 @@ import { bodyLimit } from "hono/body-limit";
 import { Hono, type Context, type Next } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 
-import { mayJoin, PRIVATE_INSTANCE, PUBLIC, signupsOpen, type Access } from "./access.js";
+import {
+  mayJoin,
+  PRIVATE_INSTANCE,
+  PUBLIC,
+  signupsOpen,
+  vouchedFor,
+  type Access,
+} from "./access.js";
 import { ACCESS_TTL_SECONDS, AUDIENCE, type SigningKeys } from "./keys.js";
 import { Failures, Rate } from "./limits.js";
 import type { EmailLinks } from "./links.js";
@@ -105,6 +112,12 @@ export function createApp(services: Services) {
   const { users, sessions, apiTokens, keys, links, oauth, mail, breached } = services;
   const limits = { ...DEFAULT_LIMITS, ...services.limits };
   const access = services.access ?? PUBLIC;
+  /** `user`, confirmed if the operator vouches for their email (access.ts) and it isn't yet. */
+  const vouch = (user: User): User => {
+    if (user.email_verified_at || !vouchedFor(access, user.email)) return user;
+    users.verify(user.id, user.email);
+    return users.get(user.id) ?? user;
+  };
   const accountFailures = new Failures(limits.account);
   const ipFailures = new Failures(limits.ip);
   const signups = new Rate(limits.signups);
@@ -321,7 +334,8 @@ export function createApp(services: Services) {
       if (error instanceof EmailTaken) return problem(c, error.message, 422);
       throw error;
     }
-    await sendLink(user, "verify");
+    if (vouchedFor(access, user.email)) user = vouch(user);
+    else await sendLink(user, "verify");
     const { session, refresh } = sessions.start(
       user.id,
       PASSWORD,
@@ -339,7 +353,7 @@ export function createApp(services: Services) {
     const checked = await checkPassword(c, user, email, password);
     if (checked !== "ok") return checked;
     if (user!.disabled_at) return problem(c, "this account has been disabled", 403);
-    return startSession(c, user!, PASSWORD, delivery);
+    return startSession(c, vouch(user!), PASSWORD, delivery);
   });
 
   /** Trade a refresh token (the cookie, or `refresh_token` in the body) for new tokens. */

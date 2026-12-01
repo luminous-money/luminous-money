@@ -4,6 +4,8 @@
 
 FROM node:24-slim AS workspace
 RUN corepack enable
+# The desktop app (apps/desktop) isn't built here: no Electron binary.
+ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
 WORKDIR /repo
 COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm fetch

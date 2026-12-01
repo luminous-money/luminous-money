@@ -15,11 +15,22 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import type { Release, SystemInfo, UpdatePolicy, UpdateState } from "../shared/system.js";
+import type {
+  Deployment,
+  Release,
+  SystemInfo,
+  UpdatePolicy,
+  UpdateState,
+} from "../shared/system.js";
 import type { DailyJob } from "./daily.js";
 import { certificateHealth, probe, type Peers } from "./health.js";
 
-export { UPDATE_POLICIES, type UpdatePolicy } from "../shared/system.js";
+export {
+  DEPLOYMENTS,
+  UPDATE_POLICIES,
+  type Deployment,
+  type UpdatePolicy,
+} from "../shared/system.js";
 
 /** Semver's order for x.y.z (anything after a `-` sorts before the release itself). */
 export function newerThan(candidate: string, running: string): boolean {
@@ -92,6 +103,8 @@ export type SystemOptions = {
   upgradeAt: string | null;
   /** The GitHub repository releases come from (`owner/name`). */
   repo: string;
+  /** What runs the stack (default `server`). */
+  deployment?: Deployment;
   /** app's own database schema. */
   schema?: () => number;
   fetchImpl?: typeof fetch;
@@ -99,6 +112,7 @@ export type SystemOptions = {
 
 export function createSystem(options: SystemOptions) {
   const { version, dataDir, peers, policy, upgradeAt, repo, schema, fetchImpl = fetch } = options;
+  const deployment = options.deployment ?? "server";
   const updates: UpdateState = {
     policy,
     upgrade_at: policy === "auto" ? upgradeAt : null,
@@ -136,6 +150,7 @@ export function createSystem(options: SystemOptions) {
     }
     return {
       version,
+      deployment,
       services: [
         { name: "app", status: "up", version, schema: schema?.() ?? null },
         ...names.map((name, i) => ({ name, ...probed[i]! })),

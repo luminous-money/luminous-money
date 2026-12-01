@@ -1,7 +1,12 @@
 packages:
+  - apps/*
   - packages/*
   - services/*
   - tests/*
+# Install scripts allowed: Electron's downloads its binary (apps/desktop; node.Dockerfile skips it).
+allowBuilds:
+  electron: true
+  electron-winstaller: false
 # Our own libraries (luminous-money/ledger-graphs, published with provenance) skip the wait on
 # new releases.
 minimumReleaseAgeExclude:

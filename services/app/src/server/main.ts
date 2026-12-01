@@ -90,6 +90,7 @@ const system = createSystem({
   policy: config.system.updates,
   upgradeAt: config.system.upgradeAt ?? null,
   repo: config.system.repo,
+  deployment: config.system.deployment,
   schema: () => health("app", db.db).schema,
 });
 const admins = new Set(
@@ -113,6 +114,7 @@ serve(
       system: { facts: system, admins },
     }).fetch,
     port,
+    hostname: config.host,
   },
   (info) => {
     console.log(`app listening on :${info.port} (${config.env}), serving the PWA from ${webRoot}`);

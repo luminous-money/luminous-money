@@ -2392,6 +2392,69 @@ reasons:
   they spend real money. A fingerprint of what the model sees says when a change could affect Lu
   at all.
 
+### The desktop app (decided 2026-11-30, built 2026-12-01)
+
+An Electron app that runs the whole stack on one computer, the PWA unchanged in its window, with a
+tray and Settings to manage it ([its plan](milestones/.archived/desktop/PLAN.md), `apps/desktop/`). Kael's
+calls and what building it settled, with their reasons:
+
+- **The services run natively, as child processes,** from runtimes the app bundles, not in
+  Docker: needing Docker Desktop wouldn't be self-contained. It's another host for the same
+  services, which "no host-specific paths in the app" (above) already allows: every service took
+  its port, data folder and neighbours from the environment.
+- **A host apart from the window** (Kael, after the spike): the services run under `--host`, a
+  process of the app's own executable with no window, and the window, tray and Settings are a
+  client of it on a Unix socket. Closing the window, or the app crashing or updating, leaves the
+  books running, as a server keeps running with no browser open; it's the server's shape again
+  (Docker and `luminous-money` there, the host and the tray here). Electron stays for the window:
+  the PWA is tested on Chromium, where Tauri's system webview is WebKit, and the shell is a
+  quarter of the size.
+- **The host is Electron with no window, not Node mode:** an AppImage's files exist only while it
+  runs, so the host is started through the AppImage, whose AppRun adds `--no-sandbox` where user
+  namespaces are restricted, which Node mode refuses. With no display (at login) it needs
+  Chromium's headless platform on the command line (`--ozone-platform=headless`). It keeps its
+  own Chromium profile: two Chromiums on one profile broke the first one's network.
+- **At login, not at boot:** the books are the user's, in their home folder. Start at login opens
+  the app hidden (macOS's login items, `~/.config/autostart` on Linux), which starts the host.
+  Before anyone logs in is a system service: a server deployment.
+- **A new version takes the host over, backing up first,** as `luminous-money upgrade` does: the
+  app stops a host of another version and starts its own; the host backs up before a new
+  version's first start; a new version opened while the old one runs is handed over to.
+- **The gateway stays the release's Traefik** with `routes.yml` as released, only each
+  `http://<service>:<port>` pointed at a local port, so the routes, the session check, the headers
+  and the PWA's policy aren't written twice. A test fails when compose.yaml has a service the
+  desktop doesn't run, or the routes name one.
+- **Everything listens on loopback** (`HOST`, a setting the four TypeScript services gained,
+  unset on a server). The internal key the first plan had (the services checking one the gateway
+  adds) is left for remote access: on a personal computer, only another of its accounts could
+  reach the ports.
+- **The gateway's port is chosen once and kept:** the origin is what the PWA's service worker,
+  cookies and storage belong to.
+- **The settings are a `.env` with a server's keys,** so a desktop backup restores on a server and
+  the other way round; the backup file is a server's (`ledger.snapshot`'s tar with the `.env`).
+  The desktop's own settings are `LUMINOUS_MONEY_BACKUP_*` keys, which a server ignores. Edits are
+  versioned like every other: the file's modification time is the `updated_at` sent back.
+- **Setup registers the allowed users** (Kael), as a private server does, so nothing changes when
+  remote access comes; the one setting up is the admin. A desktop has no email, so its allowed
+  emails are **confirmed by the operator's word**: `LUMINOUS_MONEY_CONFIRMED_EMAILS` (a setting
+  auth gained, useful to any server without email) confirms an account when it signs up or logs
+  in. A forgotten password is a reset link made in Settings (auth's `reset-link`).
+- **The system page says the desktop's way** (`LUMINOUS_MONEY_DEPLOYMENT=desktop`): download the
+  new version, the tray's Back up now, the logs in Settings.
+- **Python is python-build-standalone 3.12,** each service's packages in a folder of its own
+  (`uv pip install --target`) on `PYTHONPATH`: relocatable, where a venv's interpreter link isn't.
+  Beancount has wheels for every platform.
+- **The TypeScript services run on Electron's own Node on macOS** (Node 24, with `node:sqlite`),
+  **and on a bundled Node 24 on Linux:** there sharp's libvips and Electron's binary each bring a
+  GLib, and every image logged GLib-CRITICAL errors.
+- **Amazon's Chromium is downloaded the first time a sign-in needs it** (Kael), by shops itself
+  (`ensure_browser`), into the app's folder; a server's image has it already.
+- **Unsigned until it's proven out** (Kael): macOS builds are ad-hoc signed, which Apple silicon
+  needs to run them at all, so updates are downloaded by hand (electron-updater can't update an
+  unsigned Mac app); the tray says when one's out.
+- **Remote access is a milestone of its own** (Kael); **size is for later** (Kael): 400 MB, 1.2 GB
+  unpacked (Electron 274 MB, shops' Playwright 209 MB, Traefik 178 MB).
+
 ## Architecture
 
 The design separates four things:

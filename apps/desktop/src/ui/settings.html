@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'"
+    />
+    <title>Luminous Money</title>
+    <link rel="stylesheet" href="settings.css" />
+    <script type="module" src="settings.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="icon.png" alt="" id="logo" />
+        <h1 id="title">Luminous Money</h1>
+      </header>
+
+      <!-- First run: who uses it. -->
+      <section id="setup" class="card" hidden aria-labelledby="setup-title">
+        <h2 id="setup-title">Who uses Luminous Money on this computer?</h2>
+        <p class="muted">
+          Only the people named here can make an account. You'll be its admin: you see the System
+          page. You can change this later in Settings.
+        </p>
+        <form id="setup-form">
+          <label for="setup-you">Your email</label>
+          <input id="setup-you" type="email" required autocomplete="email" />
+          <label for="setup-others">Anyone else's, one a line (optional)</label>
+          <textarea id="setup-others" rows="3"></textarea>
+          <p class="error" role="alert" id="setup-error" hidden></p>
+          <div class="actions"><button type="submit">Continue</button></div>
+        </form>
+      </section>
+
+      <div id="settings" hidden>
+        <section class="card" aria-labelledby="users-title">
+          <h2 id="users-title">Users</h2>
+          <form id="users-form">
+            <label for="allowed">Who may make an account (one email a line)</label>
+            <textarea id="allowed" rows="4"></textarea>
+            <label for="admins">Admins, who see the System page (one a line)</label>
+            <textarea id="admins" rows="2"></textarea>
+            <p class="error" role="alert" id="users-error" hidden></p>
+            <div class="actions">
+              <span class="muted small" id="users-saved"></span>
+              <button type="submit">Save</button>
+            </div>
+          </form>
+          <h3>Forgot a password?</h3>
+          <p class="muted small">
+            This computer can't send email: make a link here, and open it in Luminous Money's window
+            (it works once, for a day).
+          </p>
+          <form id="reset-form" class="inline">
+            <label for="reset-email" class="sr-only">Their email</label>
+            <input id="reset-email" type="email" placeholder="their email" required />
+            <button type="submit">Make a link</button>
+          </form>
+          <p class="error" role="alert" id="reset-error" hidden></p>
+          <p class="link" id="reset-link" hidden></p>
+        </section>
+
+        <section class="card" aria-labelledby="backups-title">
+          <h2 id="backups-title">Backups</h2>
+          <form id="backups-form">
+            <label for="backup-dir">Where backups go</label>
+            <div class="inline">
+              <input id="backup-dir" type="text" readonly />
+              <button type="button" id="backup-dir-change">Change…</button>
+            </div>
+            <label class="check"><input id="backup-daily" type="checkbox" /> Every day at</label>
+            <input id="backup-at" type="time" />
+            <label for="backup-keep">Keep the newest</label>
+            <input id="backup-keep" type="number" min="1" max="9999" />
+            <p class="error" role="alert" id="backups-error" hidden></p>
+            <div class="actions">
+              <span class="muted small" id="backups-saved"></span>
+              <button type="submit">Save</button>
+            </div>
+          </form>
+          <div class="actions">
+            <span class="muted small" id="backup-status"></span>
+            <button type="button" id="backup-now">Back up now</button>
+          </div>
+          <h3>Restore</h3>
+          <p class="muted small">
+            Replaces everything here (every book, every account) with a backup's. A server's backups
+            restore here too.
+          </p>
+          <ul id="backup-list"></ul>
+          <div class="actions">
+            <button type="button" id="restore-file">Restore from a file…</button>
+          </div>
+          <p class="error" role="alert" id="restore-error" hidden></p>
+        </section>
+
+        <section class="card" aria-labelledby="startup-title">
+          <h2 id="startup-title">Startup</h2>
+          <label class="check"
+            ><input id="login" type="checkbox" /> Start Luminous Money when I log in (in the tray,
+            its window closed)</label
+          >
+        </section>
+
+        <section class="card" aria-labelledby="about-title">
+          <h2 id="about-title">About</h2>
+          <p id="about"></p>
+          <div class="actions">
+            <button type="button" id="open-home">Open its folder</button>
+            <button type="button" id="open-logs">Open the logs</button>
+            <button type="button" id="stop" class="danger">Stop Luminous Money</button>
+          </div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

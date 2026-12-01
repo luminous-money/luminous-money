@@ -6,6 +6,12 @@ household, or on a public server for a company. It's the same thing everywhere: 
 holding `compose.yaml` (from a release), `.env` (your settings and keys), the `luminous-money`
 command, and `backups/`. Docker does the rest.
 
+**Just for yourself, on your own computer?** The desktop app runs the same stack with no Docker:
+download it from a [release](https://github.com/luminous-money/luminous-money/releases) (an
+AppImage for Linux, a dmg for macOS on Apple silicon); its tray does what this page's command
+does ([apps/desktop](../apps/desktop/README.md)). Its backups restore on a server, and a server's
+on it.
+
 There are no admin accounts: everyone, including you, signs up in the app like anyone else. What
 only the server's operator can do happens on the server, through the `luminous-money` command and
 `auth`'s command line. The people you name as [admins](#admins-and-the-system-page) also get a
@@ -342,7 +348,8 @@ LUMINOUS_MONEY_ADMINS=you@example.com,colleague@example.com
 then `./luminous-money up`. An admin is anyone signed in with one of those emails, **once it's
 confirmed** (so nobody can sign up with an admin's address before they do): with email set up,
 from the link they're sent; without it, `docker compose exec auth node dist/cli.js confirm-email
-you@example.com`. Admins are ordinary accounts otherwise.
+you@example.com`, or name them in `LUMINOUS_MONEY_CONFIRMED_EMAILS` too (addresses you vouch
+for, confirmed when they sign up or log in). Admins are ordinary accounts otherwise.
 
 Admins find **System** in the menu: each service's state, version and database schema, the
 certificate, how much data there is, the last backup, and whether a newer release is out (with
@@ -401,6 +408,7 @@ All in `.env` (`env.example` in the release lists them). After changing any, `./
 | `AUTH_SIGNUPS_PER_HOUR` | Sign-ups allowed per client address per hour (default 20). |
 | `LUMINOUS_MONEY_SERVICE_MODE` | `public` (default): anyone can create an account. `private`: only the emails in `LUMINOUS_MONEY_ALLOWED_EMAILS` ([a private instance](#a-private-instance)). |
 | `LUMINOUS_MONEY_ALLOWED_EMAILS` | With `private`, who may create an account, by email, comma-separated. |
+| `LUMINOUS_MONEY_CONFIRMED_EMAILS` | Emails you vouch for, comma-separated: an account with one is confirmed when it signs up or logs in, with no link (a server without email; the desktop app names its allowed emails so). |
 | `SIMPLEFIN_HOSTS` | The SimpleFIN servers setup tokens may point to, comma-separated. Default: the SimpleFIN Bridge's. |
 | `LUMINOUS_MONEY_SIMPLEFIN_MODE` | `daily` (default): bank feeds sync once each morning by themselves. `on-demand`: only when someone taps Sync now (for a test or development server sharing a live one's SimpleFIN connection, whose requests are limited). |
 | `CATEGORIZERS` | External categorization providers ([categorizer-api.md](categorizer-api.md)). |
