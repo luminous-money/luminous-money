@@ -186,7 +186,7 @@ test("archiving a goal moves what's left, and folds it away", async ({ page }) =
   await expect(page.getByText("Archived (1)")).toBeVisible();
 });
 
-test("a goal's account is found by searching, the form holding until it shows; Delete takes the goal at once", async ({
+test("a goal's account is found by searching, the form holding until it shows; Delete… asks, then takes the goal", async ({
   page,
 }) => {
   const { session, book, funds } = await goalsBook(page, ["Emergency"]);
@@ -220,7 +220,16 @@ test("a goal's account is found by searching, the form holding until it shows; D
   // Once the form goes, the account is already there.
   expect(await accounts.getByRole("list").textContent()).toContain(FIDELITY);
 
-  await page.getByRole("button", { name: "Delete" }).click();
+  // Delete… asks first, Cancel focused; cancelling keeps it.
+  await page.getByRole("button", { name: "Delete…" }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete Emergency?" });
+  await expect(confirm).toContainText("Its history goes with it");
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /Emergency/ })).toBeVisible();
+  await page.getByRole("button", { name: "Delete…" }).click();
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/books/${book}/goals$`));
   await expect(page.getByRole("link", { name: /Emergency/ })).toHaveCount(0);
   expect(await funds(t!.id)).toEqual([null, null]);

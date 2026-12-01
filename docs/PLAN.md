@@ -48,8 +48,8 @@ Roughly in order; each is elaborated with Kael when it starts.
       2026-11-29, built 2026-11-30 (all five steps: the model end to end, Reports' Funds mode,
       New loan's Home and Escrow, divided accounts gone, Kael's book restored), released as
       `v1.12.0`. Its 16 calls await Kael's review.
-  - [x] **Follow-ups** (Kael, 2026-11-30): a goal's Delete (every mention of it, at once,
-        marked dangerous), a fund page's cards spaced, and its Add… with the account search,
+  - [x] **Follow-ups** (Kael, 2026-11-30): a goal's Delete (every mention of it, marked
+        dangerous, behind a confirmation), a fund page's cards spaced, and its Add… with the account search,
         held until the account shows. Released as `v1.13.0`.
 
 - [ ] **Funds B: Complex Fund Functionality** (Kael, 2026-11-02;

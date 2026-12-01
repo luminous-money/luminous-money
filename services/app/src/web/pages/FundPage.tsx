@@ -101,9 +101,9 @@ function grouped(entries: FundEntry[]): FundEntry[][] {
  * (each holding's price and value); a budget's period (spent, left, what rolled over, any cover)
  * and Budget… to change it; the accounts it owns (belongs to, with Add… for managers); Move money
  * (from or to it); for managers Settings (name, description, target, muted), Archive… (where
- * what's left goes, and when; once it owns no accounts) or Unarchive, and Delete (a goal's at
- * once, taking every mention of it, what it held left Unallocated's; a budget's only with no
- * history, after asking); and its history, newest first, with a running balance per commodity: transactions,
+ * what's left goes, and when; once it owns no accounts) or Unarchive, and Delete… (asks first;
+ * a goal's takes every mention of it, what it held left Unallocated's; a budget's only with no
+ * history); and its history, newest first, with a running balance per commodity: transactions,
  * moves, refills, what was left at a period's end, covers, accounts joining. A transaction opens
  * its page; a move opens to change or delete it.
  */
@@ -114,7 +114,6 @@ export function FundPage({ book, name }: { book: string; name: string }) {
   const canWrite = useCanWrite(book);
   const canManage = useCanManage(book);
   const unarchive = useUnarchiveFund(book);
-  const remove = useDeleteFund(book);
   const stars = useFundStars(book);
   const setStar = useSetFundStar(book);
   const [dialog, setDialog] = useState<
@@ -123,6 +122,7 @@ export function FundPage({ book, name }: { book: string; name: string }) {
     | { kind: "archive" }
     | { kind: "budget" }
     | { kind: "account" }
+    | { kind: "delete" }
     | null
   >(null);
   const status = useBudgetStatus(book);
@@ -263,17 +263,9 @@ export function FundPage({ book, name }: { book: string; name: string }) {
                   <button
                     type="button"
                     className="danger"
-                    disabled={remove.isPending}
-                    onClick={() => {
-                      if (budget && !window.confirm(`Delete ${fund.name}? It has no history.`))
-                        return;
-                      void act(async () => {
-                        await remove.mutateAsync({ name: fund.name, updated_at: fund.updated_at! });
-                        navigate(list);
-                      });
-                    }}
+                    onClick={() => setDialog({ kind: "delete" })}
                   >
-                    Delete
+                    Delete…
                   </button>
                 )}
               </div>
@@ -396,6 +388,14 @@ export function FundPage({ book, name }: { book: string; name: string }) {
             if (saved && saved.name !== fund.name)
               navigate(`${list}/${encodeURIComponent(saved.name)}`, { replace: true });
           }}
+        />
+      )}
+      {fund && dialog?.kind === "delete" && (
+        <DeleteFund
+          book={book}
+          fund={fund}
+          onClose={() => setDialog(null)}
+          onDeleted={() => navigate(list)}
         />
       )}
       {fund && dialog?.kind === "archive" && (
@@ -523,6 +523,71 @@ function FundSettings({
           </button>
           <button type="submit" className="primary" disabled={!!problem || busy || !name.trim()}>
             Save
+          </button>
+        </div>
+      </DialogForm>
+    </Dialog>
+  );
+}
+
+/** Delete a fund, once it's confirmed: a goal with every mention of it (its history, links,
+ * moves with Unallocated, the splits and rules that name it), what it holds back to
+ * Unallocated; transactions stay, reconciled as they were. Cancel has the focus, so a stray tap
+ * or Enter doesn't delete. */
+function DeleteFund({
+  book,
+  fund,
+  onClose,
+  onDeleted,
+}: {
+  book: string;
+  fund: Fund;
+  onClose: () => void;
+  onDeleted: () => void;
+}) {
+  const remove = useDeleteFund(book);
+  const [error, setError] = useState<string | null>(null);
+  const owns = fund.accounts?.length ?? 0;
+
+  const submit = async () => {
+    if (remove.isPending) return;
+    setError(null);
+    try {
+      await remove.mutateAsync({ name: fund.name, updated_at: fund.updated_at! });
+      onDeleted();
+    } catch (e) {
+      setError(explain(e));
+    }
+  };
+
+  return (
+    <Dialog title={`Delete ${fund.name}?`} onClose={onClose}>
+      <DialogForm onSubmit={() => void submit()} label="Delete">
+        {fund.entries === 0 && !owns ? (
+          <p className="small">It has no history.</p>
+        ) : (
+          <>
+            <p className="small">
+              Its history goes with it
+              {fund.entries > 0 && ` (${fund.entries} ${fund.entries === 1 ? "entry" : "entries"})`}
+              {owns > 0 &&
+                `, and ${owns === 1 ? "the account it owns stops" : `the ${owns} accounts it owns stop`} belonging to it`}
+              . What it holds ({money(fund.value)}) goes back to {UNALLOCATED}, and the
+              transactions, rules and schedules that name it name no fund.
+            </p>
+            <p className="small muted">
+              The transactions themselves stay as they are, reconciled or not. This can&apos;t be
+              undone: to keep its history, archive it instead.
+            </p>
+          </>
+        )}
+        {error && <p className="error">{error}</p>}
+        <div className="actions cornered">
+          <button type="button" autoFocus onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="danger" disabled={remove.isPending}>
+            Delete
           </button>
         </div>
       </DialogForm>

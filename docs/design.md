@@ -1588,16 +1588,20 @@ below as the record of what came before. Kael's calls, with their reasons:
   account budgets but Expenses', and an open's `divided:`/`main-part:` aren't read, and drop out
   of a directive's text when it's next saved. Kael's book was snapshotted privately and restored
   by hand.
-- **A goal's Delete takes it and every mention of it, at once** (Kael, 2026-11-30: marked
-  dangerous, no confirmation), so a goal set up wrong (his first Property goal owned the house's
+- **A goal's Delete takes it and every mention of it** (Kael, 2026-11-30: marked dangerous;
+  first without asking, then, the same day, behind a confirmation, since a fat-finger would lose
+  a goal's whole history: Delete… opens a dialog saying what goes, Cancel focused), so a goal set
+  up wrong (his first Property goal owned the house's
   whole value, and overdrew Unallocated) can just go. Its declaration, budget versions and links
   go; its moves with Unallocated go, and a move with another fund keeps that fund's side
-  (Unallocated's instead), so deleting one fund never changes another's balance; splits lose its
+  (Unallocated's instead), so deleting one fund never changes another's balance (Kael
+  agreed); splits lose its
   `fund:` (who pays falls back to their accounts); budgets that left what was left to it leave
-  it to Unallocated; `app`'s rules, schedules and stars follow (the delete goes through `app`,
+  it to Unallocated; `app`'s rules and schedules stop naming it and its stars go (budgets, rules
+  and schedules are changed, never deleted) (the delete goes through `app`,
   as renaming does). What it held is Unallocated's. Transactions keep their amounts, accounts
   and reconciliation marks: the ledger and its reconciliation are as they were. A budget's
-  Delete is as before (only with no history, after asking); the ledger deletes either kind.
+  Delete… is only there with no history, through the same dialog; the ledger deletes either kind.
 
 Made while building it (each easy to change):
 

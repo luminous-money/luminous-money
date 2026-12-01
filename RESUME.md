@@ -17,12 +17,15 @@ goal, which owned `Assets:Property` (the house's whole value) and overdrew Unall
   a move with another fund keeps that side; splits' `fund:`; budgets' leftovers), and `app`'s
   `DELETE /books/:book/funds/:fund` then forgets its rules, schedules and stars
   (`db.forgetFund`, sharing `followFund` with renaming). The PWA and MCP's `delete_fund` go
-  through `app`. A goal's page has Delete at once; a budget's is as before.
+  through `app`. A goal's page has Delete…, a dialog that says what goes (Cancel focused);
+  a budget's shows only with no history, through the same dialog. Kael first asked for no
+  confirmation, then (the same day, after `v1.13.0`) for one: that change is committed after
+  the release, unreleased.
 - **A fund's page:** its cards in a `.stack` (they touched); Add… uses `PickerField` (the
   account search, no "Create account"), and its fieldset freezes with "Adding …" until the page
   has read the account in (`useCreateLink` settles: its invalidation is awaited).
 - **Tests:** `test_funds.py`'s deleting test (balances, moves, splits, reconciliation marks),
-  `funds.test.ts`'s forgetting, `goals.spec.ts`'s Add… and Delete.
+  `funds.test.ts`'s forgetting, `goals.spec.ts`'s Add… and Delete… (Cancel keeps it, Delete takes it).
 - **Kael's book on Emmer** (still `v1.12.0`, by its API; the figures are in the private
   snapshot, `funds-before.private.md`): Kael had restored the belongs-to links by hand (and put
   the HSA in Retirement); the restore's step 3 made the Groceries and Baby budgets owning their
@@ -41,10 +44,13 @@ goal, which owned `Assets:Property` (the house's whole value) and overdrew Unall
   Nov 30 in Chicago). `monthFrom` in `loans.test.ts` and `loans.spec.ts` now takes America/Chicago's
   month, as their books do. A fund page was screenshotted at phone size (spaced cards, the
   picker, Add held with its spinner).
+- **The confirmation** (after `v1.13.0`): `pnpm test` passes; `pnpm e2e`'s API suite and command
+  pass, and its browser suite but for m17's tag filter, which passed run alone. The dialog was
+  screenshotted at phone size.
 - **Released** as `v1.13.0`. Emmer stays on `v1.12.0` (Kael: don't upgrade it):
   `./luminous-money upgrade 1.13.0` there when he says.
 
-**Next:** Kael's say on step 5's rest; Emmer's upgrade to `v1.13.0` when he wants it; then Lu.
+**Next:** a release with the delete confirmation (`v1.13.1`) when Kael says; his say on step 5's rest; Emmer's upgrade when he wants it; then Lu.
 
 ## Latest (2026-11-30): Budgets and goals, built, `v1.12.0`
 
