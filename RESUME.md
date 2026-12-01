@@ -35,7 +35,7 @@ goal, which owned `Assets:Property` (the house's whole value) and overdrew Unall
 - **Step 5's rest, as Kael settled it** (done on Emmer the same evening): a muted Escrow goal
   owning the escrow account from its opening (kept apart from Property, so Property is the
   equity alone, as New loan sets loans up); the other-dividends account renamed (through `app`)
-  to `Income:Other-Dividends:Fidelity:Joint-WROS` and belonging to Wedding from 2026-11-03, the
+  to `Income:Dividends:Fidelity:Joint-WROS` and belonging to Wedding from 2026-11-03, the
   day Wedding got its shares (from its opening would have given Wedding the dividends before);
   and the two house repairs named Special Home Maintenance and Repair on their expense splits
   (Select mode's Fund…, reconciliation kept). That goal holds shares, not cash, so Unallocated
