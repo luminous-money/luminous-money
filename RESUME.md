@@ -33,9 +33,15 @@ goal, which owned `Assets:Property` (the house's whole value) and overdrew Unall
   made again, muted, owning the house and its mortgage (the two leaves) from the purchase: it
   holds the equity the snapshot has, to the cent, and Unallocated is above zero again. The
   restore's scripts were kept outside the repo (they name real accounts).
-- **Left of step 5, for Kael to confirm** (the snapshot's last section): an Escrow goal, muted;
-  the dividends account belonging to Emergency; and the two house repairs named Special Home
-  Maintenance and Repair on their expense splits, to keep them off the monthly bar.
+- **Step 5's rest, as Kael settled it** (done on Emmer the same evening): a muted Escrow goal
+  owning the escrow account from its opening (kept apart from Property, so Property is the
+  equity alone, as New loan sets loans up); the other-dividends account renamed (through `app`)
+  to `Income:Other-Dividends:Fidelity:Joint-WROS` and belonging to Wedding from 2026-11-03, the
+  day Wedding got its shares (from its opening would have given Wedding the dividends before);
+  and the two house repairs named Special Home Maintenance and Repair on their expense splits
+  (Select mode's Fund…, reconciliation kept). That goal holds shares, not cash, so Unallocated
+  covered both, and the newer one is a cover in Notifications (Take it from… if he wants another
+  fund to bear it); both are off the monthly bar.
 - **Checked:** `pnpm test` passes (app 388, MCP 10, the ledger's). `pnpm e2e`: the API suite
   and the command pass; the browser suite passed but for the 200-row ledger and a brokerage's
   Read again, which timed out under load and passed run alone (with goals, budgets and loans
