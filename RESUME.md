@@ -19,8 +19,7 @@ goal, which owned `Assets:Property` (the house's whole value) and overdrew Unall
   (`db.forgetFund`, sharing `followFund` with renaming). The PWA and MCP's `delete_fund` go
   through `app`. A goal's page has Delete…, a dialog that says what goes (Cancel focused);
   a budget's shows only with no history, through the same dialog. Kael first asked for no
-  confirmation, then (the same day, after `v1.13.0`) for one: that change is committed after
-  the release, unreleased.
+  confirmation, then (the same day, after `v1.13.0`) for one: released as `v1.13.1`.
 - **A fund's page:** its cards in a `.stack` (they touched); Add… uses `PickerField` (the
   account search, no "Create account"), and its fieldset freezes with "Adding …" until the page
   has read the account in (`useCreateLink` settles: its invalidation is awaited).
@@ -56,7 +55,7 @@ goal, which owned `Assets:Property` (the house's whole value) and overdrew Unall
 - **Released** as `v1.13.0`. Emmer stays on `v1.12.0` (Kael: don't upgrade it):
   `./luminous-money upgrade 1.13.0` there when he says.
 
-**Next:** a release with the delete confirmation (`v1.13.1`) when Kael says; his say on step 5's rest; Emmer's upgrade when he wants it; then Lu.
+**Next:** Emmer's upgrade to `v1.13.1` (the delete confirmation, released) when Kael wants it; then Lu.
 
 ## Latest (2026-11-30): Budgets and goals, built, `v1.12.0`
 

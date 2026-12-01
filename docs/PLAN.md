@@ -50,7 +50,8 @@ Roughly in order; each is elaborated with Kael when it starts.
       `v1.12.0`. Its 16 calls await Kael's review.
   - [x] **Follow-ups** (Kael, 2026-11-30): a goal's Delete (every mention of it, marked
         dangerous, behind a confirmation), a fund page's cards spaced, and its Add… with the account search,
-        held until the account shows. Released as `v1.13.0`.
+        held until the account shows. Released as `v1.13.0`; the
+        confirmation as `v1.13.1`.
 
 - [ ] **Funds B: Complex Fund Functionality** (Kael, 2026-11-02;
       [its plan](milestones/funds-b/PLAN.md)): everything else designed for funds, built in
