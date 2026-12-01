@@ -71,6 +71,7 @@ jobs:
   desktop:
     needs: publish
     strategy:
+      fail-fast: false # each platform's installer stands on its own
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
@@ -88,7 +89,7 @@ jobs:
         run: |
           export LUMINOUS_MONEY_VERSION="${LUMINOUS_MONEY_VERSION#v}"
           pnpm runtimes
-          pnpm stage
+          pnpm services
       - name: Package
         working-directory: apps/desktop
         run: pnpm dist -c.extraMetadata.version="${GITHUB_REF_NAME#v}"

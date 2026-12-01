@@ -11,7 +11,7 @@
     "clean": "rm -Rf ./dist ./stage",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "runtimes": "node scripts/runtimes.mjs",
-    "stage": "node scripts/stage.mjs",
+    "services": "node scripts/stage.mjs",
     "start": "pnpm build && electron .",
     "dist": "pnpm build && electron-builder --publish never",
     "test": "vitest run"

@@ -37,7 +37,8 @@ Roughly in order; each is elaborated with Kael when it starts.
       runs the services (bundled Python, Traefik, Node), the app shows the PWA in its window,
       with a tray, Setup (the allowed users) and Settings (users, backups, restore, start at
       login). Linux (AppImage) and macOS (dmg, Apple silicon, unsigned). Spiked 2026-11-30, built
-      2026-12-01, released as `v1.14.0`; signing and auto-update wait for Kael's keys (M99).
+      2026-12-01, released as `v1.14.0` and `v1.14.1` (the installers); signing and auto-update
+      wait for Kael's keys (M99).
 
 - [ ] **Lu, the in-app assistant** (Kael, 2026-11-28: "time to add"; [its plan](milestones/lu/PLAN.md),
       with [an overview in pictures](milestones/lu/overview.html)): an AI assistant inside the

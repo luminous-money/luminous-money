@@ -9,7 +9,8 @@
 //   stage/icons/            the PWA's icons, for the window and the tray
 //   stage/version.json      the release it is (LUMINOUS_MONEY_VERSION, else `git describe`)
 //
-//   node scripts/stage.mjs [SERVICE...]   only those services (default: all)
+//   node scripts/stage.mjs [SERVICE...]   only those services (default: all); `pnpm services` runs it
+//                                         (`pnpm stage` is pnpm's own command, for publishing)
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

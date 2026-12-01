@@ -4,7 +4,7 @@ Where We Left Off
 _Updated 2026-12-01._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-01): the desktop app, built whole, `v1.14.0`
+## Latest (2026-12-01): the desktop app, built whole, `v1.14.0` and `v1.14.1`
 
 Kael: the spike is a success; asked whether there's a better way than Electron, chose to keep it
 for the window and tray and split the host from it, ahead of the services' changes; write the
@@ -25,7 +25,11 @@ build it.
   page's advice); shops' `ensure_browser` (Amazon's Chromium downloaded the first time).
 - **Releases:** the release workflow's `desktop` job builds the AppImage (ubuntu-latest) and the
   dmg (macos-latest, arm64, ad-hoc signed) and attaches them to the release
-  (`luminous-money-<version>-<os>-<arch>.<ext>`).
+  (`luminous-money-<version>-<os>-<arch>.<ext>`). **`v1.14.0`** published the server (images,
+  bundle) but no installers: the job ran `pnpm stage`, which is pnpm 11's own command (staged
+  publishing), not the script. The script is `pnpm services` now (the job's steps were then run
+  locally, through to the AppImage), each platform's build no longer cancels the other's
+  (`fail-fast: false`), and **`v1.14.1`** is the release with the installers.
 - **Checked on Linux** (dev build and AppImage, under Xvfb through the DevTools protocol): Setup;
   sign-up with the admin confirmed and the System page's desktop advice; Settings (backup, reset
   link, save, restore, start at login); Stop leaving nothing; the backup before a new version's
@@ -42,7 +46,7 @@ build it.
   (sharp, the tray, start at login); a browser test of Settings.
 
 **Next:** Kael tries the dmg on his Mac (the README's "On a Mac, unsigned"). Emmer stays on
-`v1.12.0` (Kael: don't upgrade it); `./luminous-money upgrade 1.14.0` there when he says. Then Lu.
+`v1.12.0` (Kael: don't upgrade it); `./luminous-money upgrade 1.14.1` there when he says. Then Lu.
 
 ## Latest (2026-11-30, later still): the desktop app's spike, working on Linux
 

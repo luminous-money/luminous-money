@@ -1,4 +1,4 @@
-# Packaging (`pnpm dist`, after `pnpm runtimes` and `pnpm stage`), on the platform it's for.
+# Packaging (`pnpm dist`, after `pnpm runtimes` and `pnpm services`), on the platform it's for.
 appId: money.luminous.desktop
 productName: Luminous Money
 executableName: luminous-money

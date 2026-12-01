@@ -1,8 +1,9 @@
 Desktop: plan
 ==================================================================================================
 
-> **Status: done (2026-12-01), released as `v1.14.0`.** Steps 1 to 7 are built and checked on
-> Linux; step 8 (signing, auto-update) waits for Kael's keys and is in
+> **Status: done (2026-12-01),** released as `v1.14.0` (the server) and `v1.14.1` (with the
+> installers: `v1.14.0`'s desktop job ran `pnpm stage`, pnpm's own command). Steps 1 to 7 are
+> built and checked on Linux; step 8 (signing, auto-update) waits for Kael's keys and is in
 > [M99](../../m99-follow-ups/PLAN.md#the-desktop-app), with what else it left over, Kael's macOS
 > run among it. [`apps/desktop/README.md`](../../../../apps/desktop/README.md) says how to use,
 > build and run it.

@@ -57,7 +57,8 @@ are fetched.
 pnpm install                 # at the repo's root
 cd apps/desktop
 pnpm runtimes                # Python, Traefik and uv (and Node, on Linux) into runtime/ and .cache/
-pnpm stage                   # the services built into stage/ (`pnpm stage ledger app` for some)
+pnpm services                # the services built into stage/ (`pnpm services ledger app` for some;
+                             # not `pnpm stage`, which is pnpm's own command)
 pnpm start                   # run it from here
 pnpm dist                    # package it into release/
 pnpm test                    # its tests
