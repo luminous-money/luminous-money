@@ -61,10 +61,13 @@ calls; design.md's "Lu, the in-app assistant" has the reasons; M99's "Lu" has wh
 - **Released:** `v1.15.0` published the server (images, bundle) and the AppImage, and CI passed
   (`test`, `lu-fingerprint`), but its macOS job ran out of open files again, this time signing:
   `@electron/osx-sign` reads every file in the app at once, and `stat`s through pnpm's links, so
-  it opens the same packages many times over (57,000 opens for 1.14's bundle, counted on the
-  stage; Lu's service took it past the job's 65,536). The job raises the kernel's ceiling
-  (`sysctl kern.maxfiles`, `kern.maxfilesperproc`) and then the limit, to 524,288, and prints
-  it. **`v1.15.1`** is that fix alone, released for the dmg.
+  it opens the same packages many times over (57,000 files for 1.14's bundle, counted on the
+  stage). The job's `ulimit -n 65536` never helped past the runner's kernel, which caps a
+  process at 10,240 (`kern.maxfilesperproc`): 1.14.3 squeaked under it, Lu's bundle didn't. The
+  job raises `kern.maxfiles` and `kern.maxfilesperproc`, then the limit, to 524,288, and prints
+  it. **`v1.15.1`** is that fix alone: its release passed whole, with both installers
+  (`luminous-money-1.15.1-linux-x86_64.AppImage`, `luminous-money-1.15.1-mac-arm64.dmg`), and
+  CI passed.
 
 **Next:** Kael sets his key for Lu (the AI page) on Emmer after upgrading (`./luminous-money
 upgrade 1.15.1`; Emmer is on `v1.12.0`, his call), tries it, and says what comes up; runs
