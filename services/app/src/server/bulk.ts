@@ -3,7 +3,7 @@
  * change worked out here, and all of them written in one atomic write (the ledger's
  * `transactions/changes`), against the versions the PWA read. One request and one write, where
  * a transaction at a time was two requests each through the gateway: tagging 46 took most of a
- * minute (Kael, 2026-11-22).
+ * minute (Kael, 2026-11-22). Merge makes the selection one transaction instead (`merge.ts`).
  */
 import type { Transaction } from "@luminous-money/ledger-client";
 
@@ -15,6 +15,7 @@ import type { AppDb } from "./db.js";
 import { fundChoices, withChosenFund } from "./funds.js";
 import { withBankAmount } from "./imports.js";
 import type { LedgerPort, TransactionEdit } from "./ledger.js";
+import { merge, MergeProblem } from "./merge.js";
 
 /** The most one request takes. */
 export const BULK_LIMIT = 2000;
@@ -74,8 +75,11 @@ export function bulkEditFrom(body: unknown): BulkEdit | string {
       if (b["fund"] !== null && !isText(b["fund"]))
         return "send the fund (a budget, a goal or Unallocated), or null to clear it";
       return { op: "fund", fund: b["fund"] as string | null, transactions };
+    case "merge":
+      if (transactions.length < 2) return "choose at least two to merge";
+      return { op: "merge", transactions };
     default:
-      return "op is confirm, categorize, tags or fund";
+      return "op is confirm, categorize, tags, fund or merge";
   }
 }
 
@@ -151,6 +155,14 @@ export async function bulkEdit(
         put(t, postings(t, next));
       }
       break;
+    case "merge":
+      try {
+        const merged = await merge(db, ledger, book, current);
+        return { changed: merged.merged, unchanged: 0, skipped: 0, matches: merged.rows };
+      } catch (error) {
+        if (error instanceof MergeProblem) throw new BulkProblem(422, error.message);
+        throw error;
+      }
     case "fund": {
       // The whole-transaction rule (`shared/funds.ts`): on its expense and income splits, or a
       // transfer's receiving side, in place of what its splits named. One it can't be named on

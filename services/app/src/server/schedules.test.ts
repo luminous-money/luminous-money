@@ -21,6 +21,7 @@ import { pricesJob } from "./prices.js";
 import { FakeLedger } from "./testing.js";
 
 const CHECKING = "Assets:Bank:Checking";
+const HEADER = "Date,Description,Amount,Balance\n";
 const RENT = "Expenses:Home:Rent";
 
 let db: AppDb;
@@ -265,6 +266,88 @@ describe("answers to M3's questions", () => {
     const rentPaid = ledger.transactions.find((t) => t.payee === "Landlord")!;
     expect(rentPaid.flag).toBe("*");
     expect(rentPaid.postings.map((p) => p.units?.number ?? null)).toEqual(["-1510.00", null]);
+  });
+
+  it("an occurrence takes in the bank's row that came before it was due", async () => {
+    // Paid on the 27th, the occurrence due on the 30th (Kael, 2026-12-01).
+    const pay = rent({ start: "2024-03-30" });
+    pay.template.postings[0]!.tolerance = "25.00";
+    db.replaceProfiles("b", CHECKING, [guessProfile(`${HEADER}03/02/2024,X,-1.00,1\n`)!]);
+    const bank = await importFile({
+      db,
+      ledger,
+      book: "b",
+      account: CHECKING,
+      filename: "f.csv",
+      text: `${HEADER}03/27/2024,RENT,-1510.00,1\n03/28/2024,OTHER,-1510.00,1\n`,
+      userId: "u",
+    });
+    expect(bank.rows.map((r) => r.outcome)).toEqual(["staged", "staged"]);
+
+    await create({ ...pay, auto_confirm: true }, "2024-03-30");
+
+    // The closer one is taken in; the other stays as it came.
+    expect(ledger.transactions).toHaveLength(2);
+    const paid = ledger.transactions.find((t) => t.payee === "Landlord")!;
+    expect(paid).toMatchObject({ date: "2024-03-28", flag: "*" });
+    expect(paid.postings.map((p) => p.units?.number ?? null)).toEqual(["-1510.00", null]);
+    expect(db.row("b", bank.batch.id, 3)).toMatchObject({
+      outcome: "matched",
+      match: "confirmed",
+      transaction_id: paid.id,
+    });
+    expect(db.row("b", bank.batch.id, 2)!.outcome).toBe("staged");
+    expect(db.occurrencesFrom(db.schedules("b")[0]!.id, "2024-01-01")).toEqual([
+      { nominal: "2024-03-30", date: "2024-03-30", transaction_id: paid.id },
+    ]);
+  });
+
+  it("an unconfirmed occurrence's match with the bank's row waits for review", async () => {
+    db.replaceProfiles("b", CHECKING, [guessProfile(`${HEADER}03/02/2024,X,-1.00,1\n`)!]);
+    const bank = await importFile({
+      db,
+      ledger,
+      book: "b",
+      account: CHECKING,
+      filename: "f.csv",
+      text: `${HEADER}02/28/2024,RENT,-1500.00,1\n`,
+      userId: "u",
+    });
+
+    await create(rent({ start: "2024-03-01" }), "2024-03-01");
+
+    expect(ledger.transactions).toHaveLength(1);
+    expect(ledger.transactions[0]).toMatchObject({
+      payee: "Landlord",
+      flag: "!",
+      date: "2024-02-28",
+    });
+    expect(db.row("b", bank.batch.id, 2)).toMatchObject({ outcome: "matched", match: "proposed" });
+  });
+
+  it("a bank row confirmed before its occurrence was due stands for it, as it is", async () => {
+    db.replaceProfiles("b", CHECKING, [guessProfile(`${HEADER}03/02/2024,X,-1.00,1\n`)!]);
+    const bank = await importFile({
+      db,
+      ledger,
+      book: "b",
+      account: CHECKING,
+      filename: "f.csv",
+      text: `${HEADER}02/28/2024,RENT,-1500.00,1\n`,
+      userId: "u",
+    });
+    const mine = ledger.transactions[0]!;
+    mine.flag = "*";
+
+    await create(rent({ start: "2024-03-01" }), "2024-03-01");
+
+    expect(ledger.transactions).toEqual([mine]);
+    expect(db.row("b", bank.batch.id, 2)!.outcome).toBe("staged");
+    const [schedule] = db.schedules("b");
+    expect(schedule!.last_applied).toBe("2024-03-01");
+    expect(db.occurrencesFrom(schedule!.id, "2024-01-01")).toEqual([
+      { nominal: "2024-03-01", date: "2024-03-01", transaction_id: mine.id },
+    ]);
   });
 
   it("refuses a tolerance with nowhere for the difference to go", async () => {

@@ -850,6 +850,45 @@ bring in (a **goal**, for income, assets such as savings, and liabilities being 
   there's no card. Budgets set through the API start unstarred: nothing says whose they'd be.
   "Spent this month" above stays the sum over the highest-level expense budgets.
 
+### Merging (2026-12-01)
+
+Kael was paid on the 27th; the bank feed brought the deposit in on the 29th, and the payroll
+schedule's occurrence came due on the 30th and sat beside it as a duplicate. The matcher only
+runs when a bank row arrives, so a row that comes in before its occurrence is due had nothing
+to match. Kael: when an occurrence is posted, run the matcher against what's around it; and a
+**Merge** bulk action that links the selection the way the matcher does, to fix any that still
+slip through.
+
+- **One primitive, `server/merge.ts`,** used by both. What a match leaves is one transaction a
+  bank row holds, so a merge makes that: **the one that didn't come from an import stays** (a
+  schedule's, a receipt's, one typed in: it says what the money was), and the others, staged
+  from bank rows, are deleted, their rows now holding it as `matched`. Among imports alone (a
+  bank that reported one charge twice), the confirmed one stays, else the earliest. More than
+  one that didn't come from an import is refused: that's two entries, not a bank row and its
+  transaction, so deleting the extra is the fix.
+- **What stays takes the bank's amount and date.** The amount as confirming a match does (a
+  blank split absorbs the difference); a two-split one's other side follows, and one with
+  neither is refused. The date is the bank row's (the earliest, with several), since that's when
+  the money moved: the occurrence's date was a guess. The matcher itself still leaves a matched
+  transaction's date alone.
+- **Confirmed if any of them was,** and the rows' matches with it: final when it's confirmed,
+  proposed for review otherwise, as the matcher does.
+- **Refused:** one going away that has attachments (deleting would lose them), and one kept
+  with no split in a moved row's account. All or nothing, against the versions read (409).
+- **The generator** (`stageOccurrences`) runs the matcher for each occurrence, as the incoming
+  side, against the transactions staged from bank rows in its accounts within the window
+  (`db.bankRows`), with its splits' tolerances; pairing is `assign`'s, closest first. Not ones
+  another occurrence stands for, a paired transfer's (rows in two accounts), or ones with
+  attachments. **An unconfirmed one is merged into the staged occurrence. A confirmed one stands
+  for the occurrence as it is,** and nothing is staged: what a person confirmed (and how they
+  categorized it) isn't replaced behind their back. A merge that fails leaves the two side by
+  side, as before. Loans already did this their own way (`loan-payments.ts` fills in the bank's
+  transaction with the payment's splits), and keep it.
+- A new schedule starting in the past gets the same: its backfill takes in the bank's history
+  instead of staging a second copy beside it.
+- **Merge is a bulk action** (`op: "merge"`, two or more, asking first) and a tool
+  (`write_merge_transactions`, review's skill), so Lu and the MCP server can fix one too.
+
 ### Transfers paired in review
 
 A transfer between two of your accounts arrives twice: money out in one account's import, the
@@ -2092,7 +2131,8 @@ As built in M3:
   in each book's time zone (a book setting in `app`, defaulting to the browser's), acting as the
   owner. An occurrence is staged on its (weekend-adjusted) date as a transaction marked
   `schedule`/`schedule-date`: unconfirmed for review, or confirmed if the schedule confirms
-  automatically. The bank's row matches it on import (M2).
+  automatically. The bank's row matches it on import (M2). **One that came in first is taken
+  in** (2026-12-01; "Merging" below).
 - **Each occurrence is staged once.** A schedule's `last_applied` date is the last nominal date
   it ran for; the generator stages from after it (or from the start) through today. So "Not
   this time" (deleting an unconfirmed occurrence, distinct from review's "Skip") is for good. A new
@@ -2193,7 +2233,7 @@ same account), "Remember as a rule", and Select mode for doing many at once.
 
 **Select mode's bulk actions are one menu** (Actions ▾, `lib/bulk.ts`), the same in review, an
 account's ledger and Transactions: Confirm, Categorize as… (an account picker in the bar), Edit
-tags…, Fund…, and Suggest categories, which asks the book's AI too, when it's set up (M19's
+tags…, Fund…, Merge (below), and Suggest categories, which asks the book's AI too, when it's set up (M19's
 categorizer, already there for receipts). Each says why it can't run when it can't; a new bulk
 action is one more entry.
 

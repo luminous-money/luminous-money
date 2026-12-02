@@ -525,3 +525,10 @@ Smaller improvements picked up between milestones. Those still open are in
       with $600 to spend and the rest to save). It's a tick on the bar and where the bar turns
       amber; without one, budgets are as before. It came out of the budgets-and-funds question,
       which is still open ([Funds B](milestones/funds-b/PLAN.md#the-rest-of-b), "Budget funds").
+- [x] **A schedule's occurrence takes in the bank's row that came first, and Merge** (Kael,
+      2026-12-01; design.md's "Merging"): paid on the 27th, the payroll occurrence due on the
+      30th sat beside it. The generator now runs the matcher for each occurrence against the
+      bank rows that came in before it: an unconfirmed one is merged into it, a confirmed one
+      stands for it. Select mode's **Merge** (and `write_merge_transactions`) does the same by
+      hand: the one that didn't come from an import stays, at the bank's date and amount, and
+      the bank's rows hold it.

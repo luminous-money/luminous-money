@@ -13,10 +13,13 @@
  * come back. Editing a schedule resets it to now: its unconfirmed occurrences from today on are
  * deleted (except ones an import already matched), and staged again as edited.
  *
+ * A bank row that came in before its occurrence was due is joined to it, as the matcher would
+ * have done had the occurrence come first (`stageOccurrences`).
+ *
  * A schedule whose transactions the ledger refuses keeps the error, and is retried on the next
  * run; the others carry on.
  */
-import type { Account, TransactionIn } from "@luminous-money/ledger-client";
+import type { Account, Transaction, TransactionIn } from "@luminous-money/ledger-client";
 
 import {
   addDays,
@@ -36,6 +39,10 @@ import type { DailyJob } from "./daily.js";
 import { fundChoices, type FundChoices } from "./funds.js";
 import { STAGING, type LedgerPort } from "./ledger.js";
 import { stageLoanPayments } from "./loan-payments.js";
+import { merge } from "./merge.js";
+import { assign } from "./pipeline/assign.js";
+import { DEFAULT_WINDOW_DAYS, matcher } from "./pipeline/matcher.js";
+import type { Existing, Incoming } from "./pipeline/types.js";
 
 export const SCHEDULE_KEY = "schedule";
 export const SCHEDULE_DATE_KEY = "schedule-date";
@@ -307,21 +314,123 @@ export async function runSchedules({
         });
         continue;
       }
-      const created = await ledgerFor(s.user_id).createTransactions(
-        s.book_id,
-        occurrences.map((o) => occurrenceTransaction(s, o)),
-        STAGING
-      );
-      db.recordOccurrences(
-        s.id,
-        occurrences.map((o, i) => ({ ...o, transaction_id: created[i]!.id }))
-      );
-      staged += occurrences.length;
+      staged += await stageOccurrences(db, ledgerFor(s.user_id), s, occurrences);
     } catch (error) {
       db.setScheduleError(s.id, error instanceof Error ? error.message : String(error));
     }
   }
   return staged;
+}
+
+/**
+ * Stage a schedule's due occurrences, minding what the bank brought in before they were due
+ * (Kael, 2026-12-01: paid on the 27th, the payroll occurrence on the 30th sat beside it). A
+ * bank row's transaction the matcher would have paired with an occurrence, had the occurrence
+ * come first, is joined to it: one already confirmed stands for the occurrence as it is; one
+ * unconfirmed is merged into the staged occurrence (merge.ts), its row now holding it, as if
+ * it had come in after. One that can't be merged stays beside it, as before.
+ */
+async function stageOccurrences(
+  db: AppDb,
+  ledger: LedgerPort,
+  s: StoredSchedule,
+  occurrences: Occurrence[]
+): Promise<number> {
+  const transactions = occurrences.map((o) => occurrenceTransaction(s, o));
+  const found = await bankMatches(db, ledger, s, transactions);
+  const standing = new Map<number, string>();
+  for (const [i, matched] of found) {
+    const confirmed = matched.find((t) => t.flag === "*");
+    if (confirmed) standing.set(i, confirmed.id);
+  }
+  const fresh = transactions.filter((_, i) => !standing.has(i));
+  const created = fresh.length ? await ledger.createTransactions(s.book_id, fresh, STAGING) : [];
+  let next = 0;
+  const ids = occurrences.map((_, i) => standing.get(i) ?? created[next++]!.id);
+  db.recordOccurrences(
+    s.id,
+    occurrences.map((o, i) => ({ ...o, transaction_id: ids[i]! }))
+  );
+  for (const [i, matched] of found) {
+    if (standing.has(i)) continue;
+    const [occurrence] = await ledger.transactionsById(s.book_id, [ids[i]!]);
+    await merge(db, ledger, s.book_id, [occurrence!, ...matched], STAGING).catch(() => undefined);
+  }
+  return occurrences.length;
+}
+
+/**
+ * For each of a schedule's occurrences (`transactions`, by index), the transactions staged from
+ * bank rows that the matcher pairs with it, at most one in each of its accounts: within the
+ * matcher's window of its date, at its amount (or within the split's tolerance), each paired
+ * once, the closest first. Not one another occurrence already stands for, a paired transfer's
+ * (its rows are in two accounts), or one with attachments (merging would lose them).
+ */
+async function bankMatches(
+  db: AppDb,
+  ledger: LedgerPort,
+  s: StoredSchedule,
+  transactions: TransactionIn[]
+): Promise<Map<number, Transaction[]>> {
+  const found = new Map<number, Transaction[]>();
+  const splits = s.template.postings.filter((p) => p.units);
+  const accounts = new Set(splits.map((p) => p.account));
+  const dates = transactions.map((t) => t.date).sort();
+  if (!dates.length) return found;
+  const rows = db
+    .bankRows(
+      s.book_id,
+      addDays(dates[0]!, -DEFAULT_WINDOW_DAYS),
+      addDays(dates.at(-1)!, DEFAULT_WINDOW_DAYS)
+    )
+    .filter((r) => accounts.has(r.account));
+  if (!rows.length) return found;
+
+  const scheduled = db.scheduledTransactions(s.book_id);
+  const holders = db.holders(
+    s.book_id,
+    rows.map((r) => r.transaction_id!)
+  );
+  const accountOf = new Map<string, Set<string>>();
+  for (const r of holders)
+    accountOf.set(
+      r.transaction_id!,
+      (accountOf.get(r.transaction_id!) ?? new Set()).add(r.account)
+    );
+  const ids = [...accountOf]
+    .filter(([id, where]) => where.size === 1 && !scheduled[id])
+    .map(([id]) => id);
+  const read = (await ledger.transactionsById(s.book_id, ids)).filter((t) => !t.attachments);
+
+  const taken = new Set<string>();
+  for (const split of splits) {
+    const existing: Existing[] = read
+      .filter((t) => !taken.has(t.id) && accountOf.get(t.id)!.has(split.account))
+      .map((t) => ({
+        id: t.id,
+        date: t.date,
+        flag: t.flag,
+        payee: t.payee ?? null,
+        narration: t.narration ?? null,
+        amount: t.postings.find((p) => p.account === split.account)?.units ?? null,
+        ...(split.tolerance ? { tolerance: split.tolerance } : {}),
+      }));
+    if (!existing.length) continue;
+    const incoming: Incoming[] = transactions.map((t, i) => ({
+      line: i,
+      date: t.date,
+      amount: split.units!,
+      description: "",
+      payee: null,
+    }));
+    const resolved = await matcher().resolve(incoming, { account: split.account, existing });
+    const paired = assign(new Map(resolved.map((r) => [r.line, r.candidates])));
+    for (const [i, id] of paired) {
+      taken.add(id);
+      found.set(i, [...(found.get(i) ?? []), read.find((t) => t.id === id)!]);
+    }
+  }
+  return found;
 }
 
 /** The generator as a daily job: just after midnight in each book with active schedules. */

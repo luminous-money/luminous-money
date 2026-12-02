@@ -5,7 +5,7 @@
  * an exact amount before a near one; ties are broken arbitrarily (by ID, so stably). The score
  * is 1 for the same day, falling linearly to just above 0 at the window's edge.
  */
-import type { Candidate, Context, Incoming, Resolution, Resolver } from "./types.js";
+import type { Candidate, Context, Existing, Incoming, Resolution, Resolver } from "./types.js";
 
 export const DEFAULT_WINDOW_DAYS = 5;
 
@@ -42,6 +42,22 @@ export function near(a: string, b: string, tolerance = "0"): boolean {
   return (difference < 0n ? -difference : difference) <= scaled(tolerance, scale);
 }
 
+/** `t` as a candidate for a row on `date`: scored by closeness in days, never below 0 (a merge
+ * links what's further apart than the window). */
+export function candidate(date: string, t: Existing, windowDays = DEFAULT_WINDOW_DAYS): Candidate {
+  const days = daysBetween(date, t.date);
+  return {
+    transaction_id: t.id,
+    date: t.date,
+    flag: t.flag,
+    payee: t.payee,
+    narration: t.narration,
+    amount: t.amount!.number,
+    days,
+    score: Math.max(0, Number((1 - Math.abs(days) / (windowDays + 1)).toFixed(4))),
+  };
+}
+
 export function matcher(windowDays = DEFAULT_WINDOW_DAYS): Resolver {
   return {
     name: "matcher",
@@ -55,19 +71,7 @@ export function matcher(windowDays = DEFAULT_WINDOW_DAYS): Resolver {
               near(t.amount.number, row.amount.number, t.tolerance) &&
               Math.abs(daysBetween(row.date, t.date)) <= windowDays
           )
-          .map((t) => {
-            const days = daysBetween(row.date, t.date);
-            return {
-              transaction_id: t.id,
-              date: t.date,
-              flag: t.flag,
-              payee: t.payee,
-              narration: t.narration,
-              amount: t.amount!.number,
-              days,
-              score: Number((1 - Math.abs(days) / (windowDays + 1)).toFixed(4)),
-            };
-          })
+          .map((t) => candidate(row.date, t, windowDays))
           .sort(
             (a, b) =>
               b.score - a.score ||

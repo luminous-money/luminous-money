@@ -156,6 +156,26 @@ export const reviewTools: Tool[] = [
       ctx.app.post(`/books/${seg(book)}/imports/${seg(batch)}/rows/${seg(line)}/confirm`),
   },
   {
+    name: "write_merge_transactions",
+    domain: "review",
+    description:
+      "Make transactions that are one event entered twice (a schedule's or one typed in, and " +
+      "the bank's) one, as the matcher would have linked them: the one that didn't come from an " +
+      "import stays, at the bank's date and amount; the others are deleted, and their bank rows " +
+      "match it. Each against the `updated_at` you read; all or nothing.",
+    input: {
+      book: BOOK,
+      transactions: {
+        type: "array",
+        items: obj({ id: str("Its ID."), updated_at: UPDATED_AT }, ["id", "updated_at"]),
+      },
+    },
+    required: ["book", "transactions"],
+    summarize: (args) => `Merged ${(args.transactions as unknown[]).length} transactions into one`,
+    run: (ctx, { book, transactions }) =>
+      ctx.app.post(`/books/${seg(book)}/transactions/bulk`, { op: "merge", transactions }),
+  },
+  {
     name: "read_transfers",
     domain: "review",
     description: "Transfers paired in review, each with the two imported sides it was made of.",

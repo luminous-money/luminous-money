@@ -13,6 +13,7 @@ import {
 } from "@luminous-money/db";
 
 import type {
+  Candidate,
   CsvProfile,
   ImportBatch,
   ImportRow,
@@ -1046,7 +1047,8 @@ export class AppDb {
       .run(JSON.stringify(fingerprints), book, account);
   }
 
-  /** Set rows' transactions (and so outcomes), and their match states, in one write. */
+  /** Set rows' transactions (and so outcomes), and their match states (and candidates, when
+   * given), in one write. */
   setRows(
     changes: {
       batch: string;
@@ -1054,17 +1056,31 @@ export class AppDb {
       outcome: "staged" | "matched";
       transaction_id: string;
       match: "proposed" | "confirmed";
+      candidates?: Candidate[];
     }[]
   ): void {
     const update = this.db.prepare(
-      `UPDATE import_row SET outcome = ?, transaction_id = ?, match = ?, updated_at = ?
+      `UPDATE import_row SET outcome = ?, transaction_id = ?, match = ?, candidates = COALESCE(?, candidates), updated_at = ?
        WHERE batch_id = ? AND line = ?`
     );
     transaction(this.db, () => {
       for (const c of changes) {
-        update.run(c.outcome, c.transaction_id, c.match, now(), c.batch, c.line);
+        const candidates = c.candidates ? JSON.stringify(c.candidates) : null;
+        update.run(c.outcome, c.transaction_id, c.match, candidates, now(), c.batch, c.line);
       }
     });
+  }
+
+  /** The book's rows dated `from` to `to` that staged a transaction of their own: bank rows
+   * nothing in the books matched when they came in. */
+  bankRows(book: string, from: string, to: string): HeldRow[] {
+    const rows = this.db
+      .prepare(
+        `${HELD} WHERE b.book_id = ? AND r.outcome = 'staged' AND r.date BETWEEN ? AND ?
+         ORDER BY r.date, r.line`
+      )
+      .all(book, from, to) as (RowRecord & { account: string; filename: string })[];
+    return rows.map(toHeldRow);
   }
 
   batch(book: string, id: string): ImportBatch | undefined {

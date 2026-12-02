@@ -4,7 +4,36 @@ Where We Left Off
 _Updated 2026-12-01._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-01, later): Lu, the in-app assistant, built, `v1.15.0` and `v1.15.1`
+## Latest (2026-12-01, evening): an occurrence takes in the bank's row that came first; Merge, `v1.16.0`
+
+Kael: paid on the 27th, the payroll occurrence (due the 30th) sat beside it as a duplicate (he
+has since deleted it); run the matcher when occurrences are posted, and add a **Merge** bulk
+action that links the selection the way the matcher does. Commit and release; don't upgrade
+Emmer. design.md's "Merging" has the calls and their reasons.
+
+- **`server/merge.ts`:** one primitive. The transaction that didn't come from an import stays
+  (among imports alone, the confirmed one, else the earliest); the others go and their rows hold
+  it (`matched`); it takes the bank's amount (blank split, or a two-split's other side) and
+  date; confirmed if any was, the rows' matches final then, proposed otherwise. Refused: two
+  that didn't come from imports, attachments on one going, a kept one with no split in a row's
+  account. `db.setRows` takes candidates now (the kept one is put first); `matcher.ts`'s
+  `candidate` is shared.
+- **The generator** (`schedules.ts`, `stageOccurrences` and `bankMatches`): each occurrence is
+  matched against transactions staged from bank rows in its accounts (`db.bankRows`); an
+  unconfirmed one is merged into the staged occurrence, a confirmed one stands for it (nothing
+  staged, recorded as the occurrence). Loans keep their own fill-in. A backfilling new schedule
+  gets it too.
+- **Merge:** `op: "merge"` on `…/transactions/bulk`; "Merge N into one" in Select mode's
+  Actions (asks first; disabled under two); `write_merge_transactions` in the tools (review's
+  skill), so Lu and MCP can.
+- **Tests:** app's bulk 5 (merge) and schedules 3 (occurrences meeting the bank's rows); browser
+  `merge.spec.ts`. `pnpm test` passes; `pnpm e2e` passes.
+
+**Next:** Kael upgrades Emmer when he chooses (`./luminous-money upgrade 1.16.0`; still on
+`v1.12.0`) and the next end-of-month paycheck shows whether it takes in the bank's row. Then
+what was next before (Lu's key and its evals; docs/PLAN.md's Ahead).
+
+## Before that (2026-12-01, later): Lu, the in-app assistant, built, `v1.15.0` and `v1.15.1`
 
 Kael: implement the plan and release; learning nightly, never a chat twice, its learnings as
 alerts with no confirmation (deletable); MCP getting Lu's things is low priority; files early;

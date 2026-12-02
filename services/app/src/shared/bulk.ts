@@ -17,7 +17,10 @@ export type BulkChange =
   /** Name `fund` (a budget, a goal or Unallocated) on each one's expense and income splits, or a
    * transfer's receiving side, in place of what its splits named; null clears every split's.
    * One it can't be named on is skipped. */
-  | { op: "fund"; fund: string | null };
+  | { op: "fund"; fund: string | null }
+  /** Make them one, the way the matcher links a bank row to what's in the books (server/merge.ts):
+   * the one that didn't come from an import stays, the rest go, and their bank rows hold it. */
+  | { op: "merge" };
 
 export type BulkEdit = BulkChange & {
   /** The selection, each with the version read: one that's changed since refuses all of it. */
@@ -31,6 +34,7 @@ export type BulkResult = {
   unchanged: number;
   /** How many it couldn't change (what `BulkChange` says it skips). */
   skipped: number;
-  /** Proposed matches it confirmed (`confirm` with `matches`). */
+  /** Proposed matches it confirmed (`confirm` with `matches`), or bank rows it moved to the
+   * transaction kept (`merge`). */
   matches: number;
 };

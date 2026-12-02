@@ -18,6 +18,9 @@ in review until it's confirmed (`*`). Review is where it gets its category and i
 - **Matches:** a bank row may match a transaction already in the books (one entered by hand, or
   a schedule's). `read_matches` lists them with their other candidates; `write_assign_match`
   picks another (or none: it becomes its own transaction), `write_confirm_match` settles it.
+  When one event is in the books twice anyway (a bank row that came in before its schedule's
+  occurrence, or one typed in that the matcher missed), `write_merge_transactions` makes them
+  one the same way.
 - **Transfers:** a move between two of the user's accounts arrives twice (out of one, into the
   other) and is **paired** into one transfer in review. `read_transfers` lists them;
   `write_reject_transfer` undoes a wrong pairing.

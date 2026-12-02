@@ -2,8 +2,9 @@
  * Select mode's bulk actions, built once for every page that selects transactions (review, an
  * account's ledger, Transactions), so they all offer the same: **Confirm** the selection,
  * **Categorize as…** an account (where the page knows how), **Edit tags…** (M17; a checklist
- * since 2026-11-22), **Fund…**, and **Suggest categories** (rules, history, and the book's AI when
- * it's set up). Each says why it can't run, when it can't. Each is one request for the whole
+ * since 2026-11-22), **Fund…**, **Merge** (one event entered twice, as the matcher would have
+ * linked it: `server/merge.ts`), and **Suggest categories** (rules, history, and the book's AI
+ * when it's set up). Each says why it can't run, when it can't. Each is one request for the whole
  * selection (`shared/bulk.ts`), shown as a toast while it runs that says what it did, or why it
  * couldn't, when it's done.
  */
@@ -214,6 +215,28 @@ export function useBulkActions({
           } satisfies BulkAction,
         ]
       : []),
+    {
+      label: `Merge ${n} into one`,
+      disabled: n < 2 && "choose at least two to merge",
+      run: () => {
+        if (
+          !window.confirm(
+            `Merge these ${n} into one? The one that didn't come from the bank stays, the others are deleted, and their bank rows match it.`
+          )
+        )
+          return;
+        run(
+          chosen,
+          { op: "merge" },
+          `Merging ${n}…`,
+          ({ matches }) =>
+            `Merged ${n} into one` +
+            (matches
+              ? `: ${plural(matches, "bank row")} ${matches === 1 ? "matches" : "match"} it now.`
+              : ".")
+        );
+      },
+    },
     {
       label: "Suggest categories",
       disabled: !unconfirmed.length && "only unconfirmed ones are categorized",
