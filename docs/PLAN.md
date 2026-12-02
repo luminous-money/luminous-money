@@ -48,7 +48,7 @@ Roughly in order; each is elaborated with Kael when it starts.
       the page you're on, reads files you send, and works on your books and config as you, across
       your books and never past your role. What it does is attributed ("Lu for Kael"), MCP's
       writes too. Routines, skills, memories, nightly learning, evals run by hand, and chats as
-      their own AI cost bucket. Built 2026-12-01, released as `v1.15.0`. Its 17 calls await
+      their own AI cost bucket. Built 2026-12-01, released as `v1.15.0` (the dmg in `v1.15.1`). Its 17 calls await
       review; the evals' first real run (and baseline) waits for Kael's go-ahead.
 
 - [x] **Budgets and goals** (Kael, 2026-11-28; [its plan](milestones/.archived/budgets-and-goals/PLAN.md)):

@@ -1,7 +1,7 @@
 Lu, the in-app assistant: plan
 ==================================================================================================
 
-> **Status: built (2026-12-01), released as `v1.15.0`.** Kael's brief, his eight decisions and his
+> **Status: built (2026-12-01), released as `v1.15.0` (the macOS dmg in `v1.15.1`).** Kael's brief, his eight decisions and his
 > answers when the build started are below; [As built](#as-built-2026-12-01) says what the build
 > did differently and what it left, and [Calls to review](#calls-to-review) what Claude decided
 > without asking. [The overview](overview.html) (open it in a browser) explains it in pictures,

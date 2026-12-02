@@ -94,8 +94,15 @@ jobs:
         working-directory: apps/desktop
         shell: bash
         run: |
-          # macOS allows 256 open files by default; packaging copies tens of thousands.
-          ulimit -n 65536 2>/dev/null || ulimit -n 10240 2>/dev/null || true
+          # macOS allows 256 open files by default, and packaging opens far more at once: ad-hoc
+          # signing reads every file in parallel, through pnpm's links into the same packages
+          # again (57,000 opens before Lu; 1.15.0's job, with Lu, died past 65,536). Raise the
+          # kernel's ceiling first, so the limit can go well above it.
+          if [ "$(uname)" = Darwin ]; then
+            sudo sysctl -w kern.maxfiles=1048576 kern.maxfilesperproc=524288
+            ulimit -n 524288
+          fi
+          echo "open files allowed: $(ulimit -n)"
           pnpm dist -c.extraMetadata.version="${GITHUB_REF_NAME#v}"
       - name: Attach to the release
         env:

@@ -4,7 +4,7 @@ Where We Left Off
 _Updated 2026-12-01._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-01, later): Lu, the in-app assistant, built, `v1.15.0`
+## Latest (2026-12-01, later): Lu, the in-app assistant, built, `v1.15.0` and `v1.15.1`
 
 Kael: implement the plan and release; learning nightly, never a chat twice, its learnings as
 alerts with no confirmation (deletable); MCP getting Lu's things is low priority; files early;
@@ -58,8 +58,16 @@ calls; design.md's "Lu, the in-app assistant" has the reasons; M99's "Lu" has wh
   the panel, the circle over a bar that wasn't stuck to the bottom, a clipped title, ratings on
   every step, and a phone's modal reopening over the page.
 
+- **Released:** `v1.15.0` published the server (images, bundle) and the AppImage, and CI passed
+  (`test`, `lu-fingerprint`), but its macOS job ran out of open files again, this time signing:
+  `@electron/osx-sign` reads every file in the app at once, and `stat`s through pnpm's links, so
+  it opens the same packages many times over (57,000 opens for 1.14's bundle, counted on the
+  stage; Lu's service took it past the job's 65,536). The job raises the kernel's ceiling
+  (`sysctl kern.maxfiles`, `kern.maxfilesperproc`) and then the limit, to 524,288, and prints
+  it. **`v1.15.1`** is that fix alone, released for the dmg.
+
 **Next:** Kael sets his key for Lu (the AI page) on Emmer after upgrading (`./luminous-money
-upgrade 1.15.0`; Emmer is on `v1.12.0`, his call), tries it, and says what comes up; runs
+upgrade 1.15.1`; Emmer is on `v1.12.0`, his call), tries it, and says what comes up; runs
 `pnpm eval smoke --baseline` (or the Eval workflow, after adding the secret) when he's happy to
 spend about $1; reviews the 17 calls. Then M99's "Lu", or the order in docs/PLAN.md's Ahead.
 
