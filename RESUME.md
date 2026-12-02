@@ -27,7 +27,10 @@ Emmer. design.md's "Merging" has the calls and their reasons.
   Actions (asks first; disabled under two); `write_merge_transactions` in the tools (review's
   skill), so Lu and MCP can.
 - **Tests:** app's bulk 5 (merge) and schedules 3 (occurrences meeting the bank's rows); browser
-  `merge.spec.ts`. `pnpm test` passes; `pnpm e2e` passes.
+  `merge.spec.ts`. `pnpm test` passes; `pnpm e2e` passes (156 in the browser; a first run's
+  ledger "go to a date" test timed out loading under load, and passed on the rerun).
+- **Released:** `v1.16.0` passed whole (the server's images and bundle, both installers), and
+  CI passed. Emmer not upgraded (Kael's call).
 
 **Next:** Kael upgrades Emmer when he chooses (`./luminous-money upgrade 1.16.0`; still on
 `v1.12.0`) and the next end-of-month paycheck shows whether it takes in the bank's row. Then
