@@ -17,6 +17,8 @@ extraResources:
     to: stage
     filter: ["**/*", "!.*-requirements.txt"]
 asar: true
+# Chromium's strings in English only: the app's own are English.
+electronLanguages: [en-US]
 
 linux:
   target: [AppImage]

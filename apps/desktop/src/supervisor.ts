@@ -188,6 +188,11 @@ export class Supervisor extends EventEmitter {
     run.wanted = true;
     this.set(run, "starting");
     this.notePids();
+    // It couldn't be started at all (its program missing): said, and the host carries on.
+    child.on("error", (error) => {
+      console.error(`${run.service.name} couldn't start: ${error.message}`);
+      this.set(run, "down");
+    });
     child.on("exit", (code, signal) => {
       if (this.stopping || !run.wanted || run.child !== child) return;
       this.set(run, "down");

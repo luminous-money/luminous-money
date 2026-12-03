@@ -165,18 +165,12 @@ importers:
       '@luminous-money/ledger-graphs-api':
         specifier: ^1.0.0
         version: 1.0.0
-      '@luminous-money/ledger-graphs-ui':
-        specifier: ^1.0.0
-        version: 1.0.0(echarts@6.1.0)(react@19.3.0)
       '@wymp/config-simple':
         specifier: ^1.1.0
         version: 1.1.0
       dotenv:
         specifier: ^18.0.8
         version: 18.0.8
-      echarts:
-        specifier: ^6.1.0
-        version: 6.1.0
       heic-decode:
         specifier: ^2.1.0
         version: 2.1.0
@@ -190,6 +184,9 @@ importers:
       '@fontsource-variable/geist':
         specifier: ^5.3.0
         version: 5.3.0
+      '@luminous-money/ledger-graphs-ui':
+        specifier: ^1.0.0
+        version: 1.0.0(echarts@6.1.0)(react@19.3.0)
       '@luminous-money/simplefin-fake':
         specifier: workspace:*
         version: link:../../tests/simplefin-fake
@@ -208,6 +205,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: ^6.1.2
         version: 6.1.2(vite@8.3.2(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2))
+      echarts:
+        specifier: ^6.1.0
+        version: 6.1.0
       lucide-react:
         specifier: ^1.72.0
         version: 1.72.0(@types/react@19.3.0)(react@19.3.0)

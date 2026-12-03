@@ -112,6 +112,8 @@ export const SERVICES: Service[] = [
   pythonService("shops", "shops.api:from_env", () => ({
     SHOPS_DATA_DIR: paths.data(),
     PLAYWRIGHT_BROWSERS_PATH: paths.browsers(),
+    // Its driver's Node isn't shipped (scripts/stage.mjs): the services' runs it.
+    PLAYWRIGHT_NODEJS_PATH: node(),
   })),
   nodeService("auth", "dist/main.js", "AUTH_DATA_DIR"),
   nodeService("app", "dist/server/main.js", "APP_DATA_DIR"),

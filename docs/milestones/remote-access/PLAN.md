@@ -660,7 +660,8 @@ published with the relay's version on GitHub.
   others, with `LUMINOUS_MONEY_REMOTE_GATEWAY=http://127.0.0.1:<kept port>`. The test that
   compares the desktop's services with compose.yaml's knows it's there only when on.
 - **The host** passes the Settings window's remote calls on to the endpoint's control socket.
-  On Electron's `powerMonitor` `resume`, it asks the endpoint to reconnect.
+  On Electron's `powerMonitor` `resume`, it asks the endpoint to reconnect (since 2026-12-03, the
+  host runs as plain Node: when its clock jumps between ticks).
 - **Settings → Remote access,** a new card between Backups and Startup:
   - **Off:** what it does ("Use Luminous Money from your phone: directly at home, through the
     relay anywhere else, while this computer is on and awake"), what the relay sees and doesn't,

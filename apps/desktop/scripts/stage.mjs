@@ -2,9 +2,10 @@
 // Builds the services into stage/, as the desktop app runs them (after scripts/runtimes.mjs):
 //
 //   stage/services/<name>/  each TypeScript service, built and deployed with its production
-//                           node_modules (as its image's `pnpm deploy`), run on runtime/node
+//                           node_modules (as its image's `pnpm deploy`, only this platform's
+//                           native packages), run on runtime/node
 //   stage/python/<name>/    each Python service's packages, itself included, for the bundled
-//                           Python (on PYTHONPATH)
+//                           Python (on PYTHONPATH); Playwright's driver without its own Node
 //   stage/gateway/          the gateway's routes (deploy/gateway/routes.yml, as released)
 //   stage/icons/            the PWA's icons, for the window and the tray
 //   stage/version.json      the release it is (LUMINOUS_MONEY_VERSION, else `git describe`)
@@ -14,10 +15,12 @@
 import { execFileSync } from "node:child_process";
 import {
   cpSync,
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -58,6 +61,42 @@ function dropStrayLinks(root, dir = root) {
   }
 }
 
+/** Whether a package.json's `os` or `cpu` list (names, or `!name`s) allows `value`. */
+const allows = (list, value) =>
+  !Array.isArray(list) ||
+  (list.some((entry) => entry.startsWith("!"))
+    ? !list.includes(`!${value}`)
+    : list.includes(value));
+
+/**
+ * Remove packages built for another platform: the workspace installs native binaries (sharp's,
+ * node-datachannel's) for every platform the images run on (pnpm-workspace.yaml's
+ * supportedArchitectures), and this app runs only on this one.
+ */
+function dropOtherPlatforms(root) {
+  const store = join(root, "node_modules", ".pnpm");
+  if (!existsSync(store)) return;
+  for (const entry of readdirSync(store)) {
+    const modules = join(store, entry, "node_modules");
+    if (!existsSync(modules)) continue;
+    const names = readdirSync(modules)
+      .filter((name) => !name.startsWith("."))
+      .flatMap((name) =>
+        name.startsWith("@") ? readdirSync(join(modules, name)).map((n) => `${name}/${n}`) : [name]
+      );
+    // The package itself is the one that isn't a link to its dependencies.
+    const own = names.find((name) => !lstatSync(join(modules, name)).isSymbolicLink());
+    const manifest = own && join(modules, own, "package.json");
+    if (!manifest || !existsSync(manifest)) continue;
+    const { os, cpu, libc } = JSON.parse(readFileSync(manifest, "utf8"));
+    const fits =
+      allows(os, process.platform) &&
+      allows(cpu, process.arch) &&
+      (process.platform !== "linux" || allows(libc, "glibc"));
+    if (!fits) rmSync(join(store, entry), { recursive: true, force: true });
+  }
+}
+
 const nodeServices = NODE_SERVICES.filter(wanted);
 if (nodeServices.length > 0) {
   console.log(`\n== building ${nodeServices.join(", ")}`);
@@ -84,6 +123,7 @@ for (const name of nodeServices) {
   mkdirSync(dirname(out), { recursive: true });
   cpSync(join(tmp, name), out, { recursive: true, verbatimSymlinks: true });
   rmSync(tmp, { recursive: true, force: true });
+  dropOtherPlatforms(out);
   dropStrayLinks(realpathSync(out));
 }
 // `deploy --prod` leaves the workspace's install noted as production-only, so pnpm's next run
@@ -114,6 +154,9 @@ for (const name of PYTHON_SERVICES.filter(wanted)) {
   run(UV, [...install, "--requirement", requirements]);
   run(UV, [...install, "--no-deps", project]);
   rmSync(requirements);
+  // Playwright's driver brings a Node of its own: it runs on runtime/node instead
+  // (PLAYWRIGHT_NODEJS_PATH, services.ts).
+  rmSync(join(out, "playwright", "driver", "node"), { force: true });
 }
 
 if (wanted("gateway")) {

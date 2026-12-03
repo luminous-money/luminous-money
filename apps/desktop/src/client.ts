@@ -6,11 +6,11 @@ import { app } from "electron";
 import { spawn } from "node:child_process";
 import { mkdirSync, openSync, rmSync, writeFileSync, closeSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import { call } from "./control.js";
 import type { Status } from "./host.js";
-import { hostCommand, paths, version } from "./paths.js";
+import { home, paths, version } from "./paths.js";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -27,13 +27,33 @@ async function reachable(): Promise<Status | null> {
   }
 }
 
+/**
+ * How to start the host: this app's own executable as plain Node (`ELECTRON_RUN_AS_NODE`: none
+ * of Chromium's processes), running dist/host-main.js, which it reads from app.asar when
+ * packaged. From an AppImage, the AppImage itself (its files are only there while it runs),
+ * mounted afresh for the host: the entry is found under that mount (`APPDIR`).
+ */
+function hostCommand(): { command: string; args: string[] } {
+  const entry = join(import.meta.dirname, "host-main.js");
+  const appImage = process.platform === "linux" ? process.env.APPIMAGE : undefined;
+  const where =
+    appImage && process.env.APPDIR
+      ? `require("node:path").join(process.env.APPDIR, ${JSON.stringify(relative(process.env.APPDIR, entry))})`
+      : JSON.stringify(entry);
+  const args = ["-e", `import(require("node:url").pathToFileURL(${where}).href)`];
+  // The AppImage's AppRun adds `--no-sandbox` where user namespaces are restricted, unless it's
+  // there already, and Node refuses it as an option: given after `--`, it's the script's.
+  if (appImage) args.push("--", "--no-sandbox");
+  return { command: appImage || process.execPath, args };
+}
+
 /** Start a host of this version, detached: it outlives the app. Its output goes to its log. */
 function startHost(): void {
   const { command, args } = hostCommand();
   mkdirSync(paths.logs(), { recursive: true });
   const log = openSync(paths.logs("host.log"), "a");
-  const env = { ...process.env };
-  delete env.ELECTRON_RUN_AS_NODE;
+  // The app's home, as the app found it (Electron's appData, or the variable).
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: "1", LUMINOUS_MONEY_DESKTOP_HOME: home() };
   const child = spawn(command, args, { detached: true, stdio: ["ignore", log, log], env });
   closeSync(log);
   child.unref();

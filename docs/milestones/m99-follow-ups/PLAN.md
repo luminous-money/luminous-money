@@ -273,9 +273,11 @@ From [Desktop](../.archived/desktop/PLAN.md) (built 2026-12-01):
 - **Signing, notarization and auto-update** (the plan's step 8), with Kael's keys.
 - **Intel Macs and Linux arm64:** CI builds macOS arm64 and Linux x64 only.
 - **Windows** (Kael has no machine to try it on).
-- **Size:** 400 MB (1.2 GB unpacked), and macOS's more since it bundles a Node too
-  (2026-12-03; Linux's is 123 MB unpacked): one Node process for the TS services, a smaller
-  gateway, Playwright's driver only when Amazon's connected.
+- **Size:** the easy part done 2026-12-03 (design.md's "size is for later": the AppImage 335 MB,
+  990 MB unpacked, the stack 750 MB running). Left: one Node process for the TS services (70 to
+  110 MB each running), a smaller gateway than Traefik on the desktop (185 MB, 90 MB running:
+  path routing and auth's check, from routes.yml, tested against the server's), Playwright's
+  driver only when Amazon's connected.
 - **Kael's macOS run:** sharp (now on the bundled Node), the tray, start at login.
 - **A browser test of Settings and Setup** (they were checked by hand, under Xvfb, through the
   DevTools protocol).

@@ -49,15 +49,15 @@ Linux (x64, an AppImage) and macOS (Apple silicon, a dmg); no Windows yet.
 
 ## How it runs
 
-One executable, two processes (`src/main.ts`):
+One executable, two processes (`src/main.ts` and `src/host-main.ts`):
 
-- **The host** (`luminous-money --host`, `src/host.ts`): the supervisor (`supervisor.ts`: start,
+- **The host** (`src/host-main.ts`, `src/host.ts`): the supervisor (`supervisor.ts`: start,
   health, restart with back-off, stop, leftovers after a crash) over the services
   (`services.ts`, one entry each, and `gateway.ts`), the settings (`settings.ts`), backups
-  (`backups.ts`), and the control API on `host.sock` (`control.ts`). It's Electron with no window:
-  on Linux on Chromium's headless platform (so it runs with no display), on macOS with no Dock
-  icon. From an AppImage it's started through the AppImage itself, whose files only exist while
-  it runs.
+  (`backups.ts`), and the control API on `host.sock` (`control.ts`). It's the app's executable
+  as plain Node (`ELECTRON_RUN_AS_NODE`), so none of Chromium's processes: no Electron in these
+  modules. From an AppImage it's started through the AppImage itself, whose files only exist
+  while it runs (`client.ts`'s `hostCommand`).
 - **The app** (`luminous-money`, `--hidden` at login, `--settings` for Settings; `src/gui.ts`):
   finds the host or starts it (`client.ts`), takes over one of another version, and follows its
   status. Settings and Setup are `src/ui/settings.*` with `preload.cts`; Setup's account is made

@@ -126,3 +126,20 @@ describe("daily backups", () => {
     expect(due("", null, now)).toBe(false);
   });
 });
+
+describe("the host", () => {
+  it("imports nothing of Electron's: it runs as plain Node", () => {
+    // Its modules, from its entry, by their relative imports.
+    const src = join(import.meta.dirname, "../src");
+    const seen = new Set<string>();
+    const visit = (file: string) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const text = readFileSync(join(src, file), "utf8");
+      expect(text, file).not.toMatch(/from "electron"/);
+      for (const [, next] of text.matchAll(/from "\.\/([\w-]+)\.js"/g)) visit(`${next}.ts`);
+    };
+    visit("host-main.ts");
+    expect([...seen]).toContain("supervisor.ts");
+  });
+});

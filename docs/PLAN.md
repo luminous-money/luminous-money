@@ -41,7 +41,8 @@ Roughly in order; each is elaborated with Kael when it starts.
       wait for Kael's keys (M99). 2026-12-03, from Kael's first run on a Mac: the services run on
       a bundled Node there too (Electron's has no Argon2: signing up failed), and Setup makes
       the admin's account and signs the window in (step 1), then takes anyone else's email or
-      Skip (step 2).
+      Skip (step 2). Then size's easy part (Kael): the host as plain Node, Playwright on the
+      bundled Node, one platform's native packages, echarts the PWA's alone; `v1.19.0`.
 
 - [x] **Lu, the in-app assistant** (Kael, 2026-11-28: "time to add";
       [its plan](milestones/.archived/lu/PLAN.md), with

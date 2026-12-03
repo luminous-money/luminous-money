@@ -2489,18 +2489,24 @@ calls and what building it settled, with their reasons:
   Docker: needing Docker Desktop wouldn't be self-contained. It's another host for the same
   services, which "no host-specific paths in the app" (above) already allows: every service took
   its port, data folder and neighbours from the environment.
-- **A host apart from the window** (Kael, after the spike): the services run under `--host`, a
+- **A host apart from the window** (Kael, after the spike): the services run under the host, a
   process of the app's own executable with no window, and the window, tray and Settings are a
   client of it on a Unix socket. Closing the window, or the app crashing or updating, leaves the
   books running, as a server keeps running with no browser open; it's the server's shape again
   (Docker and `luminous-money` there, the host and the tray here). Electron stays for the window:
   the PWA is tested on Chromium, where Tauri's system webview is WebKit, and the shell is a
   quarter of the size.
-- **The host is Electron with no window, not Node mode:** an AppImage's files exist only while it
-  runs, so the host is started through the AppImage, whose AppRun adds `--no-sandbox` where user
-  namespaces are restricted, which Node mode refuses. With no display (at login) it needs
-  Chromium's headless platform on the command line (`--ozone-platform=headless`). It keeps its
-  own Chromium profile: two Chromiums on one profile broke the first one's network.
+- **The host is the app's executable in Node mode** (`ELECTRON_RUN_AS_NODE`, since 2026-12-03,
+  Kael: the size and memory): it only runs processes, and as Electron with no window it still
+  had Chromium's (GPU, network, zygotes), 440 MB of the stack's 1 GB; in Node mode it's one
+  process of 120 MB. It reads its code from app.asar. An AppImage's files exist only while it
+  runs, so from one the host is started through the AppImage, mounted afresh, its entry found
+  under `APPDIR`; AppRun adds `--no-sandbox` where user namespaces are restricted unless it's
+  there already, and Node refuses it as an option, so the host is given it after `--`, as the
+  script's. The control socket is its single-instance lock (a second can't listen on it); it
+  reconnects remote access when the clock jumps between ticks (a computer waking), where
+  Electron's `powerMonitor` said so before. Until 1.18 it was Electron with no window, with a
+  Chromium profile of its own (`host-profile/`, removed at its first start in Node mode).
 - **At login, not at boot:** the books are the user's, in their home folder. Start at login opens
   the app hidden (macOS's login items, `~/.config/autostart` on Linux), which starts the host.
   Before anyone logs in is a system service: a server deployment.
@@ -2548,7 +2554,15 @@ calls and what building it settled, with their reasons:
   needs to run them at all, so updates are downloaded by hand (electron-updater can't update an
   unsigned Mac app); the tray says when one's out.
 - **Remote access is a milestone of its own** (Kael); **size is for later** (Kael): 400 MB, 1.2 GB
-  unpacked (Electron 274 MB, shops' Playwright 209 MB, Traefik 178 MB).
+  unpacked (Electron 274 MB, shops' Playwright 209 MB, Traefik 178 MB). **Then the easy part of
+  it** (Kael, 2026-12-03, "any low-hanging fruit that doesn't require a total re-architecture"):
+  Playwright's driver runs on the bundled Node (`PLAYWRIGHT_NODEJS_PATH`) rather than its own
+  (122 MB); staging keeps only this platform's native packages (the workspace installs every
+  image platform's: 30 MB on Linux, more on a Mac); echarts is the PWA's alone, a dev
+  dependency of the app's, bundled by Vite (67 MB, the app's image too); Chromium's strings in
+  English only. 1.2 GB unpacked to 990 MB, the AppImage 390 MB to 335 MB; with the host in Node
+  mode, the running stack 1,050 MB to 750 MB. What's left is bigger work (M99): Traefik (185 MB,
+  90 MB running) and a Node process per TypeScript service (70 to 110 MB each).
 
 ### Remote access (planned 2026-12-01, revised 2026-12-02)
 

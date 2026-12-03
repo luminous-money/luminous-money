@@ -1,16 +1,16 @@
 /**
- * The host (`luminous-money --host`): runs the stack with no window, so the books keep running
- * when the window closes or the app crashes or updates. The app starts it (or finds it running),
- * and talks to it on its control socket (control.ts). One runs at a time: a second finds the
- * socket answering and exits.
+ * The host (`dist/host-main.js`, run as plain Node): runs the stack with no window, so the books
+ * keep running when the window closes or the app crashes or updates. The app starts it (or finds
+ * it running), and talks to it on its control socket (control.ts). One runs at a time: a second
+ * finds the socket answering, or taken, and exits.
  *
  * Before a new version's first start it backs up (the version it last ran is noted in
  * data/desktop-version.json), as `luminous-money upgrade` does. Daily backups run at the
  * settings' time.
  */
-import { app, powerMonitor } from "electron";
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { due, lastBackup, listBackups, makeBackup, restoreBackup } from "./backups.js";
@@ -78,10 +78,11 @@ async function answering(): Promise<boolean> {
 export async function runHost(): Promise<void> {
   if (await answering()) {
     console.log("a host is running already");
-    app.exit(0);
-    return;
+    process.exit(0);
   }
   mkdirSync(paths.data(), { recursive: true });
+  // The Chromium profile a host had while it ran on Electron (to 1.18).
+  rmSync(join(home(), "host-profile"), { recursive: true, force: true });
   let settings = await loadSettings(paths.settings(), paths.backups());
   const release = version();
   const ports: Ports = { gateway: Number(settings.LUMINOUS_MONEY_PORT) };
@@ -113,8 +114,13 @@ export async function runHost(): Promise<void> {
       return { access: "on", tunnel: null, error: null, relay: null, watch: null };
     }
   };
-  // A computer waking up: the tunnel at once, not after its back-off.
-  powerMonitor.on("resume", () => void remote("POST", "/reconnect").catch(() => undefined));
+  // A computer waking up (the clock jumped between two ticks): the tunnel at once, not after its
+  // back-off.
+  let ticked = Date.now();
+  const awake = setInterval(() => {
+    if (Date.now() - ticked > 30_000) void remote("POST", "/reconnect").catch(() => undefined);
+    ticked = Date.now();
+  }, 10_000);
 
   let ready = false;
   /** The stack's start, done (or failed). */
@@ -155,11 +161,10 @@ export async function runHost(): Promise<void> {
   const stop = async () => {
     console.log("stopping");
     clearInterval(daily);
+    clearInterval(awake);
     await supervisor.stop();
     closeControl();
-    app.exit(0);
-    // Should Chromium hold it up, it still goes.
-    setTimeout(() => process.exit(0), 3000).unref();
+    process.exit(0);
   };
 
   const routes: Routes = {
@@ -266,8 +271,7 @@ export async function runHost(): Promise<void> {
   } catch (error) {
     // Another host took the socket first: it's that one's.
     console.error(`the control socket is taken (${error}): another host runs`);
-    app.exit(0);
-    return;
+    process.exit(0);
   }
   process.on("SIGTERM", () => void stop());
   process.on("SIGINT", () => void stop());

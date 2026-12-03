@@ -4,7 +4,42 @@ Where We Left Off
 _Updated 2026-12-03._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-03, later still): the desktop on a Mac: Argon2, and Setup makes the account
+## Latest (2026-12-03, evening): the desktop's size and memory, the easy part; `v1.19.0`
+
+Kael: "Both Electron apps are absolutely gigantic … Is there any low-hanging fruit that doesn't
+require a total re-architecture?", then: commit the Argon2 work (below), release the whole as
+1.19. Measured on Linux first: 1.2 GB unpacked; running, the stack took 1,050 MB, 440 MB of it
+the host's Chromium processes (GPU, network, zygotes) though it only runs processes.
+
+- **The host runs as plain Node** (`ELECTRON_RUN_AS_NODE`, `src/host-main.ts`): one process of
+  120 MB. Nothing it imports touches Electron (`paths.ts` works out the app's folders itself;
+  `hostCommand` moved to `client.ts`). From an AppImage it's started through the AppImage with
+  its entry under `APPDIR`, and `--no-sandbox` after `--` (AppRun adds it otherwise, and Node
+  refuses it). The control socket is its lock; a jump in its clock (waking) reconnects remote
+  access, as `powerMonitor` did. Its old Chromium profile (`host-profile/`) is removed.
+- **Disk:** Playwright's driver on runtime/node (`PLAYWRIGHT_NODEJS_PATH`; its own Node, 122 MB,
+  not staged); only this platform's native packages staged (`dropOtherPlatforms`); echarts and
+  ledger-graphs-ui are the app's dev dependencies (the PWA's, bundled; the app's image loses
+  them too); Chromium's strings in English only.
+- **Fixed on the way:** a service whose program is missing crashed the host (an unhandled
+  `error` on spawn): it's logged and the service is down.
+- **Results (Linux):** unpacked 1.2 GB → 990 MB, the AppImage 390 → 335 MB, running 1,050 →
+  750 MB. macOS should save much the same, less the Node it now ships (the Argon2 fix):
+  measure the 1.19 dmg.
+- **Checked:** the dev build's Setup run again (Playwright's Electron driver) with the host in
+  Node mode; the AppImage (extract-and-run: FUSE isn't allowed in this sandbox) starting its
+  host through itself (its entry under `APPDIR`, `--no-sandbox` after `--` and AppRun adding
+  none, on this machine's restricted user namespaces), 111 MB, answering after the app was
+  killed; Playwright's driver on runtime/node. Desktop tests 13 of 13 (one new: nothing the host
+  imports is Electron's). `pnpm test` passed; `pnpm e2e`: API and the command passed, the browser
+  156 of 161: five timed out at 5 s on server-side work (brokerage linking, "going to a date",
+  the ledger's paging, two CSV imports), and all 19 of their three files passed alone on a fresh
+  stack. More flakes in one run than before: watch the release's own e2e.
+
+**Next:** Kael's Mac run of `v1.19.0` (Setup, the size, memory in Activity Monitor). Then the
+relay on Emmer (below). The rest of size is M99's: Traefik, one Node for the TS services.
+
+## Before that (2026-12-03, later still): the desktop on a Mac: Argon2, and Setup makes the account
 
 Kael installed the dmg on his Mac and couldn't make an account: auth's sign-up threw
 `ERR_CRYPTO_ARGON2_NOT_SUPPORTED`. And: "let's have the setup wizard fully create the admin
@@ -32,7 +67,7 @@ account", in two steps (his wording kept on the cards).
   (settings' emails cleared), a wrong password refused, the right one signing in. Desktop tests
   12 of 12; `pnpm test` passed. Not `pnpm e2e`: the server stack is unchanged.
 
-**Next:** release it (`v1.18.1`) for Kael's Mac; then the relay on Emmer (below).
+Committed; released with the size work as `v1.19.0` (Kael: not on its own).
 
 ## Before that (2026-12-03, later): Remote access, part two (direct), built; `v1.18.0`
 

@@ -1,8 +1,10 @@
 /**
- * Where things are. What the app ships (`runtime/`, `stage/`) is in its resources when packaged,
- * and in apps/desktop when run from the repo (`pnpm start`). What it keeps is in its home: the
- * app's folder in the user's data (~/.config/Luminous Money on Linux,
- * ~/Library/Application Support/Luminous Money on macOS), or LUMINOUS_MONEY_DESKTOP_HOME.
+ * Where things are, for the app and the host alike (the host runs as plain Node: no Electron
+ * here). What the app ships (`runtime/`, `stage/`) is in its resources when packaged (beside
+ * app.asar, which holds this file), and in apps/desktop when run from the repo (`pnpm start`).
+ * What it keeps is in its home: the app's folder in the user's data (~/.config/Luminous Money on
+ * Linux, ~/Library/Application Support/Luminous Money on macOS, as Electron's appData), or
+ * LUMINOUS_MONEY_DESKTOP_HOME.
  *
  *   data/           every service's database and the attachments (a server's data volume)
  *   backups/        backups, unless the settings say another folder
@@ -10,17 +12,27 @@
  *   host.sock       the host's control socket
  *   logs/           each service's log, and the host's
  *   gateway/        Traefik's configuration, written at each start
- *   host-profile/   the host's own Chromium profile, apart from the window's (the home itself)
+ *
+ * The window's Chromium profile is the home itself.
  */
-import { app } from "electron";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { homedir } from "node:os";
+import { basename, dirname, join } from "node:path";
 
-const shipped = () => (app.isPackaged ? process.resourcesPath : app.getAppPath());
+/** The folder holding app.asar (packaged), or apps/desktop (from the repo): dist/ is in either. */
+function shipped(): string {
+  const above = dirname(import.meta.dirname);
+  return basename(above) === "app.asar" ? dirname(above) : above;
+}
 
-/** The app's home. Read before Electron is ready, so each process can put its profile in it. */
+const appData = () =>
+  process.platform === "darwin"
+    ? join(homedir(), "Library", "Application Support")
+    : process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
+
+/** The app's home. Read before Electron is ready, so the app can put its profile in it. */
 export const home = () =>
-  process.env.LUMINOUS_MONEY_DESKTOP_HOME || join(app.getPath("appData"), "Luminous Money");
+  process.env.LUMINOUS_MONEY_DESKTOP_HOME || join(appData(), "Luminous Money");
 
 export const paths = {
   runtime: (...parts: string[]) => join(shipped(), "runtime", ...parts),
@@ -32,7 +44,6 @@ export const paths = {
   gateway: (...parts: string[]) => join(home(), "gateway", ...parts),
   logs: (...parts: string[]) => join(home(), "logs", ...parts),
   pids: () => join(home(), "pids.json"),
-  hostProfile: () => join(home(), "host-profile"),
   /** Playwright's Chromium for shops, downloaded the first time Amazon's sign-in needs it. */
   browsers: () => join(home(), "browsers"),
 };
@@ -56,17 +67,4 @@ export function version(): string {
     release = "dev";
   }
   return release;
-}
-
-/**
- * How to start the host: this app's own executable with `--host`. From an AppImage, the AppImage
- * itself (its files are only there while it runs); on Linux, Chromium's headless platform, so it
- * runs with no display.
- */
-export function hostCommand(): { command: string; args: string[] } {
-  const linux = process.platform === "linux";
-  const command = (linux && process.env.APPIMAGE) || process.execPath;
-  const args = app.isPackaged ? [] : [app.getAppPath()];
-  if (linux) args.unshift("--ozone-platform=headless", "--disable-gpu");
-  return { command, args: [...args, "--host"] };
 }
