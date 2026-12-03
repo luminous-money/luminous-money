@@ -266,8 +266,10 @@ From [Desktop](../.archived/desktop/PLAN.md) (built 2026-12-01):
 - **An internal key between the gateway and the services:** on a desktop they listen on loopback
   only, but another account on the same computer could reach their ports and send `X-User-Id`.
   Each service would check a key the gateway adds (and each other's calls would carry it). For
-  when remote access comes, or a shared computer matters.
-- **Remote access** (Kael's decision 3): a relay the desktop tunnels into, for non-technical users.
+  when a shared computer matters. Remote access doesn't change it: remote requests reach the
+  services through the gateway, as local ones do ([its plan](../remote-access/PLAN.md)).
+- **Remote access** (Kael's decision 3): now a milestone of its own,
+  [Remote access](../remote-access/PLAN.md) (planned 2026-12-01).
 - **Signing, notarization and auto-update** (the plan's step 8), with Kael's keys.
 - **Intel Macs and Linux arm64:** CI builds macOS arm64 and Linux x64 only.
 - **Windows** (Kael has no machine to try it on).

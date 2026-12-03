@@ -1,7 +1,8 @@
 # A version tag (`v0.1.0`) makes a release: the tests first, then every image for amd64 and arm64
 # on GitHub's registry (ghcr.io/<owner>/<repo>/<service>:<version>, and :latest), then a GitHub
 # release with the bundle a deployment needs: compose.yaml, env.example and the `luminous-money`
-# command (docs/deploying.md), and then the desktop app's installers. A red build publishes nothing.
+# command (docs/deploying.md), a relay's (compose.relay.yaml, relay.env.example, and the hashes of
+# what it serves), and then the desktop app's installers. A red build publishes nothing.
 name: Release
 on:
   push:
@@ -52,7 +53,7 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           registry="ghcr.io/${GITHUB_REPOSITORY,,}"
-          for image in gateway auth ledger app ai shops mcp lu; do
+          for image in gateway auth ledger app ai shops mcp lu remote relay; do
             docker buildx imagetools create -t "$registry/$image:latest" "$registry/$image:$version"
           done
       - name: Release, with the bundle
@@ -61,6 +62,11 @@ jobs:
         run: |
           mkdir bundle
           cp compose.yaml scripts/luminous-money deploy/env.example bundle/
+          # A relay's (docs/deploying.md, "Running a relay"), and the hashes of what it serves to
+          # phones, from the image itself: instances check their relay against them.
+          cp compose.relay.yaml deploy/relay.env.example bundle/
+          docker run --rm --entrypoint cat "ghcr.io/${GITHUB_REPOSITORY,,}/relay:${GITHUB_REF_NAME#v}" \
+            dist/web/relay-web.sha256 >bundle/relay-web.sha256
           gh release create "$GITHUB_REF_NAME" bundle/* --title "luminous-money ${GITHUB_REF_NAME#v}" \
             --generate-notes --verify-tag
 

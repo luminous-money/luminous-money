@@ -63,6 +63,24 @@ Roughly in order; each is elaborated with Kael when it starts.
         held until the account shows. Released as `v1.13.0`; the
         confirmation as `v1.13.1`.
 
+- [ ] **Remote access** (Kael, 2026-12-01: up next; [its plan](milestones/remote-access/PLAN.md)):
+      an instance (the desktop app, or a server such as a Raspberry Pi at home) reached from a
+      phone anywhere: directly when it can be (a WebRTC data channel, on the LAN or through the
+      routers), through a relay when not (Kael runs a public one; anyone can run their own),
+      switching by itself as Syncthing does. The relay is trusted to serve its loader honestly,
+      not with the data: a service worker on the phone seals every request with a key per device,
+      set up by scanning a QR code whose secret the relay never receives. The encryption is an
+      endcap (a `remote` service on the instance, the relay's service worker on the phone): no
+      service or PWA file changes, and a direct install never runs it. Planned 2026-12-01,
+      revised with Kael 2026-12-02: thirteen steps in two releases (relayed, then direct), 22
+      calls (Kael approved them).
+  - [x] **Part one, relayed** (steps 1 to 6; Kael, 2026-12-03: "build it and publish the releases
+        as you go"): the protocol, the `remote` endpoint, the relay (its own compose file), the
+        e2e suite through a real relay, `luminous-money remote …`, and the desktop's Remote
+        access. Released as `v1.17.0`.
+  - [ ] **The public relay on Emmer** (`relay.luminous.money`, with Kael), and Kael's run.
+  - [ ] **Part two, direct** (steps 9 to 13): STUN, WebRTC data channels, switching.
+
 - [ ] **Funds B: Complex Fund Functionality** (Kael, 2026-11-02;
       [its plan](milestones/funds-b/PLAN.md)): everything else designed for funds, built in
       steps.

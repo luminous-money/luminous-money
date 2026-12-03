@@ -31,6 +31,9 @@ export const EDITABLE: Record<string, string[]> = {
   LUMINOUS_MONEY_ALLOWED_EMAILS: ["auth"],
   LUMINOUS_MONEY_ADMINS: ["app"],
   LUMINOUS_MONEY_UPDATES: ["app"],
+  // Remote access (the endpoint, run only while it's on)
+  LUMINOUS_MONEY_REMOTE_ACCESS: ["remote"],
+  LUMINOUS_MONEY_REMOTE_RELAY: ["remote"],
   LUMINOUS_MONEY_BACKUP_DIR: [],
   LUMINOUS_MONEY_BACKUP_AT: [],
   LUMINOUS_MONEY_BACKUP_KEEP: [],
@@ -115,6 +118,18 @@ export function problems(changes: Settings): string[] {
   if (keep !== undefined && !/^[1-9]\d{0,3}$/.test(keep)) found.push("keep at least one backup");
   if (changes.LUMINOUS_MONEY_UPDATES && !["off", "notify"].includes(changes.LUMINOUS_MONEY_UPDATES))
     found.push("update checks are off or notify");
+  const access = changes.LUMINOUS_MONEY_REMOTE_ACCESS;
+  if (access !== undefined && !["on", "off"].includes(access))
+    found.push("remote access is on or off");
+  const relay = changes.LUMINOUS_MONEY_REMOTE_RELAY;
+  if (relay) {
+    let url: URL | null = null;
+    try {
+      url = new URL(relay);
+    } catch {}
+    if (!url || !["https:", "http:"].includes(url.protocol) || url.pathname.length > 1)
+      found.push("the relay is an address (https://relay.example.com)");
+  }
   return found;
 }
 

@@ -3,7 +3,8 @@
 # deployment from this checkout into a scratch directory, under its own project and port, then
 # its health, a sign-up, a backup, a restore (what came after the backup is gone), an upgrade,
 # upgrading by itself (against a stand-in crontab), the report (its secrets hidden), the
-# settings check, a private instance, and bank feeds on demand. Cleans up after itself. Run by
+# settings check, a private instance, bank feeds on demand, and remote access turned on and off.
+# Cleans up after itself. Run by
 # `pnpm e2e`; on its own, `pnpm test:cli`.
 set -eu
 cd "$(dirname "$0")/.."
@@ -14,7 +15,7 @@ base="http://127.0.0.1:$port"
 work=$(mktemp -d)
 home="$work/home"
 cli="$home/luminous-money"
-images="gateway auth ledger app ai shops mcp lu"
+images="gateway auth ledger app ai shops mcp lu remote"
 
 cleanup() {
   docker compose -p "$project" -f compose.yaml down --volumes --remove-orphans >/dev/null 2>&1 || true
@@ -127,5 +128,22 @@ sed -i.bak 's/^LUMINOUS_MONEY_SIMPLEFIN_MODE=weekly$/LUMINOUS_MONEY_SIMPLEFIN_MO
 "$cli" up >/dev/null
 "$cli" logs app --since 2m | grep -q "LUMINOUS_MONEY_SIMPLEFIN_MODE is on-demand" ||
   fail "app didn't get LUMINOUS_MONEY_SIMPLEFIN_MODE from .env"
+
+step "remote access"
+# A relay nobody answers at: the endpoint comes up all the same, its tunnel retrying.
+"$cli" remote on --relay http://127.0.0.1:9 >/dev/null
+grep -q '^COMPOSE_PROFILES=remote$' "$home/.env" || fail "remote on didn't add its profile"
+grep -q '^LUMINOUS_MONEY_REMOTE_RELAY=http://127.0.0.1:9$' "$home/.env" || fail "remote on didn't keep the relay"
+"$cli" status | grep -q "Remote access:" || fail "status doesn't show remote access"
+"$cli" remote status | grep -Eq "^Tunnel: +(connecting|offline)" || fail "remote status doesn't show the tunnel"
+"$cli" remote devices | grep -q "No paired devices" || fail "remote devices isn't empty at first"
+"$cli" backup >/dev/null
+latest=$(ls -1 "$home"/backups/luminous-money-*.tar.gz | sort | tail -1)
+gzip -dc "$latest" | tar -tf - | grep -q '^data/remote/instance-key.pem$' ||
+  fail "the backup doesn't have remote access's key"
+"$cli" remote off >/dev/null
+grep -q '^COMPOSE_PROFILES=$' "$home/.env" || fail "remote off left its profile"
+[ -z "$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.service=remote)" ] ||
+  fail "remote off left it running"
 
 echo "cli-test: passed"

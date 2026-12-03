@@ -1,0 +1,31 @@
+{
+  "name": "@luminous-money/remote-protocol",
+  "version": "0.1.0",
+  "license": "GPL-2.0-or-later",
+  "description": "Remote access's protocol, shared by the phone's service worker, the relay and an instance's endpoint: pairing, sealed requests, streams in a tunnel, and the cookie jar. WebCrypto and web streams only, so it runs in a browser and in Node alike.",
+  "type": "module",
+  "sideEffects": false,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "clean": "rm -Rf ./dist",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.3"
+  }
+}

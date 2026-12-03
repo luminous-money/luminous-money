@@ -197,6 +197,189 @@ function settingsMode() {
   });
 }
 
+// Remote access (docs/milestones/remote-access): its two settings are the host's; everything else
+// (status, devices, pairing) is the endpoint's, through the host's `POST /remote`.
+const remote = (method, path, body) => host("POST", "/remote", { method, path, body });
+let pairingTimer = null;
+let pairingLink = null;
+
+async function showRemote() {
+  const on = read.values.LUMINOUS_MONEY_REMOTE_ACCESS === "on";
+  $("remote-off").hidden = on;
+  $("remote-on").hidden = !on;
+  if (document.activeElement !== $("remote-relay"))
+    $("remote-relay").value = read.values.LUMINOUS_MONEY_REMOTE_RELAY;
+  if (document.activeElement !== $("remote-relay-on"))
+    $("remote-relay-on").value = read.values.LUMINOUS_MONEY_REMOTE_RELAY;
+  if (!on) return;
+  const status = (await host("GET", "/status")).remote;
+  const relay = status.relay ?? (read.values.LUMINOUS_MONEY_REMOTE_RELAY || "the relay");
+  $("remote-status").textContent =
+    status.tunnel === "connected"
+      ? `Connected to ${relay}.`
+      : status.tunnel === "offline"
+        ? `Can't reach ${relay}${status.error ? ` (${status.error})` : ""}: trying again.`
+        : `Connecting to ${relay}…`;
+  say(
+    "remote-warning",
+    status.watch?.state === "mismatch"
+      ? `This relay is serving app files that aren't its release's (${status.watch.detail}). It may be able to read your remote traffic: turn remote access off, or use another relay.`
+      : ""
+  );
+  await showDevices();
+}
+
+async function showDevices() {
+  const list = $("remote-devices");
+  // Not while a name is being typed.
+  if (list.contains(document.activeElement)) return;
+  let devices;
+  try {
+    devices = await remote("GET", "/devices");
+  } catch {
+    return;
+  }
+  $("remote-none").hidden = devices.length > 0;
+  list.replaceChildren();
+  for (const device of devices) {
+    const item = document.createElement("li");
+    const who = document.createElement("div");
+    const name = document.createElement("input");
+    name.value = device.name;
+    name.setAttribute("aria-label", "The device's name");
+    const about = document.createElement("small");
+    about.textContent = [
+      device.path === "direct" ? "connected directly" : device.path ? "through the relay" : null,
+      device.last_used_at ? `used ${when(device.last_used_at)}` : "not used yet",
+      device.device !== device.name ? device.device : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    who.append(name, about);
+    const rename = document.createElement("button");
+    rename.className = "quiet";
+    rename.textContent = "Rename";
+    rename.addEventListener("click", () =>
+      changeDevice("PATCH", device, { name: name.value.trim(), updated_at: device.updated_at })
+    );
+    const removing = document.createElement("button");
+    removing.className = "quiet";
+    removing.textContent = "Remove";
+    removing.addEventListener("click", () => {
+      if (confirm(`Remove ${device.name}? It can't reach this computer until it's paired again.`))
+        void changeDevice("DELETE", device, { updated_at: device.updated_at });
+    });
+    item.append(who, rename, removing);
+    list.append(item);
+  }
+}
+
+async function changeDevice(method, device, body) {
+  say("remote-error", "");
+  try {
+    await remote(method, `/devices/${device.id}`, body);
+  } catch (error) {
+    say(
+      "remote-error",
+      error.status === 409 ? "It had changed since you looked: here it is now." : error.message
+    );
+  }
+  document.activeElement?.blur();
+  await showDevices();
+}
+
+function showPairing(view) {
+  $("remote-pairing").hidden = false;
+  pairingLink = view.link;
+  // The code only while it can be used.
+  const waiting = view.status === "waiting";
+  $("remote-pairing").classList.toggle("done", !waiting);
+  $("remote-qr").hidden = !waiting;
+  $("remote-scan").hidden = !waiting;
+  $("remote-copy").hidden = !waiting;
+  if (waiting && view.qr) $("remote-qr").innerHTML = view.qr; // the endpoint's SVG of the link
+  else $("remote-qr").replaceChildren();
+  $("remote-until").textContent = new Date(view.expires_at).toLocaleTimeString();
+  $("remote-pairing-said").textContent = {
+    waiting: "Waiting for your phone…",
+    paired: `Paired: ${view.device?.name ?? "a device"}. Name it below if you like.`,
+    wrong_code: "A device tried to pair with the wrong code: make a new one.",
+    expired: "This code has ended: make a new one.",
+  }[view.status];
+}
+
+async function pairDevice() {
+  say("remote-error", "");
+  clearInterval(pairingTimer);
+  try {
+    showPairing(await remote("POST", "/pairing"));
+  } catch (error) {
+    return say("remote-error", error.message);
+  }
+  pairingTimer = setInterval(async () => {
+    let view;
+    try {
+      view = await remote("GET", "/pairing");
+    } catch {
+      return;
+    }
+    showPairing(view);
+    if (view.status !== "waiting") {
+      clearInterval(pairingTimer);
+      pairingTimer = null;
+      await showDevices();
+    }
+  }, 1000);
+}
+
+async function pairingDone() {
+  clearInterval(pairingTimer);
+  pairingTimer = null;
+  pairingLink = null;
+  $("remote-pairing").hidden = true;
+  $("remote-qr").replaceChildren();
+  await remote("DELETE", "/pairing").catch(() => undefined);
+}
+
+function remoteMode() {
+  $("remote-turn-on").addEventListener("click", async () => {
+    const changes = {
+      LUMINOUS_MONEY_REMOTE_ACCESS: "on",
+      LUMINOUS_MONEY_REMOTE_RELAY: $("remote-relay").value.trim(),
+    };
+    if (await save(changes, "remote-off-error")) await showRemote();
+  });
+  $("remote-turn-off").addEventListener("click", async () => {
+    if (!confirm("Turn remote access off? Your devices are kept: on again, they work again."))
+      return;
+    await pairingDone();
+    if (await save({ LUMINOUS_MONEY_REMOTE_ACCESS: "off" }, "remote-error")) await showRemote();
+  });
+  $("remote-relay-save").addEventListener("click", async () => {
+    if (!confirm("Use another relay? Every device will have to pair again.")) return;
+    await pairingDone();
+    const changes = { LUMINOUS_MONEY_REMOTE_RELAY: $("remote-relay-on").value.trim() };
+    if (await save(changes, "remote-error")) await showRemote();
+  });
+  $("remote-identity").addEventListener("click", async () => {
+    if (!confirm("A new identity for this computer? Every device is removed, and pairs again."))
+      return;
+    await pairingDone();
+    try {
+      await remote("POST", "/identity");
+    } catch (error) {
+      say("remote-error", error.message);
+    }
+    await showRemote();
+  });
+  $("remote-pair").addEventListener("click", () => void pairDevice());
+  $("remote-done").addEventListener("click", () => void pairingDone());
+  $("remote-copy").addEventListener("click", () => {
+    if (pairingLink) void navigator.clipboard.writeText(pairingLink);
+  });
+  setInterval(() => void showRemote().catch(() => undefined), 5000);
+}
+
 async function start() {
   await load();
   if (location.hash === "#setup") return setUpMode();
@@ -206,6 +389,8 @@ async function start() {
   $("about").textContent =
     `Version ${status.version}, at ${status.origin}. Its folder: ${status.home}`;
   await showBackups();
+  remoteMode();
+  await showRemote();
 }
 
 start().catch((error) => {

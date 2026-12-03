@@ -1,0 +1,3 @@
+# Running the relay on the host (APP_ENV=development).
+PORT=8090
+LUMINOUS_MONEY_RELAY_URL=http://127.0.0.1:8090

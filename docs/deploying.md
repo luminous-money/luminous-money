@@ -401,6 +401,92 @@ The assistant loads a skill first (how the books work), and one for each part of
 working in it; the server tells it so. Sending a file through it (a receipt's photo, a bank's
 CSV) isn't possible yet: do those in the app.
 
+## Remote access: phones through a relay
+
+A server with no public address of its own (a Raspberry Pi at home, behind your router) can still
+be reached from your phone anywhere: through a **relay** it holds a connection open to. Everything
+is sealed between your phone and your server, with a key only the two of them share: the relay
+passes it along and can't read it. ([Its plan](milestones/remote-access/PLAN.md) has the design;
+the desktop app does the same from its Settings → Remote access.)
+
+```sh
+./luminous-money remote on                     # through Luminous Money's public relay
+./luminous-money remote on --relay https://relay.example.com   # or one of your own
+./luminous-money remote pair --name "My phone" # a QR code: scan it with the phone's camera
+```
+
+The phone opens the relay's pairing page, pairs, and opens Luminous Money from your server, as
+it is there; log in as usual, and add it to the home screen (Install app on Android; Share → Add
+to Home Screen on an iPhone). Nothing comes from an app store: upgrading the server upgrades every
+phone.
+
+- **What runs:** `remote`, a service under compose.yaml's `remote` profile (which `remote on` adds
+  to `COMPOSE_PROFILES` in `.env`), with host networking: it reaches the gateway at
+  `LUMINOUS_MONEY_PORT` on this machine. It keeps its key and your paired devices in
+  `/data/remote`, which [backups](#backups) take along.
+- **Its commands:** `remote devices` (each one, how it's connected, when it was last used),
+  `remote rename ID NAME`, `remote remove ID` (its next request is refused) or `remote remove
+  --all`, `remote status` (the relay, the tunnel, and whether the relay's files are its
+  release's), `remote identity --new` (a new key: every device pairs again), `remote off` (the
+  devices are kept).
+- **A server with its own domain** doesn't need it: phones reach it there. `remote on` refuses one.
+- **The relay you choose is trusted with its code, not with your data:** it serves the page and
+  the service worker that hold your phone's key, and sees which server and device each request is
+  for, your phone's address, and the sizes. It can't see what's asked or answered. Once a day the
+  server checks the relay's files against those its release published; `remote status` says if
+  they differ. A relay of your own removes even that trust: see [Running a relay](#running-a-relay).
+
+## Running a relay
+
+A relay is a small service of its own: it keeps nothing (no database, nothing to back up) and
+can't read what it carries. Each release has what it needs: `compose.relay.yaml` and
+`relay.env.example`.
+
+```sh
+mkdir relay && cd relay
+curl -fsSLO https://github.com/luminous-money/luminous-money/releases/latest/download/compose.relay.yaml
+curl -fsSL https://github.com/luminous-money/luminous-money/releases/latest/download/relay.env.example -o relay.env
+# Edit relay.env: the release (LUMINOUS_MONEY_VERSION), and where it's reached (below).
+docker compose -f compose.relay.yaml --env-file relay.env up -d
+```
+
+- **With a domain of its own:** set `COMPOSE_PROFILES=https`, `LUMINOUS_MONEY_DOMAIN` and
+  `LUMINOUS_MONEY_ACME_EMAIL`; the release's gateway gets a certificate and serves it on ports 80
+  and 443 (they must reach the machine).
+- **Behind a proxy you have:** set `LUMINOUS_MONEY_RELAY_URL` (its public URL, which instances
+  sign their tunnels for and pairing links name); the relay listens on `127.0.0.1:8090`
+  (`LUMINOUS_MONEY_RELAY_BIND`, `LUMINOUS_MONEY_RELAY_PORT`). For nginx:
+
+  ```nginx
+  server {
+    server_name relay.example.com;
+    # (listen 443 ssl, and its certificate, as for any site)
+    client_max_body_size 26m;
+    location / {
+      proxy_pass http://127.0.0.1:8090;
+      proxy_http_version 1.1;
+      proxy_set_header Upgrade $http_upgrade;   # instances' tunnels are WebSockets
+      proxy_set_header Connection $connection_upgrade;
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_buffering off;                      # answers stream (Lu's, an export)
+      proxy_read_timeout 1h;
+    }
+  }
+  ```
+
+  (`$connection_upgrade` is the usual `map $http_upgrade $connection_upgrade { default upgrade;
+  '' close; }` in `http`.)
+- **Upgrading:** change `LUMINOUS_MONEY_VERSION` in relay.env, then `docker compose -f
+  compose.relay.yaml --env-file relay.env pull` and `up -d`. Instances reconnect by themselves,
+  and phones take the new files in at a quiet moment.
+- **Its limits** (per instance and per address: tunnels, requests, bytes a second) are in
+  relay.env.example, with an abuse contact for its landing page and a list of instance keys to
+  refuse. Its log says which instances connect, from where, and nothing of what they carry.
+- **Health:** `/health` answers for uptime monitors; `/_relay/v1/info` says its version and the
+  hashes of what it serves, which match `relay-web.sha256` in its release.
+
 ## Settings
 
 All in `.env` (`env.example` in the release lists them). After changing any, `./luminous-money up`.

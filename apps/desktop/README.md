@@ -32,6 +32,15 @@ Linux (x64, an AppImage) and macOS (Apple silicon, a dmg); no Windows yet.
 - **Nothing is reachable from the network:** the gateway and every service listen on this
   computer's loopback only (`HOST=127.0.0.1`). The window is `http://127.0.0.1:<port>/ui/`, the
   port chosen on first run and kept (the PWA's origin); a browser on the same computer works too.
+- **Remote access** (Settings → Remote access): your phone reaches it anywhere, while the
+  computer's on and awake, through a relay (Luminous Money's public one, or your own). Turn it
+  on, then **Pair a device** shows a QR code: scan it with the phone's camera, open Luminous Money
+  there, and add it to the home screen. Everything is sealed between the phone and this computer
+  with a key only they share: the relay passes it along and can't read it. Settings lists each
+  device (how it's connected, when it was last used) with Rename and Remove; the tray says whether
+  the relay's reached. It's the `remote` service, run only while it's on, keeping its key and the
+  devices in `data/remote` (which backups take along). Nothing listens on the network for it: it
+  connects out. ([The plan](../../docs/milestones/remote-access/PLAN.md) has the design.)
 
 ## How it runs
 

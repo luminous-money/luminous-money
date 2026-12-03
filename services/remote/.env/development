@@ -1,0 +1,5 @@
+# Running remote on the host (APP_ENV=development), beside a stack on localhost:8080.
+PORT=3010
+REMOTE_DATA_DIR=./.data
+LUMINOUS_MONEY_REMOTE_GATEWAY=http://127.0.0.1:8080
+LUMINOUS_MONEY_REMOTE_RELAY=http://127.0.0.1:8090

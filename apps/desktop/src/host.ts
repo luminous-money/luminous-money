@@ -8,7 +8,7 @@
  * data/desktop-version.json), as `luminous-money upgrade` does. Daily backups run at the
  * settings' time.
  */
-import { app } from "electron";
+import { app, powerMonitor } from "electron";
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { promisify } from "node:util";
@@ -47,7 +47,23 @@ export type Status = {
   backup: { made_at: string; version: string } | null;
   setup: boolean;
   home: string;
+  /** Remote access: off, or its endpoint's word on its tunnel (null while it starts). */
+  remote: RemoteStatus;
 };
+
+export type RemoteStatus =
+  | { access: "off" }
+  | {
+      access: "on";
+      tunnel: "connecting" | "connected" | "offline" | null;
+      error: string | null;
+      relay: string | null;
+      watch: { state: string; detail: string | null } | null;
+    };
+
+/** What the Settings window may ask of the endpoint (through the host's `POST /remote`). */
+const REMOTE_CALLS =
+  /^(GET \/status|(POST|GET|DELETE) \/pairing|GET \/devices|(PATCH|DELETE) \/devices\/[A-Za-z0-9_-]{1,64}|DELETE \/devices|POST \/identity|POST \/reconnect)$/;
 
 /** Whether a host answers on the socket already. */
 async function answering(): Promise<boolean> {
@@ -79,6 +95,26 @@ export async function runHost(): Promise<void> {
     (name) => paths.logs(`${name}.log`),
     paths.pids()
   );
+  const remoteOn = () => settings.LUMINOUS_MONEY_REMOTE_ACCESS === "on";
+  await supervisor.enable("remote", remoteOn(), false);
+  const remote = <T>(method: string, path: string, body?: unknown, timeoutMs = 15_000) =>
+    call<T>(paths.data("remote", "control.sock"), method, path, body, timeoutMs);
+  const remoteStatus = async (): Promise<RemoteStatus> => {
+    if (!remoteOn()) return { access: "off" };
+    try {
+      const status = await remote<{
+        tunnel: "connecting" | "connected" | "offline";
+        error: string | null;
+        relay: string;
+        watch: { state: string; detail: string | null };
+      }>("GET", "/status", undefined, 2000);
+      return { access: "on", ...status };
+    } catch {
+      return { access: "on", tunnel: null, error: null, relay: null, watch: null };
+    }
+  };
+  // A computer waking up: the tunnel at once, not after its back-off.
+  powerMonitor.on("resume", () => void remote("POST", "/reconnect").catch(() => undefined));
 
   let ready = false;
   let failure: string | null = null;
@@ -135,6 +171,7 @@ export async function runHost(): Promise<void> {
       backup: await lastBackup(),
       setup: setUp(settings),
       home: home(),
+      remote: await remoteStatus(),
     }),
     "GET /settings": async () => view(),
     "PATCH /settings": async (body) => {
@@ -149,8 +186,28 @@ export async function runHost(): Promise<void> {
         throw error;
       }
       supervisor.setEnv(commonEnv(settings, release, origin));
-      if (ready && restart.length > 0) await supervisor.restart(restart);
+      const others = restart.filter((name) => name !== "remote");
+      if (ready && others.length > 0) await supervisor.restart(others);
+      if (restart.includes("remote")) {
+        // Off: stopped. On, or another relay: started afresh with the settings as they are now.
+        await supervisor.enable("remote", false, ready);
+        if (remoteOn()) await supervisor.enable("remote", true, ready);
+      }
       return view();
+    },
+    "POST /remote": async (body) => {
+      const method = String(body.method ?? "");
+      const path = String(body.path ?? "");
+      if (!REMOTE_CALLS.test(`${method} ${path}`))
+        throw new Refusal(422, `not a remote access call: ${method} ${path}`);
+      if (!remoteOn()) throw new Refusal(409, "remote access is off");
+      const slow = method === "POST" && path === "/pairing";
+      try {
+        return await remote(method, path, body.body, slow ? 20_000 : 15_000);
+      } catch (error) {
+        const failed = error as Error & { status?: number };
+        throw new Refusal(failed.status ?? 503, failed.message);
+      }
     },
     "GET /backups": async () => listBackups(settings.LUMINOUS_MONEY_BACKUP_DIR || paths.backups()),
     "POST /backups": async () => backupNow(),

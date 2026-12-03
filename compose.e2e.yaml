@@ -38,6 +38,27 @@ services:
   simplefin-fake:
     image: ${LUMINOUS_MONEY_REGISTRY:-luminous-money}/simplefin-fake:${LUMINOUS_MONEY_VERSION:-dev}
 
+  # Remote access: a relay, and this stack's endpoint holding a tunnel to it. The endpoint shares
+  # the gateway's network (as a server's shares its host's), so it reaches the gateway at
+  # 127.0.0.1. Its data folder is shared with the browser suite, which pairs through its control
+  # socket as `luminous-money remote pair` does.
+  relay:
+    image: ${LUMINOUS_MONEY_REGISTRY:-luminous-money}/relay:${LUMINOUS_MONEY_VERSION:-dev}
+    environment:
+      - APP_ENV=test
+
+  remote:
+    profiles: !reset []
+    network_mode: service:traefik
+    environment:
+      - APP_ENV=test
+      - LUMINOUS_MONEY_REMOTE_ACCESS=on
+      - LUMINOUS_MONEY_REMOTE_RELAY=http://relay:8090
+      - LUMINOUS_MONEY_REMOTE_GATEWAY=http://127.0.0.1:80
+    volumes:
+      - remote-data:/data/remote
+    depends_on: [traefik, relay]
+
   mailpit:
     image: axllent/mailpit:v1.27
 
@@ -49,5 +70,13 @@ services:
   ui:
     image: ${LUMINOUS_MONEY_REGISTRY:-luminous-money}/ui-tests:${LUMINOUS_MONEY_VERSION:-dev}
     profiles: [tests]
-    depends_on: [traefik, auth, ledger, app, ai, mcp, lu, mailpit, simplefin-fake]
+    depends_on: [traefik, auth, ledger, app, ai, mcp, lu, mailpit, simplefin-fake, relay, remote]
     ipc: host # Chromium needs more shared memory than Docker's default
+    environment:
+      - LUMINOUS_MONEY_RELAY_URL=http://relay:8090
+      - LUMINOUS_MONEY_REMOTE_CONTROL=/remote/control.sock
+    volumes:
+      - remote-data:/remote
+
+volumes:
+  remote-data:

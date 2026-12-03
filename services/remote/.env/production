@@ -1,0 +1,4 @@
+# Production-safe settings for remote (APP_ENV=production, the default). The compose file and the
+# desktop app set where the relay and the gateway are.
+PORT=3010
+REMOTE_DATA_DIR=/data/remote

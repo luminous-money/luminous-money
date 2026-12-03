@@ -1,0 +1,80 @@
+# A relay for Luminous Money's remote access (docs/deploying.md, "Running a relay"): phones reach
+# instances at home (the desktop app, a Raspberry Pi) through it, sealed end to end. It keeps
+# nothing and can't read what it carries. Not part of an instance: a server of its own, or beside
+# one with a proxy in front.
+#
+#   cp relay.env.example relay.env     # and fill it in
+#   docker compose -f compose.relay.yaml --env-file relay.env up -d
+#
+# With LUMINOUS_MONEY_DOMAIN and COMPOSE_PROFILES=https, the release's gateway serves HTTPS for
+# it (a Let's Encrypt certificate, ports 80 and 443). Without them, the relay listens on
+# LUMINOUS_MONEY_RELAY_BIND:LUMINOUS_MONEY_RELAY_PORT for a proxy you have (nginx, Caddy).
+
+x-restart: &restart
+  restart_policy:
+    condition: any
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  relay:
+    image: ${LUMINOUS_MONEY_REGISTRY:-ghcr.io/luminous-money/luminous-money}/relay:${LUMINOUS_MONEY_VERSION:?set LUMINOUS_MONEY_VERSION in relay.env}
+    ports:
+      - "${LUMINOUS_MONEY_RELAY_BIND:-127.0.0.1}:${LUMINOUS_MONEY_RELAY_PORT:-8090}:8090"
+    environment:
+      - APP_ENV=production
+      - LUMINOUS_MONEY_RELAY_URL=${LUMINOUS_MONEY_RELAY_URL:-https://${LUMINOUS_MONEY_DOMAIN:-}}
+      - LUMINOUS_MONEY_RELAY_TRUSTED_PROXIES
+      - LUMINOUS_MONEY_RELAY_ABUSE_CONTACT
+      - LUMINOUS_MONEY_RELAY_BANNED
+      - LUMINOUS_MONEY_RELAY_TUNNELS_PER_ADDRESS
+      - LUMINOUS_MONEY_RELAY_NEW_TUNNELS_PER_MINUTE
+      - LUMINOUS_MONEY_RELAY_REQUESTS_IN_FLIGHT
+      - LUMINOUS_MONEY_RELAY_BYTES_PER_SECOND
+      - LUMINOUS_MONEY_RELAY_BURST_BYTES
+      - LUMINOUS_MONEY_RELAY_REQUEST_BYTES
+      - LUMINOUS_MONEY_RELAY_REQUESTS_PER_SECOND
+      - LUMINOUS_MONEY_RELAY_CLAIMS_PER_MINUTE
+      - LUMINOUS_MONEY_RELAY_PAIRINGS_PER_HOUR
+    logging: *logging
+    deploy: *restart
+
+  # HTTPS in front of it, with a domain: the release's gateway, routing everything to the relay.
+  gateway:
+    image: ${LUMINOUS_MONEY_REGISTRY:-ghcr.io/luminous-money/luminous-money}/gateway:${LUMINOUS_MONEY_VERSION:?set LUMINOUS_MONEY_VERSION in relay.env}
+    profiles: [https]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - LUMINOUS_MONEY_DOMAIN
+      - LUMINOUS_MONEY_ACME_EMAIL
+    configs:
+      - source: relay-routes
+        target: /etc/luminous-money/routes.yml
+    volumes:
+      - certs:/certs
+    depends_on: [relay]
+    logging: *logging
+    deploy: *restart
+
+configs:
+  relay-routes:
+    content: |
+      http:
+        routers:
+          relay:
+            rule: PathPrefix(`/`)
+            service: relay
+        services:
+          relay:
+            loadBalancer:
+              servers:
+                - url: http://relay:8090
+
+volumes:
+  certs:

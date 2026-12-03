@@ -2542,6 +2542,70 @@ calls and what building it settled, with their reasons:
 - **Remote access is a milestone of its own** (Kael); **size is for later** (Kael): 400 MB, 1.2 GB
   unpacked (Electron 274 MB, shops' Playwright 209 MB, Traefik 178 MB).
 
+### Remote access (planned 2026-12-01, revised 2026-12-02)
+
+An instance (the desktop app, or a server deployment such as a Raspberry Pi at home with no
+public domain) reached from a phone anywhere: directly when it can be, through a relay when it
+can't ([its plan](milestones/remote-access/PLAN.md)). Kael's decisions, and Claude's calls (which
+await Kael's review), with the reasons:
+
+- **The relay is trusted to serve its loader and service worker honestly, not with the data**
+  (Kael, 2026-12-02: "you are choosing to trust that proxy. However, you are not choosing to give
+  that proxy all of your data"). Any web app that encrypts in the browser rests on the same trust
+  (Proton Mail's and Bitwarden's web vaults). What the relay stores, logs or carries is
+  ciphertext; only changing the code it serves would get past that.
+- **No subdomain per instance** (Kael): the first draft's TLS passthrough to
+  `https://<id>.<relay-domain>/` with per-instance certificates was set aside as clunky. The phone
+  runs on the relay's one origin, one instance per browser per relay (several only if easy, Kael;
+  they aren't: a service worker can't read a tab's `sessionStorage` or reliably tell which tab a
+  reload or a new tab came from).
+- **The encryption is an endcap** (Kael: "an ingress/egress motion, not built deeply into the
+  app"). It lives only in the relay's service worker and connector on the phone and the `remote`
+  endpoint on the instance, which runs only when remote access is on. No service or PWA file
+  changes, a direct install (Emmer) never runs it, and a check in `pnpm test` keeps the app's
+  services free of `@luminous-money/remote`. The relay answers the PWA's own `/ui/sw.js` with its
+  service worker, so the PWA's unchanged registration installs the endcap. The one edit in
+  flight is a `<script>` tag for the connector, added to the app's HTML under a relay, since only
+  a page can hold a WebRTC connection.
+- **Servers support it as well as the desktop** (Kael): the endpoint is one service, `remote`, a
+  container under compose's `remote` profile on a server (managed by `luminous-money remote …`,
+  not a page in the app) and a child of the desktop's host.
+- **Direct when possible, relayed when not, switching by itself** (Kael: as Syncthing does).
+  The app's origin is the relay's, so the path is switched underneath it, request by request: a
+  WebRTC data channel (the browser's own NAT traversal, no certificates or DNS names), set up by
+  a sealed request through the relay and trying the LAN and, with the relay's optional STUN, a
+  path through the routers. Requests start relayed, move to the channel when it opens, and are
+  resent through the relay when it fails; the endpoint keeps writes' answers by request ID, so a
+  resent write is never done twice. Mixed content and the lack of a LAN certificate rule out
+  plain requests to the instance; WebTransport has no Node server yet; Plex-style LAN names bring
+  back per-instance DNS and trip routers' rebinding protection.
+- **Pairing: a 256-bit secret in the QR code's fragment** (never sent to a server; Kael approved
+  it over a typed phrase, which as the key would be crackable offline by the relay that records
+  the traffic). It authenticates an X25519 exchange, so each device gets a key of its own, kept
+  non-extractable on the phone; a lost phone is removed alone, and a secret seen later opens
+  nothing the relay recorded.
+- **Sealing:** AES-256-GCM in chunks, keys per request by HKDF, chunks bound to their request,
+  direction, number and end; request IDs and times checked within a window against replays.
+- **The endpoint sends opened requests to the gateway's plain HTTP entry point,** with the
+  phone's address as `X-Forwarded-For`: no service, route or policy changes. Auth's cookies live
+  in the service worker's own jar, since a response it builds can't set cookies (Kael: fine). It
+  passes no `Origin` on (as built): the service worker already keeps writes to the app's own
+  pages, and auth, with email, compares `Origin` with its public URL, which a relay's never is;
+  to the services a sealed request is like a script's, and auth lets those write.
+- **Off, it's absent:** compose.yaml's `remote` service is under a profile `luminous-money
+  remote on` adds, the desktop's supervisor runs it only while it's on (its optional services),
+  and the endpoint itself idles unless `LUMINOUS_MONEY_REMOTE_ACCESS=on` (Swarm ignores
+  profiles). Backups take `data/remote` along by adding it to the tar beside `.env`; the ledger's
+  restore already unpacks any `data/` member, so no service changed for it.
+- **A relay is its own compose file, not an install mode** (as built): `compose.relay.yaml` and
+  `relay.env.example` in each release, its HTTPS the release's gateway image (a profile) or a
+  proxy you have. `luminous-money`'s install, upgrade, status and backups all assume an instance;
+  a relay keeps nothing and has one service. Its web build is deterministic, so the release's
+  `relay-web.sha256` is read from the published image itself.
+- **The relay keeps no state:** an instance's ID is the hash of its key (Syncthing's way),
+  pairing IDs live in memory, and it's plain HTTP behind any TLS front. Each release publishes
+  the hashes of what it serves to phones, and every instance checks its relay against them daily.
+
 ## Architecture
 
 The design separates four things:

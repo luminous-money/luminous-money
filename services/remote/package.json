@@ -1,0 +1,33 @@
+{
+  "name": "@luminous-money/remote",
+  "version": "0.1.0",
+  "license": "GPL-2.0-or-later",
+  "private": true,
+  "description": "Remote access's endpoint on an instance (a desktop or a server): holds the tunnel to the relay, pairs devices, and opens their sealed requests for the gateway, sealing the answers.",
+  "type": "module",
+  "files": [
+    "dist",
+    ".env"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node --disable-warning=ExperimentalWarning dist/main.js",
+    "clean": "rm -Rf ./dist",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.3",
+    "@luminous-money/remote-protocol": "workspace:*",
+    "@wymp/config-simple": "^1.1.0",
+    "dotenv": "^18.0.8",
+    "hono": "^4.13.13",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "@types/qrcode": "^1.5.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.3"
+  }
+}

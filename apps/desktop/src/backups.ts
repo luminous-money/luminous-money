@@ -10,7 +10,7 @@
  * version's first start.
  */
 import { execFile, spawn } from "node:child_process";
-import { createReadStream, createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream, existsSync } from "node:fs";
 import { chmod, mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -70,6 +70,17 @@ export async function makeBackup(dir: string, keep: number, version: string): Pr
     ]);
     // The settings beside the data: their keys open what's stored.
     await run("tar", ["-rf", tar, "-C", dirname(paths.settings()), ".env"]);
+    // Remote access's key and paired devices, if it's been on: the restore puts them back with
+    // the rest of the data folder, so a new computer keeps its devices.
+    if (existsSync(paths.data("remote", "instance-key.pem")))
+      await run("tar", [
+        "-rf",
+        tar,
+        "-C",
+        dirname(paths.data()),
+        "--exclude=data/remote/control.sock",
+        "data/remote",
+      ]);
     await pipeline(
       createReadStream(tar),
       createGzip(),

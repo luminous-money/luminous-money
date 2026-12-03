@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Luminous Money</title>
+    <link rel="icon" href="/_relay/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/_relay/loader.css" />
+    <script type="module" src="/_relay/loader.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="/_relay/icon.svg" alt="" class="logo" />
+        <h1>Luminous Money</h1>
+      </header>
+
+      <section id="working" aria-live="polite">
+        <div class="spinner" aria-hidden="true"></div>
+        <p id="working-text">One moment…</p>
+      </section>
+
+      <section id="paired" hidden>
+        <div class="tick" aria-hidden="true">✓</div>
+        <h2>Paired with your computer</h2>
+        <p class="muted">
+          This device has a key of its own now. Everything it sends is sealed with it: the relay
+          passes it along without being able to read it.
+        </p>
+        <a class="button primary" href="/ui/" id="open">Open Luminous Money</a>
+        <div class="card hint">
+          <b>Then keep it on your home screen</b>
+          <p>Android: <b>Install app</b> when Chrome offers it, or ⋮ → Install app.</p>
+          <p>iPhone: Share → <b>Add to Home Screen</b>.</p>
+        </div>
+      </section>
+
+      <section id="unpaired" hidden>
+        <h2>This browser isn't paired yet</h2>
+        <p class="muted">
+          This relay connects your phone to Luminous Money running on your computer or home
+          server. On it, open <b>Settings → Remote access → Pair a device</b> (on a server:
+          <code>luminous-money remote pair</code>) and scan the code it shows.
+        </p>
+        <div class="actions">
+          <button type="button" class="button primary" id="scan">Scan the code</button>
+        </div>
+        <div id="camera" hidden>
+          <video id="video" playsinline muted></video>
+          <button type="button" class="button" id="stop">Stop</button>
+        </div>
+        <form id="paste" class="card">
+          <label for="link">Or paste the link it gave you</label>
+          <div class="row">
+            <input id="link" type="url" autocomplete="off" placeholder="https://…/pair/…#…" />
+            <button type="submit" class="button">Pair</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="failed" hidden>
+        <h2>Couldn't pair</h2>
+        <p id="failed-text"></p>
+        <button type="button" class="button" id="again">Try another code</button>
+      </section>
+
+      <footer class="muted">
+        <p>
+          A Luminous Money relay: it carries sealed requests between your devices and your
+          computer, and can't read them. <span id="about"></span>
+        </p>
+      </footer>
+    </main>
+  </body>
+</html>

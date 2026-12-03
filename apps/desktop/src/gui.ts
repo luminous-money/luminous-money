@@ -161,6 +161,20 @@ function updateTray(): void {
     { label: `Open ${NAME}`, click: showWindow },
     { type: "separator" },
     { label: summary, enabled: false },
+    ...(current?.remote?.access === "on"
+      ? [
+          {
+            label: `Remote access: ${
+              current.remote.tunnel === "connected"
+                ? "connected"
+                : current.remote.tunnel === null || current.remote.tunnel === "connecting"
+                  ? "connecting…"
+                  : "offline"
+            }`,
+            enabled: false,
+          },
+        ]
+      : []),
     {
       label: "Services",
       submenu: services.map(([name, state]) => ({
@@ -258,6 +272,7 @@ function ipc(): void {
     "POST /backups",
     "POST /restore",
     "POST /reset-link",
+    "POST /remote",
   ]);
   ipcMain.handle("host", async (_event, method: string, path: string, body?: unknown) => {
     if (!allowed.has(`${method} ${path}`)) throw new Error(`not allowed: ${method} ${path}`);

@@ -96,6 +96,67 @@
           <p class="error" role="alert" id="restore-error" hidden></p>
         </section>
 
+        <section class="card" aria-labelledby="remote-title">
+          <h2 id="remote-title">Remote access</h2>
+          <p class="muted small">
+            Use Luminous Money from your phone, anywhere, while this computer is on and awake.
+            Everything goes through a relay, sealed with a key only your phone and this computer
+            share: the relay passes it along without being able to read it.
+          </p>
+          <div id="remote-off">
+            <label for="remote-relay">The relay</label>
+            <input id="remote-relay" type="url" placeholder="https://relay.luminous.money" />
+            <p class="error" role="alert" id="remote-off-error" hidden></p>
+            <div class="actions">
+              <button type="button" id="remote-turn-on">Turn on</button>
+            </div>
+          </div>
+          <div id="remote-on" hidden>
+            <p id="remote-status" class="small"></p>
+            <p class="error" role="alert" id="remote-warning" hidden></p>
+            <h3>Devices</h3>
+            <p class="muted small" id="remote-none">No devices yet: pair your phone.</p>
+            <ul id="remote-devices"></ul>
+            <div class="actions">
+              <button type="button" id="remote-pair">Pair a device</button>
+            </div>
+            <div id="remote-pairing" class="pairing" hidden>
+              <div id="remote-qr" class="qr" aria-label="The pairing code"></div>
+              <div>
+                <div id="remote-scan">
+                  <p><b>Scan this with your phone's camera.</b></p>
+                  <p class="muted small">
+                    Anyone with this code or its link can pair a device until
+                    <span id="remote-until"></span>.
+                  </p>
+                </div>
+                <p class="small" id="remote-pairing-said" role="status"></p>
+                <div class="actions">
+                  <button type="button" class="quiet" id="remote-copy">Copy link</button>
+                  <button type="button" id="remote-done">Done</button>
+                </div>
+              </div>
+            </div>
+            <p class="error" role="alert" id="remote-error" hidden></p>
+            <details>
+              <summary class="small">More</summary>
+              <label for="remote-relay-on">The relay</label>
+              <div class="inline">
+                <input id="remote-relay-on" type="url" placeholder="https://relay.luminous.money" />
+                <button type="button" id="remote-relay-save">Change</button>
+              </div>
+              <p class="muted small">
+                Another relay, or a new identity, means every device pairs again: a phone's Luminous
+                Money lives at its relay's address.
+              </p>
+              <div class="actions">
+                <button type="button" class="quiet" id="remote-identity">New identity…</button>
+                <button type="button" class="danger" id="remote-turn-off">Turn off</button>
+              </div>
+            </details>
+          </div>
+        </section>
+
         <section class="card" aria-labelledby="startup-title">
           <h2 id="startup-title">Startup</h2>
           <label class="check"

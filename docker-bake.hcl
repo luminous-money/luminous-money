@@ -22,7 +22,7 @@ variable "SOURCE" {
 }
 
 group "default" {
-  targets = ["gateway", "auth", "ledger", "app", "ai", "shops", "mcp", "lu"]
+  targets = ["gateway", "auth", "ledger", "app", "ai", "shops", "mcp", "lu", "remote", "relay"]
 }
 
 group "test" {
@@ -30,7 +30,7 @@ group "test" {
 }
 
 group "release" {
-  targets = ["gateway-release", "auth-release", "ledger-release", "app-release", "ai-release", "shops-release", "mcp-release", "lu-release"]
+  targets = ["gateway-release", "auth-release", "ledger-release", "app-release", "ai-release", "shops-release", "mcp-release", "lu-release", "remote-release", "relay-release"]
 }
 
 # Service images
@@ -105,6 +105,29 @@ target "lu" {
     workspace = "target:workspace"
   }
   tags = ["${REGISTRY}/lu:${VERSION}"]
+  args = { VERSION = VERSION }
+}
+
+# Remote access (docs/milestones/remote-access): an instance's endpoint, holding a tunnel to a
+# relay (compose.yaml's `remote` profile; the desktop runs it too).
+target "remote" {
+  context    = "."
+  dockerfile = "services/remote/Dockerfile"
+  contexts = {
+    workspace = "target:workspace"
+  }
+  tags = ["${REGISTRY}/remote:${VERSION}"]
+  args = { VERSION = VERSION }
+}
+
+# The relay phones reach instances through (compose.relay.yaml): not part of an instance.
+target "relay" {
+  context    = "."
+  dockerfile = "services/relay/Dockerfile"
+  contexts = {
+    workspace = "target:workspace"
+  }
+  tags = ["${REGISTRY}/relay:${VERSION}"]
   args = { VERSION = VERSION }
 }
 
@@ -219,4 +242,12 @@ target "mcp-release" {
 
 target "lu-release" {
   inherits = ["lu", "_release"]
+}
+
+target "remote-release" {
+  inherits = ["remote", "_release"]
+}
+
+target "relay-release" {
+  inherits = ["relay", "_release"]
 }

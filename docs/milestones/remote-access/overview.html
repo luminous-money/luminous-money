@@ -1,0 +1,781 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Remote access · how it will work</title>
+<style>
+  :root {
+    --accent: #0062a8;
+    --accent-soft: #d7eafa;
+    --on-accent: #ffffff;
+    --paper: #f3f4f6;
+    --card: #ffffff;
+    --ink: #1f2937;
+    --muted: #5f6774;
+    --line: #e5e7eb;
+    --edge: #bfc4cc;
+    --good: #2a8040;
+    --good-soft: #e3f3e7;
+    --bad: #b83c32;
+    --bad-soft: #f8e4e2;
+    --warn: #a86f0c;
+    --warn-soft: #fbefd5;
+    --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06);
+    --shadow-pop: 0 12px 32px rgb(16 24 40 / 0.14), 0 2px 6px rgb(16 24 40 / 0.06);
+    --radius-card: 0.9rem;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --accent: #00ffff;
+      --accent-soft: #11647f;
+      --on-accent: #00263f;
+      --paper: #002a48;
+      --card: #0f3d5c;
+      --ink: #f4f8fb;
+      --muted: #a6b8c6;
+      --line: #22506f;
+      --edge: #2f6286;
+      --good: #5fd07a;
+      --good-soft: #134a3a;
+      --bad: #ff7b6e;
+      --bad-soft: #5a2a33;
+      --warn: #f0c36a;
+      --warn-soft: #4d4125;
+      --shadow-card: 0 1px 2px rgb(0 0 0 / 0.2);
+      --shadow-pop: 0 14px 36px rgb(0 0 0 / 0.45);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  a { color: var(--accent); }
+  code { font-family: var(--mono); font-size: 0.86em; background: color-mix(in srgb, var(--accent) 9%, transparent); padding: 0.05em 0.35em; border-radius: 0.3rem; overflow-wrap: anywhere; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem; }
+  h1, h2, h3 { line-height: 1.2; margin: 0; }
+  h2 { font-size: 1.65rem; letter-spacing: -0.01em; }
+  h3 { font-size: 1.05rem; }
+  p { margin: 0.5rem 0; }
+  .muted { color: var(--muted); }
+  .small { font-size: 0.86rem; }
+  .eyebrow { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin-bottom: 0.4rem; }
+
+  header.hero { padding: 3.5rem 0 2rem; }
+  .hero-grid { display: grid; grid-template-columns: auto 1fr; gap: 2rem; align-items: center; }
+  .hero h1 { font-size: clamp(2rem, 5vw, 3rem); letter-spacing: -0.02em; }
+  .hero .lede { font-size: 1.15rem; max-width: 46rem; margin-top: 0.75rem; }
+  .hero .meta { margin-top: 0.75rem; }
+  .hero-mark { width: 132px; height: 132px; }
+  @media (max-width: 640px) { .hero-grid { grid-template-columns: 1fr; } .hero-mark { width: 96px; height: 96px; } }
+
+  nav.toc { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--paper) 85%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  nav.toc .wrap { display: flex; gap: 0.4rem; overflow-x: auto; padding-top: 0.6rem; padding-bottom: 0.6rem; scrollbar-width: none; }
+  nav.toc a { flex: none; text-decoration: none; color: var(--ink); font-size: 0.85rem; padding: 0.3rem 0.75rem; border-radius: 999px; background: var(--card); box-shadow: var(--shadow-card); border: 1px solid var(--line); }
+  nav.toc a:hover { border-color: var(--accent); }
+
+  section { padding: 3rem 0 1rem; scroll-margin-top: 3.5rem; }
+  .intro { max-width: 46rem; margin-bottom: 1.5rem; }
+  .card { background: var(--card); border-radius: var(--radius-card); box-shadow: var(--shadow-card); border: 1px solid var(--line); padding: 1.1rem 1.2rem; min-width: 0; }
+  .grid { display: grid; gap: 1rem; }
+  .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 900px) { .g3, .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .g2, .g3, .g4 { grid-template-columns: 1fr; } }
+  ul.tight { margin: 0.4rem 0 0; padding-left: 1.1rem; }
+  ul.tight li { margin: 0.2rem 0; }
+  .tag { display: inline-block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; padding: 0.1rem 0.5rem; border-radius: 999px; white-space: nowrap; }
+  .tag.new { background: var(--accent-soft); color: var(--accent); }
+  .tag.same { background: color-mix(in srgb, var(--muted) 15%, transparent); color: var(--muted); }
+  .tag.direct { background: var(--good-soft); color: var(--good); }
+  .tag.relayed { background: var(--accent-soft); color: var(--accent); }
+  .tag.edit { background: var(--warn-soft); color: var(--warn); }
+  @media (prefers-color-scheme: dark) { .tag.new, .tag.relayed, .tag.direct, .tag.edit { color: var(--ink); } }
+  .legend { display: flex; gap: 0.6rem; flex-wrap: wrap; margin: 0.5rem 0 0.6rem; font-size: 0.85rem; align-items: center; }
+  .legend .swatch { display: inline-flex; align-items: center; gap: 0.35rem; }
+  .legend .swatch i { display: inline-block; width: 26px; height: 0; border-top: 2.5px solid var(--accent); }
+  .legend .swatch i.d { border-top: 2.5px dashed var(--good); }
+
+  /* Diagrams */
+  .diagram { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: 0.75rem; overflow-x: auto; }
+  .diagram svg { display: block; width: 100%; min-width: 760px; height: auto; }
+  .scroll-hint { display: none; font-size: 0.8rem; color: var(--muted); margin-top: 0.4rem; }
+  @media (max-width: 800px) { .scroll-hint { display: block; } }
+  svg text { fill: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  svg .t-muted { fill: var(--muted); }
+  svg .t-accent { fill: var(--accent); }
+  svg .t-good { fill: var(--good); }
+  svg .box { fill: var(--card); stroke: var(--edge); stroke-width: 1.5; }
+  svg .box.new { fill: color-mix(in srgb, var(--accent) 9%, var(--card)); stroke: var(--accent); stroke-width: 2; }
+  svg .box.ext { fill: var(--paper); stroke: var(--edge); stroke-dasharray: 5 4; }
+  svg .box.handset { fill: var(--paper); stroke: var(--ink); stroke-width: 3; }
+  svg .box.note { fill: var(--paper); stroke: var(--line); }
+  svg .box.warn { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.5; }
+  svg .wire { stroke: var(--muted); stroke-width: 1.6; fill: none; }
+  svg .wire.accent { stroke: var(--accent); stroke-width: 2.5; }
+  svg .wire.direct { stroke: var(--good); stroke-width: 2.5; stroke-dasharray: 7 5; }
+  svg .wire.lane { stroke: var(--line); stroke-width: 2; stroke-dasharray: 3 5; }
+  svg .head { fill: var(--muted); }
+  svg .head.accent { fill: var(--accent); }
+  svg .head.good { fill: var(--good); }
+
+  /* Changes */
+  .changes li { display: flex; gap: 0.5rem; align-items: baseline; margin: 0.45rem 0; list-style: none; }
+  .changes { padding: 0; margin: 0.6rem 0 0; }
+  .changes li .tag { flex: none; }
+  .callout { border-left: 4px solid var(--warn); background: var(--warn-soft); border-radius: 0 0.6rem 0.6rem 0; padding: 0.75rem 1rem; margin-top: 1rem; }
+  .callout.info { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
+  pre.inject { font-family: var(--mono); font-size: 0.82rem; background: var(--card); border: 1px dashed var(--warn); border-radius: 8px; padding: 0.5rem 0.7rem; margin: 0.5rem 0; overflow-x: auto; white-space: pre; }
+
+  /* Mockups */
+  .mocks { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 1.5rem; align-items: center; }
+  @media (max-width: 860px) { .mocks { grid-template-columns: 1fr; justify-items: center; } }
+  figure { margin: 0; min-width: 0; }
+  figcaption { font-size: 0.86rem; color: var(--muted); margin-top: 0.6rem; }
+  figcaption b { color: var(--ink); }
+  .window { border-radius: 12px; background: var(--card); box-shadow: var(--shadow-pop); border: 1px solid var(--line); overflow: hidden; font-size: 13px; max-width: 560px; width: 100%; }
+  .window .chrome { height: 32px; display: flex; align-items: center; gap: 6px; padding: 0 12px; background: color-mix(in srgb, var(--paper) 70%, var(--card)); border-bottom: 1px solid var(--line); }
+  .window .chrome i { width: 10px; height: 10px; border-radius: 50%; background: var(--edge); display: block; }
+  .window .chrome span { margin-left: 8px; font-weight: 600; color: var(--muted); font-size: 12px; }
+  .window .body { padding: 14px; display: grid; gap: 10px; background: var(--paper); }
+  .wcard { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .wcard h4 { margin: 0 0 6px; font-size: 14px; }
+  .status { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--good); display: block; }
+  .dev { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); font-size: 12px; }
+  .dev:first-of-type { border-top: 0; }
+  .dev small { color: var(--muted); display: block; font-size: 11px; }
+  .btn { font: inherit; font-size: 12px; padding: 5px 11px; border-radius: 7px; border: 1px solid var(--edge); background: var(--card); color: var(--ink); white-space: nowrap; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--accent); padding-left: 4px; padding-right: 4px; }
+  .pairing { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 12px; align-items: center; }
+  .qr { width: 132px; height: 132px; background: #fff; border-radius: 8px; padding: 8px; border: 1px solid var(--line); }
+  .qr svg { width: 100%; height: 100%; display: block; color: #111; }
+  .count { font-size: 11px; color: var(--muted); }
+
+  .phone { position: relative; width: 240px; height: 470px; border-radius: 30px; background: var(--paper); border: 8px solid #10151c; box-shadow: var(--shadow-pop); overflow: hidden; font-size: 12px; flex: none; }
+  .phone .bar { height: 40px; display: flex; align-items: center; justify-content: center; padding: 0 12px; background: color-mix(in srgb, var(--card) 90%, transparent); border-bottom: 1px solid var(--line); font-size: 10.5px; color: var(--muted); gap: 4px; }
+  .phone .bar b { color: var(--ink); font-weight: 600; }
+  .phone .pbody { padding: 18px 14px; display: grid; gap: 12px; justify-items: center; text-align: center; }
+  .tick { width: 54px; height: 54px; border-radius: 50%; background: var(--good-soft); color: var(--good); display: grid; place-items: center; font-size: 28px; font-weight: 800; }
+  .phone h4 { margin: 0; font-size: 15px; }
+  .phone p { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+  .hint { width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 11px; display: grid; gap: 4px; }
+  .hint b { font-size: 11.5px; }
+
+  /* Steps */
+  .steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.9rem; counter-reset: step; margin-top: 1.5rem; }
+  @media (max-width: 1000px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .steps { grid-template-columns: 1fr; } }
+  .step { position: relative; padding-top: 2.6rem; }
+  .step::before { counter-increment: step; content: counter(step); position: absolute; top: 0.9rem; left: 1.2rem; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 800; font-size: 0.85rem; display: grid; place-items: center; }
+  .step h3 { font-size: 0.98rem; }
+  .step p { font-size: 0.88rem; }
+
+  /* Timeline */
+  .timeline { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.6rem; }
+  @media (max-width: 900px) { .timeline { grid-template-columns: 1fr; } }
+  .moment { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow-card); overflow: hidden; min-width: 0; }
+  .moment .bar { height: 10px; background: var(--accent); }
+  .moment .bar.direct { background: repeating-linear-gradient(90deg, var(--good) 0 14px, transparent 14px 20px); }
+  .moment .bar.switch { background: linear-gradient(90deg, var(--good), var(--accent)); }
+  .moment .bar.both { background: linear-gradient(90deg, var(--accent), var(--good)); }
+  .moment .in { padding: 0.8rem 0.9rem; }
+  .moment .when { font-weight: 800; font-size: 0.95rem; }
+  .moment p { font-size: 0.86rem; margin: 0.35rem 0 0; }
+
+  /* Who sees */
+  .sees { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+  @media (max-width: 640px) { .sees { grid-template-columns: 1fr; } }
+  .sees .card { border-top: 4px solid var(--edge); }
+  .sees .yes { border-top-color: var(--warn); }
+  .sees .no { border-top-color: var(--good); }
+
+  /* Terminal */
+  .term { background: #0d1520; color: #d6e2ee; font-family: var(--mono); font-size: 0.8rem; border-radius: 10px; padding: 0.8rem 0.9rem; overflow-x: auto; line-height: 1.6; white-space: pre; }
+  .term .p { color: #7fd1ff; }
+  .term .m { color: #8aa0b4; }
+  .term .g { color: #7ee08f; }
+
+  /* Roadmap */
+  .phase { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 1rem; padding: 0.9rem 0; border-top: 1px solid var(--line); }
+  .phase:first-child { border-top: 0; }
+  @media (max-width: 640px) { .phase { grid-template-columns: 1fr; gap: 0.4rem; } }
+  .phase .name { font-weight: 800; }
+  .phase ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.45rem; }
+  .phase li { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: 0.6rem; align-items: baseline; }
+  .phase li .n { font-weight: 800; color: var(--accent); }
+  .ship { font-size: 0.72rem; font-weight: 800; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--good); color: var(--card); white-space: nowrap; }
+  @media (prefers-color-scheme: dark) { .ship { color: #00263f; } }
+
+  footer { padding: 3rem 0 4rem; color: var(--muted); font-size: 0.9rem; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker>
+    <marker id="arrow-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="head accent" d="M0 0L10 5L0 10z"/></marker>
+    <marker id="arrow-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="head good" d="M0 0L10 5L0 10z"/></marker>
+  </defs>
+</svg>
+
+<header class="hero">
+  <div class="wrap hero-grid">
+    <svg class="hero-mark" viewBox="0 0 132 132" role="img" aria-label="A phone and a computer, joined by a solid line through a relay and a dashed direct line">
+      <rect x="6" y="30" width="34" height="62" rx="7" fill="none" stroke="var(--ink)" stroke-width="3.5"/>
+      <rect x="84" y="34" width="42" height="30" rx="4" fill="none" stroke="var(--ink)" stroke-width="3.5"/>
+      <path d="M96 72 h18 M105 64 v8" stroke="var(--ink)" stroke-width="3.5" stroke-linecap="round"/>
+      <circle cx="66" cy="16" r="9" fill="none" stroke="var(--accent)" stroke-width="3.5"/>
+      <path d="M40 46 Q 50 20 57 18 M75 18 Q 84 22 90 34" fill="none" stroke="var(--accent)" stroke-width="3.5" stroke-linecap="round"/>
+      <path d="M40 78 Q 66 112 100 70" fill="none" stroke="var(--good)" stroke-width="3.5" stroke-dasharray="6 5" stroke-linecap="round"/>
+    </svg>
+    <div>
+      <div class="eyebrow">Luminous Money · milestone plan, explained</div>
+      <h1>Remote access: your books on your phone, anywhere</h1>
+      <p class="lede">Your computer or home server stays where it is. Your phone reaches it
+        <b>directly</b> when it can and <b>through a relay</b> when it can't, switching by
+        itself, the way Syncthing does. The relay carries only sealed bytes, and the app itself
+        doesn't change.</p>
+      <p class="meta muted small">Planned 2026-12-01, revised with Kael 2026-12-02. The full plan,
+        with every decision and its reasons: <code>docs/milestones/remote-access/PLAN.md</code>.</p>
+    </div>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Sections">
+  <div class="wrap">
+    <a href="#picture">The big picture</a>
+    <a href="#endcap">Nothing in the app changes</a>
+    <a href="#install">Getting it on your phone</a>
+    <a href="#request">A request's trip</a>
+    <a href="#paths">Direct and relayed</a>
+    <a href="#updates">Updates</a>
+    <a href="#trust">Who sees what</a>
+    <a href="#where">Desktops and servers</a>
+    <a href="#road">Two releases</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+<!-- 1. The big picture -->
+<section id="picture">
+  <div class="intro">
+    <div class="eyebrow">1 · The big picture</div>
+    <h2>Three places, two paths, one seal</h2>
+    <p>Your <b>instance</b> (the desktop app, or a server such as a Raspberry Pi at home) runs a new
+      service, <code>remote</code>, which holds a connection open to a <b>relay</b>. Your
+      <b>phone</b> runs the app from the relay's address, through a service worker that seals
+      every request with a key only your phone and your instance share. Each request goes
+      <b>direct</b> when a direct channel is open, and <b>through the relay</b> otherwise.</p>
+  </div>
+  <div class="legend">
+    <span class="tag new">New</span><span class="tag same">Unchanged</span>
+    <span class="swatch"><i></i> relayed path</span>
+    <span class="swatch"><i class="d"></i> direct path</span>
+  </div>
+  <div class="diagram">
+    <svg viewBox="0 0 1000 585" role="img" aria-labelledby="pic-t">
+      <title id="pic-t">The phone's service worker sends sealed requests to the relay, which passes them down a tunnel the instance's remote endpoint holds open; or the phone's connector sends them straight to the endpoint over a direct WebRTC channel. The endpoint opens them and hands them to the unchanged gateway and services.</title>
+
+      <!-- Phone -->
+      <rect class="box handset" x="20" y="30" width="310" height="495" rx="30"/>
+      <text x="44" y="64" font-size="18" font-weight="800">Your phone</text>
+      <text x="44" y="85" font-size="12.5" class="t-muted">a browser, or the installed app</text>
+
+      <rect class="box" x="40" y="102" width="270" height="92" rx="12"/>
+      <text x="58" y="128" font-size="15" font-weight="800">The app (PWA)</text>
+      <text x="292" y="128" font-size="11" font-weight="700" class="t-muted" text-anchor="end">UNCHANGED</text>
+      <text x="58" y="151" font-size="12.5">as written today: fetch('/api/…'),</text>
+      <text x="58" y="170" font-size="12.5">images, downloads, Lu's stream</text>
+
+      <path class="wire" d="M175 194 V214" marker-end="url(#arrow)"/>
+
+      <rect class="box new" x="40" y="218" width="270" height="150" rx="12"/>
+      <text x="58" y="244" font-size="15" font-weight="800">The relay's service worker</text>
+      <text x="58" y="268" font-size="12.5">• seals each request with your</text>
+      <text x="58" y="286" font-size="12.5">   device's key</text>
+      <text x="58" y="306" font-size="12.5">• sends it direct, or through the relay</text>
+      <text x="58" y="326" font-size="12.5">• keeps the app's cookies</text>
+      <text x="58" y="346" font-size="12.5">• keeps the app for offline</text>
+
+      <path class="wire" d="M110 368 V388" marker-end="url(#arrow)"/>
+
+      <rect class="box new" x="40" y="392" width="132" height="108" rx="12"/>
+      <text x="56" y="418" font-size="14" font-weight="800">Connector</text>
+      <text x="56" y="440" font-size="12">holds the direct</text>
+      <text x="56" y="457" font-size="12">channel (WebRTC</text>
+      <text x="56" y="474" font-size="12">lives in a page)</text>
+
+      <rect class="box new" x="180" y="392" width="130" height="108" rx="12"/>
+      <text x="196" y="418" font-size="14" font-weight="800">Loader</text>
+      <text x="196" y="440" font-size="12">pairing, and the</text>
+      <text x="196" y="457" font-size="12">"not paired" page</text>
+
+      <!-- Relay -->
+      <rect class="box new" x="400" y="30" width="250" height="230" rx="14"/>
+      <text x="420" y="62" font-size="18" font-weight="800">The relay</text>
+      <text x="420" y="83" font-size="12.5" class="t-muted">Kael's public one, or your own</text>
+      <text x="420" y="110" font-size="12.5">• serves the loader and</text>
+      <text x="420" y="128" font-size="12.5">   the service worker</text>
+      <text x="420" y="150" font-size="12.5">• hands out pairing IDs</text>
+      <text x="420" y="172" font-size="12.5">• passes sealed bytes both ways</text>
+      <text x="420" y="194" font-size="12.5">• STUN, optionally</text>
+      <text x="420" y="232" font-size="12.5" font-weight="700" class="t-accent">keeps nothing · can't read</text>
+      <text x="420" y="249" font-size="12.5" font-weight="700" class="t-accent">what it carries</text>
+
+      <!-- Instance -->
+      <rect class="box ext" x="710" y="30" width="270" height="490" rx="18"/>
+      <text x="730" y="62" font-size="18" font-weight="800">Your instance</text>
+      <text x="730" y="83" font-size="12.5" class="t-muted">the desktop app, or a server</text>
+
+      <rect class="box new" x="728" y="100" width="234" height="160" rx="12"/>
+      <text x="746" y="126" font-size="15" font-weight="800">remote (the endpoint)</text>
+      <text x="746" y="150" font-size="12.5">• the instance's key, your devices</text>
+      <text x="746" y="170" font-size="12.5">• holds the tunnel to the relay</text>
+      <text x="746" y="190" font-size="12.5">• takes direct channels (UDP)</text>
+      <text x="746" y="210" font-size="12.5">• opens and checks each request,</text>
+      <text x="746" y="228" font-size="12.5">   seals each answer</text>
+      <text x="746" y="250" font-size="11.5" class="t-muted">runs only when remote access is on</text>
+
+      <path class="wire" d="M845 260 V300" marker-end="url(#arrow)"/>
+      <text x="853" y="285" font-size="11.5" class="t-muted">plain HTTP, locally</text>
+
+      <rect class="box" x="728" y="304" width="234" height="62" rx="12"/>
+      <text x="746" y="330" font-size="15" font-weight="800">The gateway</text>
+      <text x="944" y="330" font-size="11" font-weight="700" class="t-muted" text-anchor="end">UNCHANGED</text>
+      <text x="746" y="352" font-size="12.5">routes, sign-in check, headers</text>
+
+      <path class="wire" d="M845 366 V390" marker-end="url(#arrow)"/>
+
+      <rect class="box" x="728" y="394" width="234" height="106" rx="12"/>
+      <text x="746" y="420" font-size="15" font-weight="800">The services</text>
+      <text x="944" y="420" font-size="11" font-weight="700" class="t-muted" text-anchor="end">UNCHANGED</text>
+      <text x="746" y="444" font-size="12.5">auth · ledger · app · ai</text>
+      <text x="746" y="463" font-size="12.5">lu · mcp · shops</text>
+      <text x="746" y="487" font-size="11.5" class="t-muted">can't tell a phone from any client</text>
+
+      <!-- relayed wires -->
+      <path class="wire accent" d="M310 268 C 352 268, 360 150, 397 150" marker-end="url(#arrow-a)" marker-start="url(#arrow-a)"/>
+      <text x="336" y="296" font-size="12" font-weight="700" class="t-accent">relayed:</text>
+      <text x="336" y="312" font-size="12" class="t-accent">HTTPS, sealed</text>
+
+      <path class="wire accent" d="M725 160 H653" marker-end="url(#arrow-a)"/>
+      <text x="660" y="128" font-size="11.5" font-weight="700" class="t-accent">tunnel</text>
+      <text x="660" y="144" font-size="11" class="t-accent">held open</text>
+      <text x="660" y="180" font-size="11" class="t-accent">from home:</text>
+      <text x="660" y="195" font-size="11" class="t-accent">outbound</text>
+
+      <!-- direct wire -->
+      <path class="wire direct" d="M106 500 V545 H680 V232 H725" marker-end="url(#arrow-g)" marker-start="url(#arrow-g)"/>
+      <text x="360" y="537" font-size="12.5" font-weight="700" class="t-good">direct: a WebRTC channel over UDP</text>
+      <text x="360" y="568" font-size="12" class="t-good">the home Wi-Fi, or through both routers</text>
+    </svg>
+  </div>
+  <p class="scroll-hint">Scroll sideways to see the whole diagram.</p>
+
+  <div class="grid g4" style="margin-top:1rem">
+    <div class="card"><h3>The seal</h3><p class="small">Each request gets a key of its own,
+      derived from your device's key. AES-GCM, in chunks, so answers stream. Nobody in between
+      can read, change, reorder or replay one.</p></div>
+    <div class="card"><h3>Relayed</h3><p class="small">Always available. Your instance dials
+      out to the relay and keeps the line open, so nothing at home needs opening up. The relay
+      passes sealed bytes along.</p></div>
+    <div class="card"><h3>Direct</h3><p class="small">When the phone can reach the instance (the
+      same Wi-Fi, or a path through both routers), the same sealed bytes go straight there. Faster,
+      and nothing crosses the relay.</p></div>
+    <div class="card"><h3>Your keys stay home</h3><p class="small">The instance's key never
+      leaves it, and each phone's key is made by the two of them at pairing. The relay never has
+      either.</p></div>
+  </div>
+</section>
+
+<!-- 2. The endcap -->
+<section id="endcap">
+  <div class="intro">
+    <div class="eyebrow">2 · Nothing in the app changes</div>
+    <h2>An endcap, on at the edges, absent when it's off</h2>
+    <p>All of remote access lives in two places: the relay's files on the phone, and the
+      <code>remote</code> service on the instance. Between them, the app (the PWA and every
+      service) is exactly the code that runs today, and a test keeps it that way.</p>
+  </div>
+  <div class="grid g2">
+    <div class="card">
+      <h3>New, around the app</h3>
+      <ul class="changes small">
+        <li><span class="tag new">new</span><span><code>services/relay</code>: the relay, with the loader, the service worker and the connector it serves</span></li>
+        <li><span class="tag new">new</span><span><code>services/remote</code>: the endpoint, one program on every instance</span></li>
+        <li><span class="tag new">new</span><span><code>packages/remote</code>: the sealing, pairing and framing both sides share</span></li>
+        <li><span class="tag new">new</span><span>compose.yaml: <code>remote</code>, under a profile that's off until you turn it on</span></li>
+        <li><span class="tag new">new</span><span><code>luminous-money remote …</code>, for servers</span></li>
+        <li><span class="tag new">new</span><span>the desktop's Settings: a Remote access card</span></li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Unchanged</h3>
+      <ul class="changes small">
+        <li><span class="tag same">same</span><span>the PWA, every file of it, its service worker registration and update flow included</span></li>
+        <li><span class="tag same">same</span><span>auth, ledger, app, ai, lu, mcp, shops: no line changes</span></li>
+        <li><span class="tag same">same</span><span>the gateway's routes, sign-in check, headers and policy</span></li>
+        <li><span class="tag same">same</span><span>sign-in: the same login, sessions and cookies</span></li>
+        <li><span class="tag same">same</span><span>a direct install (Emmer at its own domain): nothing of this runs</span></li>
+      </ul>
+    </div>
+  </div>
+  <div class="callout">
+    <b>The one edit in flight.</b> A WebRTC connection can only be held by a page, never by a
+    service worker. So under a relay, the service worker adds one tag to the app's HTML as it
+    passes through. The app's files don't change:
+    <pre class="inject">&lt;script src="/_relay/connector.js"&gt;&lt;/script&gt;   ← added before &lt;/head&gt;, only under a relay</pre>
+    <span class="small">And the PWA's own service worker? It registers <code>/ui/sw.js</code> as it always
+      does. Under a relay, the relay answers that path with its own service worker, so the app's
+      unchanged registration is what installs the endcap.</span>
+  </div>
+  <div class="callout info">
+    <b>One wrinkle of leaving the app alone:</b> links the app builds from its own address (a book
+    invitation, Share on a page) carry the relay's address when made on a relayed phone. They open
+    on any device paired with the same instance, which is what a new household member does first
+    anyway: pair, then open the invitation.
+  </div>
+</section>
+
+<!-- 3. Install -->
+<section id="install">
+  <div class="intro">
+    <div class="eyebrow">3 · Getting it on your phone</div>
+    <h2>Scan a code at your computer, and the app is yours</h2>
+    <p>No app store. The phone gets the app the way any web app installs: from the browser. The
+      code on the screen carries a one-time secret in the part of the link a browser never sends
+      to a server, so the relay never sees it.</p>
+  </div>
+  <div class="mocks">
+    <figure>
+      <div class="window" role="img" aria-label="The desktop app's Settings window, its Remote access card showing the relay connected, one device, and a pairing code">
+        <div class="chrome"><i></i><i></i><i></i><span>Luminous Money · Settings</span></div>
+        <div class="body">
+          <div class="wcard">
+            <h4>Remote access</h4>
+            <div class="status"><i></i>Connected to relay.luminous.money</div>
+          </div>
+          <div class="wcard">
+            <h4>Pair a device</h4>
+            <div class="pairing">
+              <div class="qr"><svg viewBox="-1 -1 27 27" aria-hidden="true"><path fill="currentColor" d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM10 0h1v1h-1zM11 0h1v1h-1zM12 0h1v1h-1zM14 0h1v1h-1zM15 0h1v1h-1zM18 0h1v1h-1zM19 0h1v1h-1zM20 0h1v1h-1zM21 0h1v1h-1zM22 0h1v1h-1zM23 0h1v1h-1zM24 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h1v1h-1zM9 1h1v1h-1zM10 1h1v1h-1zM12 1h1v1h-1zM13 1h1v1h-1zM15 1h1v1h-1zM16 1h1v1h-1zM18 1h1v1h-1zM24 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM11 2h1v1h-1zM15 2h1v1h-1zM18 2h1v1h-1zM20 2h1v1h-1zM21 2h1v1h-1zM22 2h1v1h-1zM24 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM9 3h1v1h-1zM10 3h1v1h-1zM11 3h1v1h-1zM13 3h1v1h-1zM14 3h1v1h-1zM18 3h1v1h-1zM20 3h1v1h-1zM21 3h1v1h-1zM22 3h1v1h-1zM24 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM8 4h1v1h-1zM15 4h1v1h-1zM18 4h1v1h-1zM20 4h1v1h-1zM21 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM9 5h1v1h-1zM12 5h1v1h-1zM13 5h1v1h-1zM14 5h1v1h-1zM15 5h1v1h-1zM16 5h1v1h-1zM18 5h1v1h-1zM24 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM19 6h1v1h-1zM20 6h1v1h-1zM21 6h1v1h-1zM22 6h1v1h-1zM23 6h1v1h-1zM24 6h1v1h-1zM10 7h1v1h-1zM14 7h1v1h-1zM15 7h1v1h-1zM16 7h1v1h-1zM0 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM8 8h1v1h-1zM11 8h1v1h-1zM12 8h1v1h-1zM15 8h1v1h-1zM16 8h1v1h-1zM17 8h1v1h-1zM20 8h1v1h-1zM24 8h1v1h-1zM1 9h1v1h-1zM2 9h1v1h-1zM7 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM13 9h1v1h-1zM15 9h1v1h-1zM16 9h1v1h-1zM17 9h1v1h-1zM19 9h1v1h-1zM20 9h1v1h-1zM23 9h1v1h-1zM3 10h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM12 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM19 10h1v1h-1zM0 11h1v1h-1zM5 11h1v1h-1zM7 11h1v1h-1zM12 11h1v1h-1zM16 11h1v1h-1zM17 11h1v1h-1zM18 11h1v1h-1zM19 11h1v1h-1zM20 11h1v1h-1zM21 11h1v1h-1zM0 12h1v1h-1zM3 12h1v1h-1zM6 12h1v1h-1zM8 12h1v1h-1zM12 12h1v1h-1zM13 12h1v1h-1zM15 12h1v1h-1zM16 12h1v1h-1zM17 12h1v1h-1zM19 12h1v1h-1zM21 12h1v1h-1zM22 12h1v1h-1zM23 12h1v1h-1zM1 13h1v1h-1zM5 13h1v1h-1zM7 13h1v1h-1zM9 13h1v1h-1zM10 13h1v1h-1zM11 13h1v1h-1zM14 13h1v1h-1zM15 13h1v1h-1zM19 13h1v1h-1zM20 13h1v1h-1zM22 13h1v1h-1zM23 13h1v1h-1zM2 14h1v1h-1zM4 14h1v1h-1zM6 14h1v1h-1zM7 14h1v1h-1zM10 14h1v1h-1zM11 14h1v1h-1zM13 14h1v1h-1zM14 14h1v1h-1zM15 14h1v1h-1zM16 14h1v1h-1zM17 14h1v1h-1zM18 14h1v1h-1zM19 14h1v1h-1zM21 14h1v1h-1zM23 14h1v1h-1zM24 14h1v1h-1zM0 15h1v1h-1zM1 15h1v1h-1zM2 15h1v1h-1zM5 15h1v1h-1zM8 15h1v1h-1zM10 15h1v1h-1zM13 15h1v1h-1zM17 15h1v1h-1zM21 15h1v1h-1zM22 15h1v1h-1zM23 15h1v1h-1zM24 15h1v1h-1zM0 16h1v1h-1zM2 16h1v1h-1zM3 16h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM8 16h1v1h-1zM9 16h1v1h-1zM10 16h1v1h-1zM11 16h1v1h-1zM12 16h1v1h-1zM13 16h1v1h-1zM14 16h1v1h-1zM18 16h1v1h-1zM20 16h1v1h-1zM21 16h1v1h-1zM22 16h1v1h-1zM23 16h1v1h-1zM24 16h1v1h-1zM8 17h1v1h-1zM9 17h1v1h-1zM10 17h1v1h-1zM17 17h1v1h-1zM18 17h1v1h-1zM20 17h1v1h-1zM23 17h1v1h-1zM0 18h1v1h-1zM1 18h1v1h-1zM2 18h1v1h-1zM3 18h1v1h-1zM4 18h1v1h-1zM5 18h1v1h-1zM6 18h1v1h-1zM14 18h1v1h-1zM15 18h1v1h-1zM16 18h1v1h-1zM17 18h1v1h-1zM18 18h1v1h-1zM0 19h1v1h-1zM6 19h1v1h-1zM8 19h1v1h-1zM9 19h1v1h-1zM10 19h1v1h-1zM12 19h1v1h-1zM16 19h1v1h-1zM17 19h1v1h-1zM22 19h1v1h-1zM23 19h1v1h-1zM24 19h1v1h-1zM0 20h1v1h-1zM2 20h1v1h-1zM3 20h1v1h-1zM4 20h1v1h-1zM6 20h1v1h-1zM9 20h1v1h-1zM11 20h1v1h-1zM12 20h1v1h-1zM13 20h1v1h-1zM15 20h1v1h-1zM18 20h1v1h-1zM19 20h1v1h-1zM22 20h1v1h-1zM23 20h1v1h-1zM24 20h1v1h-1zM0 21h1v1h-1zM2 21h1v1h-1zM3 21h1v1h-1zM4 21h1v1h-1zM6 21h1v1h-1zM11 21h1v1h-1zM14 21h1v1h-1zM15 21h1v1h-1zM17 21h1v1h-1zM18 21h1v1h-1zM19 21h1v1h-1zM20 21h1v1h-1zM21 21h1v1h-1zM23 21h1v1h-1zM0 22h1v1h-1zM2 22h1v1h-1zM3 22h1v1h-1zM4 22h1v1h-1zM6 22h1v1h-1zM10 22h1v1h-1zM11 22h1v1h-1zM12 22h1v1h-1zM13 22h1v1h-1zM14 22h1v1h-1zM16 22h1v1h-1zM18 22h1v1h-1zM19 22h1v1h-1zM21 22h1v1h-1zM22 22h1v1h-1zM0 23h1v1h-1zM6 23h1v1h-1zM8 23h1v1h-1zM11 23h1v1h-1zM12 23h1v1h-1zM14 23h1v1h-1zM15 23h1v1h-1zM16 23h1v1h-1zM17 23h1v1h-1zM20 23h1v1h-1zM22 23h1v1h-1zM24 23h1v1h-1zM0 24h1v1h-1zM1 24h1v1h-1zM2 24h1v1h-1zM3 24h1v1h-1zM4 24h1v1h-1zM5 24h1v1h-1zM6 24h1v1h-1zM8 24h1v1h-1zM9 24h1v1h-1zM10 24h1v1h-1zM11 24h1v1h-1zM12 24h1v1h-1zM13 24h1v1h-1zM14 24h1v1h-1zM15 24h1v1h-1zM19 24h1v1h-1zM20 24h1v1h-1zM22 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1z"/></svg></div>
+              <div>
+                <p style="margin:0 0 6px"><b>Scan this with your phone's camera.</b></p>
+                <p class="small muted" style="margin:0 0 6px">Anyone with this code or link can pair a device for the next 10 minutes.</p>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="btn">Copy link</span><span class="count">9:41 left</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="wcard">
+            <h4>Devices</h4>
+            <div class="dev"><div><b>Jess's phone</b><small>paired Dec 2 · used 2 hours ago</small></div><span class="tag relayed">relayed</span><span class="btn ghost">Remove</span></div>
+            <div class="dev"><div><b>Chrome on Android</b><small>paired just now · name it</small></div><span class="tag direct">direct</span><span class="btn ghost">Remove</span></div>
+          </div>
+        </div>
+      </div>
+      <figcaption><b>On the computer:</b> Settings → Remote access → Pair a device. On a server,
+        <code>luminous-money remote pair</code> prints the same code in the terminal.</figcaption>
+    </figure>
+    <figure style="display:grid;justify-items:center">
+      <div class="phone" role="img" aria-label="The phone after pairing: Paired, with a button to open the app and how to install it">
+        <div class="bar">🔒 <b>relay.luminous.money</b></div>
+        <div class="pbody">
+          <div class="tick">✓</div>
+          <h4>Paired with your computer</h4>
+          <p>This phone has a key of its own now. Everything it sends is sealed with it.</p>
+          <span class="btn primary">Open Luminous Money</span>
+          <div class="hint"><b>Then keep it on your home screen</b>
+            <span>Android: <b>Install app</b> when Chrome offers it, or ⋮ → Install app</span>
+            <span>iPhone: Share → <b>Add to Home Screen</b></span></div>
+        </div>
+      </div>
+      <figcaption style="max-width:240px"><b>On the phone:</b> the loader pairs in a moment, then the app opens from your computer.</figcaption>
+    </figure>
+  </div>
+  <div class="steps">
+    <div class="card step"><h3>Pair a device</h3><p>On the computer (or <code>luminous-money remote pair</code> on a server). A code appears, good once, for 10 minutes.</p></div>
+    <div class="card step"><h3>Scan it</h3><p>The phone's camera opens the relay's pairing page. The secret stays in the phone.</p></div>
+    <div class="card step"><h3>Keys are made</h3><p>Phone and instance make this device's key together. The computer shows "Paired: Chrome on Android".</p></div>
+    <div class="card step"><h3>Log in</h3><p>The app loads from your instance, as it is today. You log in as usual.</p></div>
+    <div class="card step"><h3>Install</h3><p>Add it to the home screen. It opens full-screen, like any app. On an iPhone, if it opens unpaired, tap Scan and pair from inside it.</p></div>
+  </div>
+  <p class="small muted" style="margin-top:1rem">Sitting next to the computer, the first page comes through the relay
+    (a desktop's services listen only on the computer itself). A moment later the direct channel
+    opens over the Wi-Fi and everything after goes direct.</p>
+</section>
+
+<!-- 4. A request's trip -->
+<section id="request">
+  <div class="intro">
+    <div class="eyebrow">4 · A request's trip</div>
+    <h2>Sealed on the phone, opened at home</h2>
+    <p>The app asks for something exactly as it does today. The service worker seals it, it
+      crosses the relay or the direct channel as opaque bytes, and the endpoint opens it and hands
+      it to the gateway like any other request. The answer streams back the same way, sealed chunk
+      by chunk.</p>
+  </div>
+  <div class="diagram">
+    <svg viewBox="0 0 1000 470" role="img" aria-labelledby="req-t">
+      <title id="req-t">The app's fetch goes to the service worker, which seals it and sends sealed bytes through the relay or direct channel to the endpoint, which opens and checks it and sends plain HTTP to the gateway; the answer streams back sealed and becomes a normal response for the app.</title>
+      <!-- lanes -->
+      <rect class="box" x="30" y="20" width="150" height="48" rx="10"/>
+      <text x="105" y="50" font-size="14" font-weight="800" text-anchor="middle">The app</text>
+      <rect class="box new" x="225" y="20" width="160" height="48" rx="10"/>
+      <text x="305" y="50" font-size="14" font-weight="800" text-anchor="middle">Service worker</text>
+      <rect class="box new" x="425" y="20" width="160" height="48" rx="10"/>
+      <text x="505" y="41" font-size="13" font-weight="800" text-anchor="middle">Relay, or the</text>
+      <text x="505" y="58" font-size="13" font-weight="800" text-anchor="middle">direct channel</text>
+      <rect class="box new" x="625" y="20" width="160" height="48" rx="10"/>
+      <text x="705" y="50" font-size="14" font-weight="800" text-anchor="middle">Endpoint</text>
+      <rect class="box" x="820" y="20" width="160" height="48" rx="10"/>
+      <text x="900" y="41" font-size="13" font-weight="800" text-anchor="middle">Gateway and</text>
+      <text x="900" y="58" font-size="13" font-weight="800" text-anchor="middle">services</text>
+      <path class="wire lane" d="M105 68 V455 M305 68 V455 M505 68 V455 M705 68 V455 M900 68 V455"/>
+
+      <!-- 1 -->
+      <path class="wire" d="M105 100 H300" marker-end="url(#arrow)"/>
+      <text x="115" y="92" font-size="12.5">fetch('/api/…/transactions')</text>
+      <!-- 2 seal note -->
+      <rect class="box note" x="222" y="116" width="166" height="58" rx="8"/>
+      <text x="232" y="136" font-size="12" font-weight="700">seal it</text>
+      <text x="232" y="152" font-size="11.5" class="t-muted">a key for this request,</text>
+      <text x="232" y="167" font-size="11.5" class="t-muted">head and body in chunks</text>
+      <!-- 3 -->
+      <path class="wire accent" d="M305 200 H700" marker-end="url(#arrow-a)"/>
+      <text x="315" y="192" font-size="12.5" font-weight="700" class="t-accent">sealed bytes</text>
+      <text x="512" y="192" font-size="11.5" class="t-muted">sees only sizes</text>
+      <!-- 4 open note -->
+      <rect class="box note" x="608" y="216" width="194" height="58" rx="8"/>
+      <text x="618" y="236" font-size="12" font-weight="700">open and check</text>
+      <text x="618" y="252" font-size="11.5" class="t-muted">a known device? seen before?</text>
+      <text x="618" y="267" font-size="11.5" class="t-muted">(a repeat gets the kept answer)</text>
+      <!-- 5 -->
+      <path class="wire" d="M705 298 H895" marker-end="url(#arrow)"/>
+      <text x="714" y="290" font-size="12.5">plain HTTP, like any client</text>
+      <!-- 6 -->
+      <path class="wire" d="M900 334 H710" marker-end="url(#arrow)"/>
+      <text x="714" y="326" font-size="12.5">the answer, as it streams</text>
+      <!-- 7 -->
+      <path class="wire accent" d="M705 374 H310" marker-end="url(#arrow-a)"/>
+      <text x="315" y="366" font-size="12.5" font-weight="700" class="t-accent">sealed, chunk by chunk</text>
+      <!-- 8 -->
+      <path class="wire" d="M305 422 H110" marker-end="url(#arrow)"/>
+      <text x="118" y="414" font-size="12.5">a normal Response</text>
+      <text x="118" y="446" font-size="11.5" class="t-muted">the app never knows the difference</text>
+    </svg>
+  </div>
+  <p class="scroll-hint">Scroll sideways to see the whole diagram.</p>
+</section>
+
+<!-- 5. Paths -->
+<section id="paths">
+  <div class="intro">
+    <div class="eyebrow">5 · Direct and relayed</div>
+    <h2>Direct when it can, relayed when it must, without you noticing</h2>
+    <p>The app's address is the relay's, so the path can't change by moving the app. It changes
+      underneath, request by request. A walk out of the house looks like this:</p>
+  </div>
+  <div class="timeline">
+    <div class="moment"><div class="bar"></div><div class="in"><div class="when">Open the app at home</div><span class="tag relayed">relayed</span><p>The first page comes through the relay, which is always there. The connector asks for a direct channel at once.</p></div></div>
+    <div class="moment"><div class="bar both"></div><div class="in"><div class="when">A second later</div><span class="tag direct">direct</span><p>The channel opens over the Wi-Fi. New requests go straight to the instance; ones in flight finish where they started.</p></div></div>
+    <div class="moment"><div class="bar switch"></div><div class="in"><div class="when">Out the door</div><span class="tag relayed">back to relayed</span><p>The channel drops. A request that was in flight is resent through the relay. A write is never done twice: the instance keeps its answer.</p></div></div>
+    <div class="moment"><div class="bar"></div><div class="in"><div class="when">On cellular</div><span class="tag relayed">relayed</span> <span class="tag direct">or direct</span><p>Through the relay, or, with the relay's STUN, often direct through both routers. It tries again on every network change and every minute.</p></div></div>
+    <div class="moment"><div class="bar direct"></div><div class="in"><div class="when">Home again</div><span class="tag direct">direct</span><p>The phone joins the Wi-Fi, the connector tries again, and requests go direct.</p></div></div>
+  </div>
+  <div class="grid g3" style="margin-top:1rem">
+    <div class="card"><h3>Why WebRTC</h3><p class="small">An HTTPS page can't make plain requests
+      to <code>http://192.168.…</code>, and a home machine has no trusted certificate. WebRTC is
+      the browser's own way to reach a peer: no certificates, no DNS names, and it finds a path
+      through routers by itself.</p></div>
+    <div class="card"><h3>Set up through the relay, sealed</h3><p class="small">The phone's offer
+      and the instance's answer travel as an ordinary sealed request. The relay can't see the
+      LAN addresses in them, or step into the channel.</p></div>
+    <div class="card"><h3>What it can't do</h3><p class="small">With the internet down at home, the
+      relay can't be reached to set up the channel, and browsers can't find devices on the
+      Wi-Fi by themselves. Then you open the instance's own address, as today. Chrome may also
+      ask once for permission to reach the local network.</p></div>
+  </div>
+</section>
+
+<!-- 6. Updates -->
+<section id="updates">
+  <div class="intro">
+    <div class="eyebrow">6 · Updates</div>
+    <h2>Upgrade the instance, and every phone follows</h2>
+    <p>Nothing comes from an app store. The app's files come from your instance, the relay's
+      from the relay, and both arrive through the app's own update flow, unchanged: a new version
+      waits, and the app reloads into it at a quiet moment.</p>
+  </div>
+  <div class="diagram">
+    <svg viewBox="0 0 1000 200" role="img" aria-labelledby="up-t">
+      <title id="up-t">The instance is upgraded; its endpoint tells the relay its new version; the relay's service worker file changes; the app's own update check sees a new version; it reloads at a quiet moment into the instance's new files.</title>
+      <rect class="box" x="15" y="40" width="170" height="104" rx="12"/>
+      <text x="100" y="72" font-size="13.5" font-weight="800" text-anchor="middle">You upgrade</text>
+      <text x="100" y="92" font-size="12" text-anchor="middle">a new desktop version,</text>
+      <text x="100" y="109" font-size="12" text-anchor="middle">or luminous-money</text>
+      <text x="100" y="126" font-size="12" text-anchor="middle">upgrade</text>
+      <path class="wire" d="M185 92 H213" marker-end="url(#arrow)"/>
+      <rect class="box new" x="217" y="40" width="170" height="104" rx="12"/>
+      <text x="302" y="72" font-size="13.5" font-weight="800" text-anchor="middle">The endpoint</text>
+      <text x="302" y="92" font-size="12" text-anchor="middle">reconnects and tells</text>
+      <text x="302" y="109" font-size="12" text-anchor="middle">the relay its new</text>
+      <text x="302" y="126" font-size="12" text-anchor="middle">version</text>
+      <path class="wire" d="M387 92 H415" marker-end="url(#arrow)"/>
+      <rect class="box new" x="419" y="40" width="170" height="104" rx="12"/>
+      <text x="504" y="72" font-size="13.5" font-weight="800" text-anchor="middle">The relay</text>
+      <text x="504" y="92" font-size="12" text-anchor="middle">names that version</text>
+      <text x="504" y="109" font-size="12" text-anchor="middle">in /ui/sw.js, so the</text>
+      <text x="504" y="126" font-size="12" text-anchor="middle">file has changed</text>
+      <path class="wire" d="M589 92 H617" marker-end="url(#arrow)"/>
+      <rect class="box" x="621" y="40" width="170" height="104" rx="12"/>
+      <text x="706" y="72" font-size="13.5" font-weight="800" text-anchor="middle">The app</text>
+      <text x="706" y="92" font-size="12" text-anchor="middle">its regular update</text>
+      <text x="706" y="109" font-size="12" text-anchor="middle">check finds a new</text>
+      <text x="706" y="126" font-size="12" text-anchor="middle">version waiting</text>
+      <path class="wire" d="M791 92 H819" marker-end="url(#arrow)"/>
+      <rect class="box" x="823" y="40" width="165" height="104" rx="12"/>
+      <text x="905" y="72" font-size="13.5" font-weight="800" text-anchor="middle">A quiet moment</text>
+      <text x="905" y="92" font-size="12" text-anchor="middle">it reloads, and fetches</text>
+      <text x="905" y="109" font-size="12" text-anchor="middle">the instance's new</text>
+      <text x="905" y="126" font-size="12" text-anchor="middle">files, sealed</text>
+      <text x="15" y="180" font-size="12" class="t-muted">And at every open: the app's shell is fetched fresh from the instance (cached copies only when offline), so a closed app opens on the new version.</text>
+    </svg>
+  </div>
+  <p class="scroll-hint">Scroll sideways to see the whole diagram.</p>
+  <div class="grid g3" style="margin-top:1rem">
+    <div class="card"><h3>The app</h3><p class="small">From your instance. Upgrading it updates
+      every paired phone: at the next open, or while open at a quiet moment, exactly as a direct
+      install updates today.</p></div>
+    <div class="card"><h3>The relay's files</h3><p class="small">The loader, service worker and
+      connector come from the relay. When its operator upgrades it, the same update flow takes
+      the new files in. Each release publishes their fingerprints, and your instance checks the
+      relay's daily.</p></div>
+    <div class="card"><h3>The protocols</h3><p class="small">The public relay and your instance are
+      upgraded by different people at different times, so the protocols between them are
+      versioned and only grow. If one side is too old, it says which to upgrade.</p></div>
+  </div>
+</section>
+
+<!-- 7. Trust -->
+<section id="trust">
+  <div class="intro">
+    <div class="eyebrow">7 · Who sees what</div>
+    <h2>You trust the relay with its code, not with your data</h2>
+    <p>Choosing a relay means trusting it to serve its loader and service worker honestly, as
+      with any web app that encrypts in the browser. It doesn't mean giving it your books: what it
+      stores, logs or carries is sealed.</p>
+  </div>
+  <div class="sees">
+    <div class="card yes"><h3>The relay sees</h3><ul class="tight small">
+      <li>which instance and which device each relayed request is for</li>
+      <li>your phone's IP address, and the times and sizes of requests</li>
+      <li>your instance's public key and IP address</li>
+      <li>with STUN, the public addresses asked about</li></ul></div>
+    <div class="card no"><h3>The relay can't see</h3><ul class="tight small">
+      <li>what's asked or answered: paths, headers, cookies, bodies</li>
+      <li>your books, your password, your attachments</li>
+      <li>the pairing secret, or any device's key</li>
+      <li>anything that goes direct, or the LAN addresses that set it up</li></ul></div>
+  </div>
+  <div class="grid g3" style="margin-top:1rem">
+    <div class="card"><h3>A lost phone</h3><p class="small">Remove it on the instance. Its key is
+      deleted and its next request is refused; end its session too, as today.</p></div>
+    <div class="card"><h3>A photographed code</h3><p class="small">A pairing works once. If someone
+      else used it first, your phone says so and the other device shows up, to remove.</p></div>
+    <div class="card"><h3>A relay gone bad</h3><p class="small">Its files changed for everyone
+      show up against the release's fingerprints within a day. To trust no one, run your own
+      relay: it's a release artifact like the rest.</p></div>
+  </div>
+</section>
+
+<!-- 8. Where -->
+<section id="where">
+  <div class="intro">
+    <div class="eyebrow">8 · Desktops and servers</div>
+    <h2>The same endpoint, wherever your books live</h2>
+    <p>The desktop app runs <code>remote</code> as one of its services when remote access is on.
+      A server runs it as a container that doesn't exist until you turn it on. A server with its
+      own public domain (Kael's Emmer) doesn't need it at all.</p>
+  </div>
+  <div class="grid g2">
+    <div class="card">
+      <h3>The desktop app</h3>
+      <ul class="tight small">
+        <li>Settings → <b>Remote access</b>: turn it on, the relay, Pair a device, your devices
+          and how each is connected (direct, relayed)</li>
+        <li>the tray: Remote access: connected / offline</li>
+        <li>reachable while the computer is on and awake; Start at login keeps it up</li>
+        <li>its backups take the remote settings along</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>A server (a Raspberry Pi at home)</h3>
+<div class="term"><span class="p">$</span> ./luminous-money remote on
+<span class="m">Remote access on, through https://relay.luminous.money</span>
+<span class="p">$</span> ./luminous-money remote pair --name "Kael's phone"
+<span class="m">(a QR code, drawn in the terminal)</span>
+<span class="g">Paired: Kael's phone (Chrome on Android)</span>
+<span class="p">$</span> ./luminous-money remote devices
+<span class="m">Kael's phone   direct    used just now</span></div>
+      <p class="small muted" style="margin-top:0.6rem">Also <code>remote off</code>, <code>remove</code>,
+        <code>status</code>; <code>backup</code>, <code>restore</code> and <code>upgrade</code> include it.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 9. Road -->
+<section id="road">
+  <div class="intro">
+    <div class="eyebrow">9 · How it gets built</div>
+    <h2>Two releases: relayed first, direct second</h2>
+    <p>Relayed is the path everything falls back to, so it ships on its own first; the direct
+      path is an upgrade on top.</p>
+  </div>
+  <div class="card">
+    <div class="phase">
+      <div class="name">Part one: relayed</div>
+      <ol>
+        <li><span class="n">1</span><span><code>packages/remote</code>: sealing, pairing, streams, the cookie jar</span><span></span></li>
+        <li><span class="n">2</span><span><code>services/remote</code>: the endpoint, in compose under its profile</span><span></span></li>
+        <li><span class="n">3</span><span><code>services/relay</code>: the relay, its loader and service worker</span><span></span></li>
+        <li><span class="n">4</span><span>the end-to-end suite through a real relay, and the endcap's check</span><span></span></li>
+        <li><span class="n">5</span><span>servers: <code>luminous-money remote …</code>, backups, docs</span><span></span></li>
+        <li><span class="n">6</span><span>the desktop: the Remote access card, the tray</span><span></span></li>
+        <li><span class="n">7</span><span>the public relay up, and the release</span><span class="ship">ships</span></li>
+        <li><span class="n">8</span><span>Kael's run: a day away from home</span><span></span></li>
+      </ol>
+    </div>
+    <div class="phase">
+      <div class="name">Part two: direct</div>
+      <ol>
+        <li><span class="n">9</span><span>STUN on the relay</span><span></span></li>
+        <li><span class="n">10</span><span>the endpoint's direct channels</span><span></span></li>
+        <li><span class="n">11</span><span>the connector, and switching</span><span></span></li>
+        <li><span class="n">12</span><span>the suite's direct cases, and the release</span><span class="ship">ships</span></li>
+        <li><span class="n">13</span><span>Kael's run: home, out the door, and back</span><span></span></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">Luminous Money · Remote access, explained · 2026-12-02. The plan, with every call
+    and its reasons, is <code>docs/milestones/remote-access/PLAN.md</code>.</div>
+</footer>
+</body>
+</html>

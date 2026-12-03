@@ -7,6 +7,8 @@ packages:
 allowBuilds:
   electron: true
   electron-winstaller: false
+  # The relay's web build: its binary comes as an optional dependency; the script only checks it.
+  esbuild: false
 # Our own libraries (luminous-money/ledger-graphs, published with provenance) skip the wait on
 # new releases.
 minimumReleaseAgeExclude:

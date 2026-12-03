@@ -1,0 +1,3 @@
+# Production-safe settings for the relay (APP_ENV=production, the default). Its public URL
+# (LUMINOUS_MONEY_RELAY_URL) comes from relay.env.
+PORT=8090

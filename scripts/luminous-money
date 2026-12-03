@@ -55,6 +55,13 @@ luminous-money: install and run a Luminous Money server.
                                  a bundle for a bug report: logs, status, versions, and the
                                    settings with every secret removed
   luminous-money config              check .env, and show it with its secrets hidden
+
+  luminous-money remote on [--relay URL] | off
+                                 phones reach this server through a relay, sealed end to end
+                                   (for a server with no public address of its own)
+  luminous-money remote pair [--name NAME]
+                                 a QR code to scan with a phone, pairing it
+  luminous-money remote devices | rename ID NAME | remove ID|--all | status | identity --new
 EOF
 }
 
@@ -336,6 +343,12 @@ cmd_status() {
   say ""
   service_health
   if [ -n "$(setting LUMINOUS_MONEY_DOMAIN)" ]; then certificate_health; fi
+  if [ "$(setting LUMINOUS_MONEY_REMOTE_ACCESS)" = on ]; then
+    say ""
+    say "Remote access:"
+    compose exec -T remote node dist/cli.js status 2>/dev/null | sed 's/^/  /' ||
+      say "  remote isn't running (luminous-money remote on)"
+  fi
 }
 
 # The gateway's certificate (as app watches it, for /api/health), and what Let's Encrypt
@@ -391,6 +404,15 @@ cmd_backup() {
   compose run --rm -T --no-deps ledger python -m ledger.snapshot backup >"$tmp" ||
     { rm -f "$tmp"; die "the backup failed"; }
   tar -rf "$tmp" -C "$HOME_DIR" .env # its keys open what's stored
+  # Remote access's key and paired devices (data/remote), if there are any: restore puts them
+  # back with the rest of the volume.
+  local remote
+  remote="$(mktemp -d)"
+  if compose run --rm -T --no-deps --entrypoint tar ledger -C / --exclude=data/remote/control.sock \
+    -cf - data/remote 2>/dev/null | tar -xf - -C "$remote" 2>/dev/null && [ -d "$remote/data/remote" ]; then
+    tar -rf "$tmp" -C "$remote" data/remote
+  fi
+  rm -rf "$remote"
   gzip -c "$tmp" >"$file.gz" && rm -f "$tmp"
   umask 022
   say "Backed up: $file.gz"
@@ -633,6 +655,59 @@ cmd_report() {
   say "never amounts or credentials, and settings.txt has every secret hidden. Look before sharing."
 }
 
+# --- remote access --------------------------------------------------------------------------
+
+# COMPOSE_PROFILES from .env, with NAME added (on) or taken out (off).
+profiles_with() { # profiles_with on|off NAME
+  local list
+  list="$(setting COMPOSE_PROFILES | tr ',' '\n' | grep -vx "$2" | grep -v '^$' || true)"
+  if [ "$1" = on ]; then list="$(printf '%s\n%s\n' "$list" "$2" | grep -v '^$')"; fi
+  printf '%s\n' "$list" | grep -v '^$' | paste -sd, - || true
+}
+
+# Remote access (docs/deploying.md, "Remote access"): the `remote` service holds a tunnel to a
+# relay, so phones reach this server through it, sealed end to end. Its commands run in it.
+cmd_remote() {
+  local action="${1:-status}"
+  [ $# -gt 0 ] && shift
+  case "$action" in
+    on)
+      local relay=""
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --relay) relay="$2"; shift 2 ;;
+          *) die "remote on: unknown option $1" ;;
+        esac
+      done
+      [ -z "$(setting LUMINOUS_MONEY_DOMAIN)" ] ||
+        die "this server has its own domain: phones reach it there, with no relay"
+      if [ -n "$relay" ]; then set_setting LUMINOUS_MONEY_REMOTE_RELAY "$relay"; fi
+      set_setting LUMINOUS_MONEY_REMOTE_ACCESS on
+      set_setting COMPOSE_PROFILES "$(profiles_with on remote)"
+      compose up -d --wait --wait-timeout 120 remote
+      relay="$(setting LUMINOUS_MONEY_REMOTE_RELAY)"
+      say "Remote access is on, through ${relay:-https://relay.luminous.money}."
+      say "Pair a phone: luminous-money remote pair"
+      ;;
+    off)
+      set_setting LUMINOUS_MONEY_REMOTE_ACCESS off
+      set_setting COMPOSE_PROFILES "$(profiles_with off remote)"
+      compose --profile remote rm -sf remote >/dev/null
+      say "Remote access is off. Paired devices are kept: on again, they work again."
+      ;;
+    pair | devices | rename | remove | identity | status)
+      [ "$(setting LUMINOUS_MONEY_REMOTE_ACCESS)" = on ] ||
+        die "remote access is off: luminous-money remote on"
+      local tty=-T
+      if [ -t 0 ] && [ -t 1 ]; then tty=""; fi
+      compose exec $tty remote node dist/cli.js "$action" "$@"
+      ;;
+    *)
+      die "remote: on [--relay URL] | off | pair [--name NAME] | devices | rename ID NAME | remove ID|--all | status | identity --new"
+      ;;
+  esac
+}
+
 # --- main -----------------------------------------------------------------------------------
 
 main() {
@@ -641,7 +716,7 @@ main() {
   case "$command" in
     install) cmd_install "$@" ;;
     help | -h | --help) usage ;;
-    status | up | down | upgrade | backup | restore | logs | report | config | auto-upgrade)
+    status | up | down | upgrade | backup | restore | logs | report | config | auto-upgrade | remote)
       need
       HOME_DIR="$(deployment)"
       "cmd_${command//-/_}" "$@"

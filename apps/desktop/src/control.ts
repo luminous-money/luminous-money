@@ -73,9 +73,16 @@ export function call<T>(
   body?: unknown,
   timeoutMs = 10_000
 ): Promise<T> {
+  const sent = body === undefined ? "" : JSON.stringify(body);
   return new Promise((resolve, reject) => {
     const req = request(
-      { socketPath: socket, method, path, headers: { "content-type": "application/json" } },
+      {
+        socketPath: socket,
+        method,
+        path,
+        // A DELETE's body goes unframed unless its length is said.
+        headers: { "content-type": "application/json", "content-length": Buffer.byteLength(sent) },
+      },
       (res) => {
         let text = "";
         res.on("data", (chunk) => (text += chunk));
@@ -96,6 +103,6 @@ export function call<T>(
     );
     req.setTimeout(timeoutMs, () => req.destroy(new Error("the host didn't answer")));
     req.on("error", reject);
-    req.end(body === undefined ? undefined : JSON.stringify(body));
+    req.end(sent);
   });
 }

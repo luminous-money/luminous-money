@@ -22,6 +22,8 @@ export interface Service {
   };
   /** Its health, answered once it's ready. */
   health: (ports: Ports) => string;
+  /** Run only when turned on (remote access), not with the rest. */
+  optional?: boolean;
 }
 
 const local = (port: number) => `http://127.0.0.1:${port}`;
@@ -88,6 +90,31 @@ function pythonService(name: string, module: string, env: () => Record<string, s
   };
 }
 
+/**
+ * Remote access's endpoint (docs/milestones/remote-access): run only while it's on, keeping its
+ * key and paired devices in data/remote, and sending what it opens to the gateway's kept port,
+ * the window's own way in.
+ */
+const remote: Service = {
+  name: "remote",
+  optional: true,
+  command: (ports) => {
+    const runtime = nodeRuntime();
+    return {
+      command: runtime.command,
+      args: ["--disable-warning=ExperimentalWarning", "dist/main.js"],
+      cwd: paths.stage("services", "remote"),
+      env: {
+        ...runtime.env,
+        PORT: String(ports.remote),
+        REMOTE_DATA_DIR: paths.data("remote"),
+        LUMINOUS_MONEY_REMOTE_GATEWAY: local(ports.gateway),
+      },
+    };
+  },
+  health: (ports) => `${local(ports.remote)}/health`,
+};
+
 export const SERVICES: Service[] = [
   pythonService("ledger", "ledger.api:from_env", () => ({ LEDGER_DATA_DIR: paths.data() })),
   pythonService("shops", "shops.api:from_env", () => ({
@@ -99,6 +126,7 @@ export const SERVICES: Service[] = [
   nodeService("ai", "dist/main.js", "AI_DATA_DIR"),
   nodeService("mcp", "dist/main.js"),
   nodeService("lu", "dist/main.js", "LU_DATA_DIR"),
+  remote,
 ];
 
 /**

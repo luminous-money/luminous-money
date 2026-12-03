@@ -1,0 +1,3 @@
+# The test stack (APP_ENV=test): the relay at http://relay:8090 on the stack's network.
+PORT=8090
+LUMINOUS_MONEY_RELAY_URL=http://relay:8090

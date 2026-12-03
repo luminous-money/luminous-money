@@ -1,10 +1,136 @@
 Where We Left Off
 ==================================================================================================
 
-_Updated 2026-12-01._ Keep this current: every finalized change set updates it (see
+_Updated 2026-12-03._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-01, evening): an occurrence takes in the bank's row that came first; Merge, `v1.16.0`
+## Latest (2026-12-03): Remote access, part one (relayed), built; `v1.17.0`
+
+Kael: "Go ahead and build it and publish the releases as you go. Remember we need to build the
+actual relay server as well. When you've tested it, we can stand it up on emmer." Part one, the
+relayed path, is built and released. [The plan](docs/milestones/remote-access/PLAN.md)'s "As
+built, part one" has what building changed and what's untried; design.md's "Remote access" has
+the reasons.
+
+- **`packages/remote`** (`@luminous-money/remote-protocol`): WebCrypto and web streams only, run
+  in the phone's service worker and in Node alike.
+  - **Pairing:** an X25519 exchange authenticated by the QR code's fragment secret.
+  - **Sealing:** chunked AES-GCM, keys per request by HKDF, chunks bound to request, direction,
+    number and end.
+  - **The tunnel's multiplexer,** with credit flow control.
+  - **The cookie jar.**
+- **`services/remote`, the endpoint:**
+  - the instance's Ed25519 key and ID, the tunnel (reconnecting, backing off);
+  - pairing, devices (`devices.json`, versioned edits);
+  - each request opened, checked (device, clock, replay window), sent to the gateway's plain
+    HTTP port with the phone's address, and its answer sealed as it streams;
+  - writes' answers kept by request ID, so a resent write is done once;
+  - a control API on `control.sock` (and its command, `dist/cli.js`), and the daily relay watch.
+  It passes no `Origin` on (auth with email compares it with its public URL). Off, it idles.
+- **`services/relay`:** Hono and `ws`, stateless.
+  - **What it does:** tunnels by key, pairing IDs spent once, sealed requests piped both ways and
+    paced, limits.
+  - **What it serves phones** (`web/`, built with esbuild, hashed into `relay-web.sha256`): the
+    loader (pair from the link, Scan, Paste link), and the service worker (seals everything,
+    cookie jar, offline shell, share target). The worker is also served at `/ui/sw.js` with the
+    paired instance's version, so the PWA's own update flow takes in an instance's upgrade.
+  - **How it runs:** `compose.relay.yaml` and `deploy/relay.env.example`, with HTTPS from the
+    release's gateway image (the `https` profile) or behind a proxy.
+- **Servers:**
+  - compose.yaml's `remote` (the `remote` profile, host networking, `data:/data`);
+  - `luminous-money remote on [--relay URL] | off | pair | devices | rename | remove | status |
+    identity --new`;
+  - `status` shows it, `backup` adds `data/remote`;
+  - env.example's keys; docs/deploying.md's "Remote access" and "Running a relay".
+- **The desktop:**
+  - the supervisor's optional services (`remote` runs only while it's on);
+  - the host's `POST /remote` (to the endpoint's socket), `remote` in its status;
+  - reconnecting on resume, a tray line;
+  - Settings → Remote access (on/off, the relay, devices with Rename and Remove, Pair a device
+    with the endpoint's QR SVG, More: another relay, new identity, off);
+  - backups add `data/remote`; `remote` staged with the services.
+- **Releases:** bake's default and release groups have `remote` and `relay`; the workflow tags
+  their `latest` and attaches `compose.relay.yaml`, `relay.env.example` and `relay-web.sha256`
+  (read from the published relay image).
+- **The PWA and the app's services: unchanged.** A check in `pnpm test` keeps the protocol out of
+  them and the relay's code out of the PWA's build.
+- **Tests:** protocol 28, endpoint 13 (relay, endpoint, gateway and phone in one process), relay
+  12, desktop 12. A browser suite through a real relay (`tests/ui/src/remote.spec.ts`, 4: the
+  e2e stack's `relay` and `remote`, which pairs through the endpoint's control socket on a shared
+  volume). `cli-test.sh`'s remote step. The Settings card checked in Chromium with a stand-in host,
+  light and dark. `pnpm test` passed; `pnpm e2e`: API 123 of 123, browser 159 of 160
+  (`ledger.spec`'s "going to a date" timed out, the known flake: it passed alone on the rerun,
+  with the remote spec again), and the command's test (its remote step too).
+
+**Next:** with Kael, stand the relay up on Emmer.
+
+- Make the `remote` and `relay` packages public on ghcr.io.
+- Add DNS for `relay.luminous.money`, and an nginx server block (docs/deploying.md has one).
+- Install `compose.relay.yaml` with `LUMINOUS_MONEY_RELAY_URL=https://relay.luminous.money`.
+- Kael's run: the desktop or a server, `remote on`, pair a phone.
+
+Then part two (direct: STUN, WebRTC, switching). Emmer's own Luminous Money stays on its version
+(it has a domain; it doesn't need remote access).
+
+## Before that (2026-12-02): Remote access, planned and revised with Kael
+
+Kael (2026-12-01): remote access for a desktop, modelled on Syncthing, through a public proxy
+(anyone's own too, from the release), with Pair Device, a phrase and a QR code, and calls
+encrypted with a shared key. Kael asked two questions (typing the phrase into the proxy's page is
+insecure; can the proxy "install the UI"?), then for a detailed plan in a new milestone, up next.
+Claude's first draft passed TLS through to a subdomain per desktop. Kael (2026-12-02) set that
+aside, and then decided:
+
+- no per-instance subdomains;
+- the relay is trusted to serve the UI honestly, not with the data;
+- cookies kept by the service worker are fine;
+- several instances per browser only if easy (they aren't);
+- the encryption is an endcap that doesn't change the app, and a direct install never runs it;
+- servers support it too (a Pi at home: direct at home, relayed away), switching between direct
+  and relayed by itself as Syncthing does;
+- the QR code's fragment secret over a typed phrase (approved).
+
+Kael said "continue" without picking among Claude's options for the direct path, so the plan
+takes Claude's defaults as calls 15 to 19. No code changed.
+
+- **The plan:** [docs/milestones/remote-access/PLAN.md](docs/milestones/remote-access/PLAN.md):
+  the brief, Kael's revision and decisions, the trust model, the endcap, both paths, the relay,
+  the endpoint, desktops and servers, updates, security, risks, tests, 13 steps, 22 calls
+  (approved by Kael) and 3 open questions; the first draft is summed up at its end.
+  **[The overview](docs/milestones/remote-access/overview.html)** explains it in pictures (open it
+  in a browser). design.md's "Remote access" has the reasons in short; PLAN.md has it next in
+  Ahead; M99's Remote access line points to it.
+- **The shape:**
+  - The relay serves a loader and a service worker on its one origin. The service worker seals
+    every request (pages, files, API, downloads, Lu's stream, the share target) with the device's
+    key and keeps the instance's cookies in a jar of its own.
+  - Relayed: down the WebSocket the instance's `remote` endpoint holds open to the relay.
+  - Direct (Claude's defaults):
+    - a WebRTC data channel, held by a connector script the service worker adds to the app's
+      HTML (the endcap's one in-flight edit), set up by a sealed request through the relay;
+    - the LAN, or through the routers with the relay's optional STUN;
+    - requests move to it when it opens and are resent relayed when it fails; kept answers keep
+      writes from running twice.
+  - The endpoint opens requests and sends them to the gateway's plain HTTP entry point. The PWA
+    and the services don't change, and the relay answers the PWA's own `/ui/sw.js` with its
+    service worker.
+- **The pieces:**
+  - `packages/remote` (sealing, pairing, streams, cookie jar);
+  - `services/remote`, the endpoint: a container under compose's `remote` profile on a server,
+    with host networking, managed by `luminous-money remote …`; a child of the host on a
+    desktop, managed in Settings;
+  - `services/relay` (stateless, plain HTTP behind a TLS front, optional STUN; its image,
+    bundle and the hashes of what it serves in every release, checked daily by each instance);
+  - no change to the PWA or the app's services.
+- **Nothing to test:** docs only.
+
+**Next:** Kael approved the calls (2026-12-02), and asked three things answered in the plan:
+the app and services don't change; the phone gets the app by scanning the computer's QR code and
+installing the PWA from the browser; updates come through the PWA's own flow (call 22). Step 1
+(`packages/remote`) can start. The open questions (where the public relay runs, who may use it,
+its limits) wait for step 7.
+
+## Before that (2026-12-01, evening): an occurrence takes in the bank's row that came first; Merge, `v1.16.0`
 
 Kael: paid on the 27th, the payroll occurrence (due the 30th) sat beside it as a duplicate (he
 has since deleted it); run the matcher when occurrences are posted, and add a **Merge** bulk

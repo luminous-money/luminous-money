@@ -43,6 +43,8 @@ interface Running {
 
 export class Supervisor extends EventEmitter {
   private readonly running = new Map<string, Running>();
+  /** The optional services turned on (remote access). */
+  private readonly enabled = new Set<string>();
   private stopping = false;
   private watch?: NodeJS.Timeout;
 
@@ -67,17 +69,44 @@ export class Supervisor extends EventEmitter {
     this.env = env;
   }
 
+  /** Whether a service runs: every one but the optional ones not turned on. */
+  private runs(run: Running): boolean {
+    return !run.service.optional || this.enabled.has(run.service.name);
+  }
+
   /** Start every service; resolves once all are healthy, rejects naming those that aren't. */
   async start(timeoutMs = 120_000): Promise<void> {
     this.stopLeftovers();
-    for (const run of this.running.values()) this.launch(run);
-    await this.healthy([...this.running.keys()], timeoutMs);
+    const runs = [...this.running.values()].filter((run) => this.runs(run));
+    for (const run of runs) this.launch(run);
+    await this.healthy(
+      runs.map((run) => run.service.name),
+      timeoutMs
+    );
     this.watch ??= setInterval(() => void this.check(), 15_000);
+  }
+
+  /**
+   * Turn an optional service on (started, waited for) or off (stopped). Before `start`, it only
+   * notes whether it's to run.
+   */
+  async enable(name: string, on: boolean, started: boolean, timeoutMs = 60_000): Promise<void> {
+    const run = this.running.get(name);
+    if (!run?.service.optional) throw new Error(`${name} isn't optional`);
+    if (on) this.enabled.add(name);
+    else this.enabled.delete(name);
+    if (!started) return;
+    if (!on) return this.halt(run);
+    if (run.wanted) return;
+    this.launch(run);
+    await this.healthy([name], timeoutMs);
   }
 
   /** Stop the named services and start them again (with the environment as it is now). */
   async restart(names: string[], timeoutMs = 120_000): Promise<void> {
-    const runs = names.flatMap((name) => this.running.get(name) ?? []);
+    const runs = names
+      .flatMap((name) => this.running.get(name) ?? [])
+      .filter((run) => this.runs(run));
     await Promise.all(runs.map((run) => this.halt(run)));
     for (const run of runs) this.launch(run);
     await this.healthy(names, timeoutMs);
@@ -85,7 +114,9 @@ export class Supervisor extends EventEmitter {
 
   /** Stop every service but the gateway, do `work`, then start them again (a restore). */
   async whileStopped<T>(work: () => Promise<T>): Promise<T> {
-    const runs = [...this.running.values()].filter((run) => run.service.name !== "gateway");
+    const runs = [...this.running.values()].filter(
+      (run) => run.service.name !== "gateway" && this.runs(run)
+    );
     await Promise.all(runs.map((run) => this.halt(run)));
     try {
       return await work();

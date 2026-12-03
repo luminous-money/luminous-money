@@ -157,6 +157,27 @@ services:
     logging: *logging
     deploy: *restart
 
+  # Remote access (docs/deploying.md, "Remote access"): phones reach this server through a relay,
+  # sealed end to end, for a server with no public address of its own (a Raspberry Pi at home).
+  # Off until `luminous-money remote on`, which adds `remote` to COMPOSE_PROFILES in .env. It keeps
+  # its key and paired devices in /data/remote. Host networking: it reaches the gateway at its
+  # published port on this machine, as a browser here would.
+  remote:
+    image: ${LUMINOUS_MONEY_REGISTRY:-luminous-money}/remote:${LUMINOUS_MONEY_VERSION:-dev}
+    profiles: [remote]
+    network_mode: host
+    environment:
+      - APP_ENV=${APP_ENV:-production}
+      - LUMINOUS_MONEY_REMOTE_ACCESS
+      - LUMINOUS_MONEY_REMOTE_RELAY
+      - LUMINOUS_MONEY_REMOTE_GATEWAY=http://127.0.0.1:${LUMINOUS_MONEY_PORT:-8080}
+      # Its health, on this machine's loopback (host networking).
+      - PORT=${LUMINOUS_MONEY_REMOTE_PORT:-3010}
+    volumes:
+      - data:/data
+    logging: *logging
+    deploy: *restart
+
 volumes:
   data:
   certs:
