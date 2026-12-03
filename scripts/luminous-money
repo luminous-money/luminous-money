@@ -56,9 +56,10 @@ luminous-money: install and run a Luminous Money server.
                                    settings with every secret removed
   luminous-money config              check .env, and show it with its secrets hidden
 
-  luminous-money remote on [--relay URL] | off
+  luminous-money remote on [--relay URL] [--no-direct] | off
                                  phones reach this server through a relay, sealed end to end
-                                   (for a server with no public address of its own)
+                                   (for a server with no public address of its own), or directly
+                                   on UDP 7391 when they can (on the same Wi-Fi)
   luminous-money remote pair [--name NAME]
                                  a QR code to scan with a phone, pairing it
   luminous-money remote devices | rename ID NAME | remove ID|--all | status | identity --new
@@ -672,10 +673,11 @@ cmd_remote() {
   [ $# -gt 0 ] && shift
   case "$action" in
     on)
-      local relay=""
+      local relay="" direct=on
       while [ $# -gt 0 ]; do
         case "$1" in
           --relay) relay="$2"; shift 2 ;;
+          --no-direct) direct=off; shift ;;
           *) die "remote on: unknown option $1" ;;
         esac
       done
@@ -683,6 +685,7 @@ cmd_remote() {
         die "this server has its own domain: phones reach it there, with no relay"
       if [ -n "$relay" ]; then set_setting LUMINOUS_MONEY_REMOTE_RELAY "$relay"; fi
       set_setting LUMINOUS_MONEY_REMOTE_ACCESS on
+      set_setting LUMINOUS_MONEY_REMOTE_DIRECT "$direct"
       set_setting COMPOSE_PROFILES "$(profiles_with on remote)"
       compose up -d --wait --wait-timeout 120 remote
       relay="$(setting LUMINOUS_MONEY_REMOTE_RELAY)"
@@ -703,7 +706,7 @@ cmd_remote() {
       compose exec $tty remote node dist/cli.js "$action" "$@"
       ;;
     *)
-      die "remote: on [--relay URL] | off | pair [--name NAME] | devices | rename ID NAME | remove ID|--all | status | identity --new"
+      die "remote: on [--relay URL] [--no-direct] | off | pair [--name NAME] | devices | rename ID NAME | remove ID|--all | status | identity --new"
       ;;
   esac
 }

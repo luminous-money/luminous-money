@@ -55,6 +55,9 @@ async function status(): Promise<void> {
   console.log(`Tunnel:    ${s.tunnel}${s.error ? ` (${s.error})` : ""}`);
   console.log(`Instance:  ${s.instance_id}`);
   console.log(`Devices:   ${s.devices}`);
+  console.log(
+    `Direct:    ${s.direct ? `on, UDP ${s.direct.port} (${s.direct.open} open now)` : "off (relayed only)"}`
+  );
   const watch = {
     ok: "its files are its release's",
     mismatch: `WARNING: ${s.watch.detail}. It may be able to read remote traffic: turn remote access off, or use another relay.`,

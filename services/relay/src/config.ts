@@ -33,6 +33,8 @@ const configDef = {
     "str",
     "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7"
   ),
+  /** Its STUN server's UDP port (direct paths through both routers), or `off`. */
+  stun: configValue("LUMINOUS_MONEY_RELAY_STUN", "str", "3478"),
   /** Instance keys refused (base64url, comma-separated). */
   banned: configValue("LUMINOUS_MONEY_RELAY_BANNED", "str", ""),
   abuseContact: configValue("LUMINOUS_MONEY_RELAY_ABUSE_CONTACT", "str", ""),
@@ -47,6 +49,7 @@ const configDef = {
     requestsPerSecond: configValue("LUMINOUS_MONEY_RELAY_REQUESTS_PER_SECOND", "num", 50),
     claimsPerMinute: configValue("LUMINOUS_MONEY_RELAY_CLAIMS_PER_MINUTE", "num", 10),
     pairingsPerHour: configValue("LUMINOUS_MONEY_RELAY_PAIRINGS_PER_HOUR", "num", 20),
+    stunPerSecond: configValue("LUMINOUS_MONEY_RELAY_STUN_PER_SECOND", "num", 10),
   },
 };
 
@@ -54,6 +57,7 @@ const validated = validate(configDef);
 
 export const config = {
   ...validated,
+  stun: validated.stun === "off" ? null : Number(validated.stun),
   trustedProxies: list(validated.trustedProxies),
   banned: new Set(list(validated.banned)),
 };

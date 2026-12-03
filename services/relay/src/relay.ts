@@ -9,6 +9,7 @@ import { WebSocketServer } from "ws";
 import { TUNNEL_PROTOCOL } from "@luminous-money/remote-protocol";
 
 import { relayApp, type RelayOptions } from "./app.js";
+import { serveStun } from "./stun.js";
 import { trusted, Tunnels } from "./tunnels.js";
 
 export async function createRelay(
@@ -39,10 +40,12 @@ export async function createRelay(
 
   await new Promise<void>((resolve) => server.listen(options.port, options.host, resolve));
   const port = (server.address() as AddressInfo).port;
+  const stun = options.stun ? await serveStun(options.stun, options.limits.stunPerSecond) : null;
   return {
     port,
     tunnels,
     async close() {
+      stun?.close();
       tunnels.stop();
       sockets.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));

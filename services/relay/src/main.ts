@@ -11,6 +11,7 @@ const relay = await createRelay({
   port: config.port,
   host: config.host,
   origin: new URL(config.url).origin,
+  stun: config.stun,
   version: config.version,
   abuseContact: config.abuseContact,
   trustedProxies: config.trustedProxies,
@@ -19,7 +20,8 @@ const relay = await createRelay({
   web: loadWeb(),
 });
 console.log(
-  `relay ${config.version} at ${new URL(config.url).origin}, listening on :${relay.port}`
+  `relay ${config.version} at ${new URL(config.url).origin}, listening on :${relay.port}` +
+    (config.stun ? `, STUN on udp/${config.stun}` : "")
 );
 
 for (const signal of ["SIGTERM", "SIGINT"] as const)

@@ -34,6 +34,7 @@ export const EDITABLE: Record<string, string[]> = {
   // Remote access (the endpoint, run only while it's on)
   LUMINOUS_MONEY_REMOTE_ACCESS: ["remote"],
   LUMINOUS_MONEY_REMOTE_RELAY: ["remote"],
+  LUMINOUS_MONEY_REMOTE_DIRECT: ["remote"],
   LUMINOUS_MONEY_BACKUP_DIR: [],
   LUMINOUS_MONEY_BACKUP_AT: [],
   LUMINOUS_MONEY_BACKUP_KEEP: [],
@@ -121,6 +122,9 @@ export function problems(changes: Settings): string[] {
   const access = changes.LUMINOUS_MONEY_REMOTE_ACCESS;
   if (access !== undefined && !["on", "off"].includes(access))
     found.push("remote access is on or off");
+  const direct = changes.LUMINOUS_MONEY_REMOTE_DIRECT;
+  if (direct !== undefined && direct !== "" && !["on", "off"].includes(direct))
+    found.push("direct connections are on or off");
   const relay = changes.LUMINOUS_MONEY_REMOTE_RELAY;
   if (relay) {
     let url: URL | null = null;

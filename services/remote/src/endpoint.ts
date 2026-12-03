@@ -8,10 +8,11 @@ import { join } from "node:path";
 
 import { controlApp, serveControl, type Endpoint } from "./control.js";
 import { Devices } from "./devices.js";
+import { Direct } from "./direct.js";
 import { loadIdentity, newIdentity, type Identity } from "./identity.js";
 import { Pairing } from "./pairing.js";
 import { Requests } from "./requests.js";
-import { Tunnel } from "./tunnel.js";
+import { relayOrigin, Tunnel } from "./tunnel.js";
 import { checkRelay, type WatchView } from "./watch.js";
 
 export type Options = {
@@ -22,6 +23,8 @@ export type Options = {
   releases: string;
   /** Whether to check the relay's files daily (off in tests). */
   watch?: boolean;
+  /** Direct channels' UDP port, or null for none (relayed only). */
+  direct: number | null;
 };
 
 export type Status = {
@@ -32,6 +35,8 @@ export type Status = {
   version: string;
   devices: number;
   watch: WatchView;
+  /** Direct channels: off, or how many are open on which port. */
+  direct: { port: number; open: number } | null;
 };
 
 const DAY = 24 * 60 * 60_000;
@@ -40,11 +45,22 @@ export async function createEndpoint(options: Options) {
   mkdirSync(options.dataDir, { recursive: true, mode: 0o700 });
   let identity: Identity = await loadIdentity(options.dataDir);
   const devices = Devices.in(options.dataDir);
-  const requests = new Requests(
+  let requests!: Requests;
+  const direct =
+    options.direct === null
+      ? null
+      : new Direct({
+          port: options.direct,
+          stun: () => stunServers(options.relay),
+          handle: (input, output, origin) => requests.handle(input, output, origin),
+          paired: (device) => !!devices.get(device),
+        });
+  requests = new Requests(
     devices,
     () => identity.id,
     options.gateway,
-    new URL(options.relay).host
+    new URL(options.relay).host,
+    direct ? { "/_remote/direct": direct.route } : {}
   );
   let pairing!: Pairing;
   const tunnel = new Tunnel(options.relay, identity, options.version, {
@@ -74,6 +90,7 @@ export async function createEndpoint(options: Options) {
     version: options.version,
     devices: devices.list().length,
     watch,
+    direct: direct ? { port: options.direct!, open: direct.size } : null,
   });
 
   const endpoint: Endpoint = {
@@ -82,11 +99,13 @@ export async function createEndpoint(options: Options) {
     pairing,
     newIdentity: async () => {
       identity = await newIdentity(options.dataDir);
+      direct?.stop();
       devices.removeAll();
       pairing.cancel();
       tunnel.reconnect(identity);
     },
     reconnect: () => tunnel.reconnect(),
+    closeDirect: () => direct?.closeAll(),
   };
 
   let closeControl: (() => void) | undefined;
@@ -112,7 +131,26 @@ export async function createEndpoint(options: Options) {
       clearInterval(watcher);
       tunnel.stop();
       requests.stop();
+      direct?.stop();
       closeControl?.();
     },
   };
+}
+
+/** The relay's STUN server, if it runs one (its info says), kept for an hour. */
+let stun: { relay: string; at: number; servers: string[] } | null = null;
+async function stunServers(relay: string): Promise<string[]> {
+  if (stun && stun.relay === relay && Date.now() - stun.at < 3_600_000) return stun.servers;
+  let servers: string[] = [];
+  try {
+    const response = await fetch(`${relayOrigin(relay)}/_relay/v1/info`, {
+      signal: AbortSignal.timeout(5000),
+    });
+    const info = (await response.json()) as { stun?: { port?: number } | null };
+    if (info.stun?.port) servers = [`stun:${new URL(relay).hostname}:${info.stun.port}`];
+  } catch {
+    // No STUN: the LAN still works.
+  }
+  stun = { relay, at: Date.now(), servers };
+  return servers;
 }

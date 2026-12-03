@@ -429,6 +429,11 @@ phone.
   --all`, `remote status` (the relay, the tunnel, and whether the relay's files are its
   release's), `remote identity --new` (a new key: every device pairs again), `remote off` (the
   devices are kept).
+- **Direct when it can be:** on the same Wi-Fi (or, with the relay's STUN, often through both
+  routers), the phone connects straight to the server over WebRTC, on UDP port 7391
+  (`LUMINOUS_MONEY_REMOTE_DIRECT_PORT`), and goes back through the relay by itself when that
+  goes. Open the port in the server's firewall, if it has one, for the LAN; `remote on
+  --no-direct` keeps everything relayed. `remote devices` says which way each device came last.
 - **A server with its own domain** doesn't need it: phones reach it there. `remote on` refuses one.
 - **The relay you choose is trusted with its code, not with your data:** it serves the page and
   the service worker that hold your phone's key, and sees which server and device each request is
@@ -478,6 +483,10 @@ docker compose -f compose.relay.yaml --env-file relay.env up -d
 
   (`$connection_upgrade` is the usual `map $http_upgrade $connection_upgrade { default upgrade;
   '' close; }` in `http`.)
+- **STUN** (UDP 3478, published by the compose file): instances and phones ask it their public
+  addresses, so WebRTC can find direct paths through their routers. Open the port in the
+  firewall; `LUMINOUS_MONEY_RELAY_STUN=off` runs without it (direct connections then work on a
+  LAN only). It answers binding requests and nothing else, limited per address.
 - **Upgrading:** change `LUMINOUS_MONEY_VERSION` in relay.env, then `docker compose -f
   compose.relay.yaml --env-file relay.env pull` and `up -d`. Instances reconnect by themselves,
   and phones take the new files in at a quiet moment.

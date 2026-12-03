@@ -46,6 +46,8 @@ services:
     image: ${LUMINOUS_MONEY_REGISTRY:-luminous-money}/relay:${LUMINOUS_MONEY_VERSION:-dev}
     environment:
       - APP_ENV=test
+      # Every pairing in the suite comes from the one browser container.
+      - LUMINOUS_MONEY_RELAY_CLAIMS_PER_MINUTE=1000
 
   remote:
     profiles: !reset []

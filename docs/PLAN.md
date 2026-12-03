@@ -78,8 +78,11 @@ Roughly in order; each is elaborated with Kael when it starts.
         as you go"): the protocol, the `remote` endpoint, the relay (its own compose file), the
         e2e suite through a real relay, `luminous-money remote …`, and the desktop's Remote
         access. Released as `v1.17.0`.
-  - [ ] **The public relay on Emmer** (`relay.luminous.money`, with Kael), and Kael's run.
-  - [ ] **Part two, direct** (steps 9 to 13): STUN, WebRTC data channels, switching.
+  - [x] **Part two, direct** (steps 9 to 12): STUN on the relay, WebRTC data channels to the
+        endpoint (node-datachannel), the connector, and switching both ways. Released as
+        `v1.18.0`.
+  - [ ] **The public relay on Emmer** (`relay.luminous.money`, with Kael), and Kael's runs
+        (steps 8 and 13).
 
 - [ ] **Funds B: Complex Fund Functionality** (Kael, 2026-11-02;
       [its plan](milestones/funds-b/PLAN.md)): everything else designed for funds, built in

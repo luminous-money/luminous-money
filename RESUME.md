@@ -4,7 +4,51 @@ Where We Left Off
 _Updated 2026-12-03._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-03): Remote access, part one (relayed), built; `v1.17.0`
+## Latest (2026-12-03, later): Remote access, part two (direct), built; `v1.18.0`
+
+Part two of [the plan](docs/milestones/remote-access/PLAN.md), the same day: the phone goes
+straight to its instance when it can (the same Wi-Fi, or through both routers), and back through
+the relay when that goes. The plan's "As built, part two" has the details.
+
+- **The relay:** a STUN server (`src/stun.ts`, binding requests only, limited per address; UDP
+  3478, `LUMINOUS_MONEY_RELAY_STUN`), named in `/_relay/v1/info`; `compose.relay.yaml` publishes
+  it.
+- **The endpoint:** `src/direct.ts`.
+  - `/_remote/direct` answers a phone's sealed offer, on node-datachannel's W3C polyfill, every
+    channel on one UDP port (`LUMINOUS_MONEY_REMOTE_DIRECT_PORT`, 7391;
+    `LUMINOUS_MONEY_REMOTE_DIRECT=off` for none).
+  - Each channel carries the tunnel's streams, for the device that set it up; one per device,
+    closed when idle 5 minutes or the device is removed.
+  - `DELETE /direct` on the control API closes them all; `remote status` shows them.
+- **The phone:** `web/connector.ts` (`/_relay/connector.js`), added to the app's page by the
+  service worker (the endcap's one edit in flight).
+  - It holds the channel (a Web Lock), signals through the worker, and acknowledges each request
+    at once.
+  - It tries again on network changes, when shown, and every minute (backing off to five).
+  - The worker sends non-page requests direct when it can; with no acknowledgement, or the
+    channel gone before the answer began, it resends through the relay (writes as the same
+    sealed bytes, reads sealed afresh).
+- **Fixes found on the way** (the endpoint's replay window):
+  - a resend's unread body was cancelled, which reset its answer (now read to its end);
+  - two copies arriving together could both run (an ID is now noted as soon as it's read);
+  - the relay ends a stream answered before its request was all sent.
+- **Servers and the desktop:**
+  - `luminous-money remote on --no-direct`;
+  - compose.yaml and env.example's direct keys;
+  - Settings → Remote access → More: "Connect directly…";
+  - the release checks node-datachannel loads on amd64 and arm64.
+- **Tests:** endpoint 17 (a Node phone on node-datachannel over a real channel; a resend, and a
+  copy arriving meanwhile, done once), relay 13 (STUN), and the browser suite's remote spec, 5:
+  direct by itself, then the channel closed and the page carrying on through the relay. That spec
+  passed four runs in a row. `pnpm test` passed; `pnpm e2e`: API 123 of 123, browser 160 of 161
+  (`review.spec`'s "a chosen account's name can be edited into a new account's" failed once and
+  passed alone on the rerun, with the remote spec again: a flake not seen before), and the
+  command's test.
+
+**Next:** with Kael, the relay on Emmer (below), then Kael's runs: relayed away from home, and
+direct at home. Emmer's own Luminous Money stays as it is.
+
+## Before that (2026-12-03): Remote access, part one (relayed), built; `v1.17.0`
 
 Kael: "Go ahead and build it and publish the releases as you go. Remember we need to build the
 actual relay server as well. When you've tested it, we can stand it up on emmer." Part one, the
@@ -64,7 +108,7 @@ the reasons.
 
 **Next:** with Kael, stand the relay up on Emmer.
 
-- Make the `remote` and `relay` packages public on ghcr.io.
+- The `remote` and `relay` images were public from the start (anonymous pulls work).
 - Add DNS for `relay.luminous.money`, and an nginx server block (docs/deploying.md has one).
 - Install `compose.relay.yaml` with `LUMINOUS_MONEY_RELAY_URL=https://relay.luminous.money`.
 - Kael's run: the desktop or a server, `remote on`, pair a phone.

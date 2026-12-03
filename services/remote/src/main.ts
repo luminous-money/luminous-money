@@ -14,6 +14,7 @@ const endpoint =
         gateway: config.gateway,
         version: config.version,
         releases: config.releases,
+        direct: config.direct === "on" ? config.directPort : null,
       })
     : null;
 await endpoint?.start();

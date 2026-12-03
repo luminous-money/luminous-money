@@ -30,6 +30,9 @@ const configDef = {
   ),
   /** The relay: Kael's public one unless another is chosen. */
   relay: configValue("LUMINOUS_MONEY_REMOTE_RELAY", "str", "https://relay.luminous.money"),
+  /** Direct channels (WebRTC): on, or off (relayed only); and the UDP port they share. */
+  direct: configValue("LUMINOUS_MONEY_REMOTE_DIRECT", "str", "on", Validators.oneOf(["on", "off"])),
+  directPort: configValue("LUMINOUS_MONEY_REMOTE_DIRECT_PORT", "num", 7391),
   /** Where opened requests go: the gateway's plain HTTP entry point, as a browser's would. */
   gateway: configValue("LUMINOUS_MONEY_REMOTE_GATEWAY", "str", "http://127.0.0.1:8080"),
   version: configValue("LUMINOUS_MONEY_VERSION", "str", "dev"),

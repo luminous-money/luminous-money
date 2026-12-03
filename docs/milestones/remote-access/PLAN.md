@@ -1,22 +1,24 @@
 Remote access: plan
 ==================================================================================================
 
-> **Status: part one (relayed) built and released as `v1.17.0` (2026-12-03); the public relay on
-> Emmer next, with Kael; then part two (direct).** [As built](#as-built-part-one-relayed-2026-12-02-and-03)
-> says what changed and what's untried. Planned 2026-12-01, revised with Kael 2026-12-02. An instance (the
-> desktop app, or a server deployment such as a Raspberry Pi at home) is reached from a phone
-> anywhere. The phone connects directly when it can (the same Wi-Fi, or a path through the
-> routers) and through a relay when it can't, switching by itself as Syncthing does. The relay is
-> trusted to serve the app's loader honestly, and everything it carries is sealed between the
-> phone and the instance. The encryption is an endcap: the app doesn't change, and an instance
-> without remote access never runs it.
+> **Status: built, both parts (2026-12-03):** relayed, released as `v1.17.0`, and direct, released
+> as `v1.18.0`. The public relay on Emmer is next, with Kael, then Kael's run (steps 8 and 13).
+> [As built](#as-built-part-one-relayed-2026-12-02-and-03) says what changed and what's untried,
+> [part two's](#as-built-part-two-direct-2026-12-03) likewise.
+>
+> An instance (the desktop app, or a server deployment such as a Raspberry Pi at home) is reached
+> from a phone anywhere. The phone connects directly when it can (the same Wi-Fi, or a path
+> through the routers) and through a relay when it can't, switching by itself as Syncthing does.
+> The relay is trusted to serve the app's loader honestly, and everything it carries is sealed
+> between the phone and the instance. The encryption is an endcap: the app doesn't change, and an
+> instance without remote access never runs it.
 >
 > The first draft passed TLS through to a subdomain per desktop. Kael set it aside (it's at the
 > [end](#the-first-draft-set-aside)). Kael's decisions are [below](#kaels-decisions-2026-12-02);
 > [Calls to review](#calls-to-review) lists what Claude decided without asking, calls 15 to 19
-> being the defaults Claude took when Kael said "continue" without picking. The
-> [open questions](#open-questions) are about the public relay and wait for step 7. Kael approved
-> the calls on 2026-12-02 ("all of your decisions sound good").
+> being the defaults Claude took when Kael said "continue" without picking. Kael approved the
+> calls on 2026-12-02 ("all of your decisions sound good"). The [open questions](#open-questions)
+> were answered when the build started (2026-12-03): the public relay runs on Emmer.
 >
 > **[The overview](overview.html)** (open it in a browser) explains it in pictures.
 
@@ -900,16 +902,16 @@ Two parts, each released when it's done: relayed first, then direct (call 19).
 
 **Part two: direct.**
 
-9. [ ] **STUN on the relay** (on in `compose.relay.yaml`, `off` possible).
-10. [ ] **The endpoint's direct channels:** `node-datachannel`, the UDP port, `/_remote/direct`,
+9. [x] **STUN on the relay** (on in `compose.relay.yaml`, `off` possible).
+10. [x] **The endpoint's direct channels:** `node-datachannel`, the UDP port, `/_remote/direct`,
     streams on the channel, paths in `devices.json` and the status; host networking on a server;
     the desktop's and the command's direct settings.
-11. [ ] **The connector and switching:**
+11. [x] **The connector and switching:**
     - the connector (`/_relay/connector.js`, its Web Lock, the `MessageChannel` bridge);
     - its tag added to the app's HTML by the service worker;
     - the service worker's choice of path, the 3 s fallback, resending, and trying again;
     - the connector's hash in `relay-web.sha256` and the relay watch.
-12. [ ] **The e2e suite's direct cases,** and the release.
+12. [x] **The e2e suite's direct cases,** and the release (`v1.18.0`).
 13. [ ] **Kael's run, direct:**
     - at home (direct, and the path shown in Settings or `remote devices`);
     - walking out of the Wi-Fi mid-use (relayed, nothing lost) and back in (direct again);
@@ -1099,11 +1101,62 @@ Kael. What building changed from the plan:
 
 **Before Kael's run:**
 
-- make the new `remote` and `relay` images public on ghcr.io (each package's settings, once, as
-  the first five were);
 - point `relay.luminous.money` at Emmer;
 - give it an nginx server block (docs/deploying.md, "Running a relay");
 - start it with `compose.relay.yaml`.
+
+## As built, part two: direct (2026-12-03)
+
+Steps 9 to 12, built the same day and released as `v1.18.0`. What building changed or settled:
+
+- **The endpoint uses node-datachannel's W3C polyfill** (`RTCPeerConnection`), the browser's own
+  API, with libdatachannel's options passed through (`enableIceUdpMux`, one port). Its binaries
+  are optional per-platform packages with OpenSSL built in, so the slim image needs nothing more;
+  the release checks they load on amd64 and arm64, as it does sharp.
+- **Its own paths are its own:** any `/_remote/…` it doesn't have is answered 404 by the endpoint,
+  never sent to the gateway (with direct channels off, `/_remote/direct` is one).
+- **`DELETE /direct`** on the endpoint's control API closes every channel (phones carry on through
+  the relay): what the browser suite uses to stand for leaving the Wi-Fi.
+- **The service worker's path:**
+  - pages (navigations) always go through the relay, so a reload never waits on a page that's
+    going away;
+  - other requests go direct when a page's connector holds a channel;
+  - that page acknowledges each request at once, and with no acknowledgement in a second the
+    worker takes the channel for gone;
+  - when the channel goes before a request's answer begins, the request goes through the relay:
+    a write as the same sealed bytes, a read sealed afresh.
+- **Two fixes the browser suite found,** both in the endpoint's replay window:
+  - **A write's resend was reset.** When a write's resend arrived, the endpoint cancelled its
+    unread body, and cancelling a stream's reading side resets the whole stream (mux.ts), answer
+    and all. A request answered without being read is now read to its end and let go. The relay
+    likewise ends a stream whose answer finished before its request was all sent.
+  - **Two copies could both run.** A request's ID was noted only after it was opened, so two
+    copies arriving together both ran. It's noted as soon as it's read (and let go if the request
+    doesn't open).
+- **The test stack's relay allows more claims a minute:** every pairing in the suite comes from
+  one browser container, and the default (10) refused one.
+
+**Tested:**
+
+- **The endpoint:** 17 tests, four new. A Node phone on node-datachannel opens a channel through
+  the relay's sealed signaling and sends over it. A write resent through the relay after its
+  channel went is done once; so is one resent while the first still runs. A channel is refused
+  when direct is off.
+- **The relay:** 13 tests, STUN's binding response among them.
+- **A browser** (`remote.spec.ts`, now 5):
+  - on the suite's one network the app goes direct by itself;
+  - sign-up and setup over the channel, the device's path direct;
+  - the channel closed and the app carrying on in the same page, through the relay;
+  - the device's path relayed again.
+
+  Run four times in a row, all passing.
+
+**Not tried yet:** the same as part one, and:
+
+- a phone on a real Wi-Fi, and through real routers with STUN;
+- Chrome's local network prompt;
+- macOS's firewall prompt;
+- a phone freezing the connector's page in the background.
 
 ## The first draft, set aside
 

@@ -40,14 +40,19 @@ jobs:
           registry="ghcr.io/${GITHUB_REPOSITORY,,}"
           REGISTRY="$registry" VERSION="$version" SOURCE="https://github.com/$GITHUB_REPOSITORY" \
             docker buildx bake release
-      # Each architecture's app loads its native modules (sharp), before anything points at
-      # this release: 0.1.7's arm64 image had only x64's and crash-looped on a Pi.
+      # Each architecture's app loads its native modules (sharp, and remote's node-datachannel),
+      # before anything points at this release: 0.1.7's arm64 image had only x64's and
+      # crash-looped on a Pi.
       - name: Check both architectures
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}/app:${GITHUB_REF_NAME#v}"
+          remote="ghcr.io/${GITHUB_REPOSITORY,,}/remote:${GITHUB_REF_NAME#v}"
           for arch in amd64 arm64; do
             docker run --rm --platform "linux/$arch" --entrypoint node "$image" \
               -e "require('sharp'); console.log('linux/$arch: sharp loads')"
+            # Remote access's direct channels (libdatachannel), on a Pi as on a PC.
+            docker run --rm --platform "linux/$arch" --entrypoint node "$remote" \
+              -e "import('node-datachannel').then(() => console.log('linux/$arch: node-datachannel loads'))"
           done
       - name: Latest
         run: |

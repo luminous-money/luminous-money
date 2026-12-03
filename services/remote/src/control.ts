@@ -19,6 +19,8 @@ export interface Endpoint {
   pairing: Pairing;
   newIdentity: () => Promise<void>;
   reconnect: () => void;
+  /** Close the direct channels (phones carry on through the relay). */
+  closeDirect: () => void;
 }
 
 export function controlApp(endpoint: Endpoint): Hono {
@@ -73,6 +75,10 @@ export function controlApp(endpoint: Endpoint): Hono {
   app.post("/identity", async (c) => {
     await endpoint.newIdentity();
     return c.json(endpoint.status() as object);
+  });
+  app.delete("/direct", (c) => {
+    endpoint.closeDirect();
+    return c.body(null, 204);
   });
   app.post("/reconnect", (c) => {
     endpoint.reconnect();

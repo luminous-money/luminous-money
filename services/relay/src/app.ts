@@ -27,6 +27,8 @@ import type { WebFile } from "./web.js";
 export type RelayOptions = {
   /** Its public origin. */
   origin: string;
+  /** Its STUN server's port, if it runs one. */
+  stun: number | null;
   version: string;
   abuseContact: string;
   trustedProxies: string[];
@@ -94,7 +96,7 @@ export function relayApp(tunnels: Tunnels, options: RelayOptions): Hono<Env> {
         bytes_per_second: limits.bytesPerSecond,
         requests_in_flight: limits.requestsInFlight,
       },
-      stun: null,
+      stun: options.stun ? { port: options.stun } : null,
     })
   );
 
@@ -160,10 +162,13 @@ export function relayApp(tunnels: Tunnels, options: RelayOptions): Hono<Env> {
     }
     tunnel.inFlight++;
     let finished = false;
+    let sent = false;
     const finish = () => {
       if (finished) return;
       finished = true;
       tunnel.inFlight--;
+      // Answered before the request was all sent (refused): the rest isn't wanted.
+      if (!sent) stream.reset();
     };
 
     // The phone's sealed request, down the tunnel as it comes.
@@ -181,6 +186,7 @@ export function relayApp(tunnels: Tunnels, options: RelayOptions): Hono<Env> {
           await writer.write(value);
         }
         await writer.close();
+        sent = true;
       } catch {
         stream.reset();
         await reader.cancel().catch(() => undefined);

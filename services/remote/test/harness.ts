@@ -9,10 +9,13 @@ import { createServer as netServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { RTCPeerConnection } from "node-datachannel/polyfill";
+
 import {
   fromB64url,
   importRoot,
   makeClaim,
+  Mux,
   openResponse,
   sealRequest,
   type Answer,
@@ -33,6 +36,7 @@ export const LIMITS = {
   requestsPerSecond: 1000,
   claimsPerMinute: 100,
   pairingsPerHour: 100,
+  stunPerSecond: 100,
 };
 
 export function freePort(): Promise<number> {
@@ -79,6 +83,7 @@ export async function startRelay(port: number) {
     port,
     host: "127.0.0.1",
     origin: `http://127.0.0.1:${port}`,
+    stun: null,
     version: "1.0.0-test",
     abuseContact: "",
     trustedProxies: [],
@@ -88,7 +93,7 @@ export async function startRelay(port: number) {
   });
 }
 
-export async function world(handler?: GatewayHandler) {
+export async function world(handler?: GatewayHandler, options: { direct?: number } = {}) {
   const port = await freePort();
   let relay = await startRelay(port);
   const relayUrl = `http://127.0.0.1:${port}`;
@@ -101,6 +106,7 @@ export async function world(handler?: GatewayHandler) {
     version: "1.17.0-test",
     releases: "http://127.0.0.1:9/none",
     watch: false,
+    direct: options.direct ?? null,
   });
   await endpoint.start();
   await until(() => endpoint.status().tunnel === "connected");
@@ -184,6 +190,52 @@ export class Phone {
     );
     if (!carried.ok) return { relay: carried.status, said: await carried.json() } as const;
     return { opened: await openResponse(this.root, this.context, sealed.r, carried.body!) };
+  }
+
+  private channel?: { pc: RTCPeerConnection; dc: RTCDataChannel; mux: Mux };
+
+  /** A direct channel to the endpoint, its offer and answer sealed through the relay. */
+  async direct(): Promise<void> {
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    const dc = pc.createDataChannel("lm-remote");
+    dc.binaryType = "arraybuffer";
+    await pc.setLocalDescription(await pc.createOffer());
+    await new Promise<void>((resolve) => {
+      if (pc.iceGatheringState === "complete") return resolve();
+      pc.onicegatheringstatechange = () => pc.iceGatheringState === "complete" && resolve();
+      setTimeout(resolve, 2000);
+    });
+    const answered = await this.request(
+      "POST",
+      "/_remote/direct",
+      JSON.stringify({ type: "offer", sdp: pc.localDescription!.sdp }),
+      [["content-type", "application/json"]]
+    );
+    if (answered.status !== 200) throw new Error(`no answer: ${answered.status} ${answered.text}`);
+    await pc.setRemoteDescription(JSON.parse(answered.text));
+    await new Promise<void>((resolve, reject) => {
+      dc.onopen = () => resolve();
+      setTimeout(() => reject(new Error("the channel didn't open")), 10_000);
+    });
+    const mux = new Mux((frame) => dc.send(frame as Uint8Array<ArrayBuffer>));
+    dc.onmessage = (event) => mux.receive(new Uint8Array(event.data as ArrayBuffer));
+    this.channel = { pc, dc, mux };
+  }
+
+  /** Carry sealed bytes over the direct channel. */
+  async sendDirect(sealed: { r: Uint8Array; bytes: Uint8Array }) {
+    const stream = this.channel!.mux.open({});
+    const writer = stream.writable.getWriter();
+    await writer.write(sealed.bytes);
+    await writer.close();
+    return { opened: await openResponse(this.root, this.context, sealed.r, stream.readable) };
+  }
+
+  closeDirect(): void {
+    this.channel?.mux.close();
+    this.channel?.dc.close();
+    this.channel?.pc.close();
+    this.channel = undefined;
   }
 
   /** Seal and send; the answer's status, headers and text. */

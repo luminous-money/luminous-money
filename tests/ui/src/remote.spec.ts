@@ -117,7 +117,9 @@ test("a phone pairs with a code, and the app comes through the relay, sealed", a
 
   expect(plain).toEqual([]);
   const devices = await control<Device[]>("GET", "/devices");
-  expect(devices.at(-1)).toMatchObject({ name: "Chrome on Android", path: "relayed" });
+  // Relayed, or (on this suite's one network) direct once the connector's channel opened.
+  expect(devices.at(-1)).toMatchObject({ name: "Chrome on Android" });
+  expect(["relayed", "direct"]).toContain(devices.at(-1)!.path);
 });
 
 test("the app's own service worker is the relay's, naming the instance's version", async ({
@@ -166,4 +168,38 @@ test("a removed device is told so, and lands on the loader", async ({ page }) =>
   await control("DELETE", `/devices/${device.id}`, { updated_at: device.updated_at });
   await page.reload();
   await expect(page.getByRole("heading", { name: "This browser isn't paired yet" })).toBeVisible();
+});
+
+test("on the same network the app goes direct, and back through the relay when that goes", async ({
+  page,
+}) => {
+  await pairWithLink(page, await newCode());
+  await page.getByRole("link", { name: "Open Luminous Money" }).click();
+  // The connector (added to the app's page by the service worker) opens a channel by itself.
+  await expect
+    .poll(async () => (await control<{ direct: { open: number } }>("GET", "/status")).direct.open, {
+      timeout: 20_000,
+    })
+    .toBeGreaterThan(0);
+
+  await signUp(page);
+  await page.getByRole("textbox", { name: "Name your books" }).fill("Direct");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("combobox", { name: "Account" }).fill("Assets:Bank:Checking");
+  await page.getByRole("button", { name: "Finish setup" }).click();
+  await expect(page.getByRole("heading", { name: "Direct", exact: true })).toBeVisible();
+  expect((await control<Device[]>("GET", "/devices")).at(-1)!.path).toBe("direct");
+
+  // The channel goes (the phone left the Wi-Fi): the app carries on through the relay.
+  await control("DELETE", "/direct");
+  // Within the page (a new page's connector would open a channel again at once).
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Manage books" })
+    .click();
+  await page.getByRole("textbox", { name: "New book's name" }).fill("After the channel");
+  await page.getByRole("button", { name: "Create book" }).click();
+  await expect(page.getByRole("heading", { name: "After the channel", exact: true })).toBeVisible();
+  expect((await control<Device[]>("GET", "/devices")).at(-1)!.path).toBe("relayed");
 });

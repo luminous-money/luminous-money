@@ -58,14 +58,142 @@ self.addEventListener("install", () => {
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener("message", (event) => {
-  const type = (event.data as { type?: string } | null)?.type;
-  if (type === "SKIP_WAITING") void self.skipWaiting();
-  if (type === "pairing-changed") {
+  const data = (event.data ?? {}) as { type?: string; sdp?: string };
+  if (data.type === "SKIP_WAITING") void self.skipWaiting();
+  if (data.type === "pairing-changed") {
     pairing = null;
     jar = null;
+    dropDirect();
     event.waitUntil(caches.delete(CACHE));
   }
+  // The connector (connector.ts): its offer, sealed through the relay; its channel, ready or lost.
+  if (data.type === "direct-offer" && event.ports[0])
+    event.waitUntil(signal(String(data.sdp ?? ""), event.ports[0]));
+  if (data.type === "direct-ready" && event.ports[0]) useDirect(event.ports[0]);
+  if (data.type === "direct-down") dropDirect();
 });
+
+// --- The direct path (docs/milestones/remote-access/PLAN.md, "Two paths") -------------------
+
+type Waiting = {
+  got: boolean;
+  started: boolean;
+  chunk: (bytes: Uint8Array) => void;
+  end: () => void;
+  fail: (error: Error) => void;
+};
+
+/** The port to the page whose connector holds a direct channel, if one does. */
+let direct: MessagePort | null = null;
+const waiting = new Map<number, Waiting>();
+let nextId = 1;
+let greeted = false;
+
+function useDirect(port: MessagePort): void {
+  dropDirect();
+  direct = port;
+  port.onmessage = (event) => {
+    const { id, got, chunk, end, error } = event.data as {
+      id: number;
+      got?: boolean;
+      chunk?: ArrayBuffer;
+      end?: boolean;
+      error?: string;
+    };
+    const one = waiting.get(id);
+    if (!one) return;
+    if (got) one.got = true;
+    if (chunk) one.chunk(new Uint8Array(chunk));
+    if (end) one.end();
+    if (error) one.fail(new Error(error));
+  };
+}
+
+/** The channel's gone: what hasn't started answering goes through the relay instead. */
+function dropDirect(): void {
+  direct?.close();
+  direct = null;
+  for (const one of [...waiting.values()]) one.fail(new Error("the direct channel went"));
+}
+
+/** A sealed request over the direct channel: its answer as it comes, or an error before the
+ * first byte (no page holding the channel answered, or the channel went), to send it again
+ * through the relay. */
+function carryDirect(bytes: Uint8Array): Promise<ReadableStream<Uint8Array>> {
+  const port = direct!;
+  const id = nextId++;
+  return new Promise((resolve, reject) => {
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start: (c) => {
+        controller = c;
+      },
+    });
+    const one: Waiting = {
+      got: false,
+      started: false,
+      chunk: (chunk) => {
+        if (!one.started) {
+          one.started = true;
+          resolve(body);
+        }
+        controller.enqueue(chunk);
+      },
+      end: () => {
+        waiting.delete(id);
+        if (!one.started) {
+          one.started = true;
+          resolve(body);
+        }
+        controller.close();
+      },
+      fail: (error) => {
+        waiting.delete(id);
+        if (one.started) controller.error(error);
+        else reject(error);
+      },
+    };
+    waiting.set(id, one);
+    // The page holding the channel says it has the request at once; if it doesn't, it's gone.
+    setTimeout(() => {
+      if (!one.got && waiting.get(id) === one) {
+        if (direct === port) dropDirect();
+        else one.fail(new Error("no answer from the direct channel's page"));
+      }
+    }, 1000);
+    port.postMessage({ id, bytes: bytes.slice().buffer });
+  });
+}
+
+/** The connector's offer, as a sealed request through the relay, and the instance's answer. */
+async function signal(sdp: string, reply: MessagePort): Promise<void> {
+  const own = await paired();
+  if (!own) return reply.postMessage({ error: "not paired" });
+  try {
+    const url = new URL("/_remote/direct", self.location.origin);
+    const response = await relayed(
+      own,
+      new Request(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ type: "offer", sdp }),
+      }),
+      url,
+      false
+    );
+    reply.postMessage(response.ok ? await response.json() : { error: String(response.status) });
+  } catch (error) {
+    reply.postMessage({ error: String(error) });
+  }
+}
+
+/** The connector's page, after this worker restarted (and forgot the channel), says it again. */
+async function greet(): Promise<void> {
+  if (greeted) return;
+  greeted = true;
+  for (const client of await self.clients.matchAll({ type: "window" }))
+    client.postMessage({ type: "direct-hello" });
+}
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
@@ -73,6 +201,7 @@ self.addEventListener("fetch", (event) => {
   // share-target.js answers this one.
   if (event.request.method === "POST" && url.pathname === "/ui/share-receipt") return;
   event.respondWith(answer(event));
+  event.waitUntil(greet());
 });
 
 const json = (status: number, value: unknown) =>
@@ -99,7 +228,8 @@ async function answer(event: FetchEvent): Promise<Response> {
     if (hit) return hit;
   }
   try {
-    const response = await relayed(own, request, url);
+    let response = await relayed(own, request, url, !navigate);
+    if (navigate && app) response = await withConnector(response);
     if (app && request.method === "GET" && response.status === 200) {
       if (navigate) event.waitUntil(keepShell(cache, response.clone()));
       else event.waitUntil(cache.put(request, response.clone()));
@@ -115,8 +245,19 @@ async function answer(event: FetchEvent): Promise<Response> {
   }
 }
 
-/** Sealed to the instance through the relay, and its answer opened. */
-async function relayed(own: Pairing, request: Request, url: URL): Promise<Response> {
+/**
+ * Sealed to the instance, and its answer opened: over the direct channel when there's one (and
+ * `mayGoDirect`: not for a page, which mustn't wait on a page that's going away), else through the
+ * relay. A request whose direct path failed before its answer began goes through the relay: a
+ * write as the same sealed bytes (the instance keeps its answer, so it's done once), a read
+ * sealed afresh.
+ */
+async function relayed(
+  own: Pairing,
+  request: Request,
+  url: URL,
+  mayGoDirect: boolean
+): Promise<Response> {
   const jarNow = await cookies();
   const headers: Header[] = [];
   request.headers.forEach((value, name) => {
@@ -129,30 +270,43 @@ async function relayed(own: Pairing, request: Request, url: URL): Promise<Respon
   if (write) headers.push(["content-length", String(body!.byteLength)]);
 
   const context: Context = { instanceId: own.instance_id, deviceId: own.device_id };
-  const { r, bytes } = await sealRequest(
-    own.root,
-    context,
-    {
-      method: request.method,
-      url: url.pathname + url.search,
-      headers,
-      sent_at: new Date().toISOString(),
-    },
-    body
-  );
-  const carried = await fetch(`/_relay/v1/instances/${own.instance_id}/requests`, {
-    method: "POST",
-    body: bytes as Uint8Array<ArrayBuffer>,
-    headers: { "content-type": "application/octet-stream", "x-relay-device": own.device_id },
-    cache: "no-store",
-  });
-  if (!carried.ok || !carried.body) {
-    // The relay's own word (the instance offline, too many requests): passed on as is.
-    const said = (await carried.json().catch(() => ({}))) as { code?: string; detail?: string };
-    return json(carried.status, said);
+  const seal = () =>
+    sealRequest(
+      own.root,
+      context,
+      {
+        method: request.method,
+        url: url.pathname + url.search,
+        headers,
+        sent_at: new Date().toISOString(),
+      },
+      body
+    );
+  let sealed = await seal();
+  let answer: ReadableStream<Uint8Array> | null = null;
+  if (mayGoDirect && direct) {
+    try {
+      answer = await carryDirect(sealed.bytes);
+    } catch {
+      if (!write) sealed = await seal();
+    }
+  }
+  if (!answer) {
+    const carried = await fetch(`/_relay/v1/instances/${own.instance_id}/requests`, {
+      method: "POST",
+      body: sealed.bytes as Uint8Array<ArrayBuffer>,
+      headers: { "content-type": "application/octet-stream", "x-relay-device": own.device_id },
+      cache: "no-store",
+    });
+    if (!carried.ok || !carried.body) {
+      // The relay's own word (the instance offline, too many requests): passed on as is.
+      const said = (await carried.json().catch(() => ({}))) as { code?: string; detail?: string };
+      return json(carried.status, said);
+    }
+    answer = carried.body;
   }
 
-  const opened = await openResponse(own.root, context, r, carried.body);
+  const opened = await openResponse(own.root, context, sealed.r, answer);
   if (opened.kind === "refused") {
     if (opened.code === "device_unknown") {
       await unpair();
@@ -180,6 +334,20 @@ async function relayed(own: Pairing, request: Request, url: URL): Promise<Respon
     return new Response(null, { status, headers: out });
   }
   return new Response(opened.body, { status, headers: out });
+}
+
+/** The app's page, with the connector added (one script tag, before </head>): the endcap's one
+ * edit in flight, as only a page can hold a direct channel. */
+async function withConnector(response: Response): Promise<Response> {
+  if (response.status !== 200 || !response.headers.get("content-type")?.includes("text/html"))
+    return response;
+  const html = await response.text();
+  const headers = new Headers(response.headers);
+  headers.delete("content-length");
+  return new Response(
+    html.replace("</head>", '<script type="module" src="/_relay/connector.js"></script></head>'),
+    { status: response.status, headers }
+  );
 }
 
 /** The app's shell, kept for offline; the hashed files it no longer names are let go. */

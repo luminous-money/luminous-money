@@ -211,6 +211,7 @@ async function showRemote() {
     $("remote-relay").value = read.values.LUMINOUS_MONEY_REMOTE_RELAY;
   if (document.activeElement !== $("remote-relay-on"))
     $("remote-relay-on").value = read.values.LUMINOUS_MONEY_REMOTE_RELAY;
+  $("remote-direct").checked = read.values.LUMINOUS_MONEY_REMOTE_DIRECT !== "off";
   if (!on) return;
   const status = (await host("GET", "/status")).remote;
   const relay = status.relay ?? (read.values.LUMINOUS_MONEY_REMOTE_RELAY || "the relay");
@@ -370,6 +371,11 @@ function remoteMode() {
     } catch (error) {
       say("remote-error", error.message);
     }
+    await showRemote();
+  });
+  $("remote-direct").addEventListener("change", async () => {
+    const changes = { LUMINOUS_MONEY_REMOTE_DIRECT: $("remote-direct").checked ? "on" : "off" };
+    await save(changes, "remote-error");
     await showRemote();
   });
   $("remote-pair").addEventListener("click", () => void pairDevice());

@@ -2578,7 +2578,11 @@ await Kael's review), with the reasons:
   resent through the relay when it fails; the endpoint keeps writes' answers by request ID, so a
   resent write is never done twice. Mixed content and the lack of a LAN certificate rule out
   plain requests to the instance; WebTransport has no Node server yet; Plex-style LAN names bring
-  back per-instance DNS and trip routers' rebinding protection.
+  back per-instance DNS and trip routers' rebinding protection. As built (`v1.18.0`): pages
+  always go through the relay (a reload mustn't wait on a page that's going away); the page
+  holding the channel acknowledges each request at once, so a page that's gone is noticed in a
+  second; the endpoint notes a request's ID as soon as it reads it and reads a request it
+  doesn't need to its end (cancelling a stream's reading side would end its answer too).
 - **Pairing: a 256-bit secret in the QR code's fragment** (never sent to a server; Kael approved
   it over a typed phrase, which as the key would be crackable offline by the relay that records
   the traffic). It authenticates an X25519 exchange, so each device gets a key of its own, kept

@@ -108,8 +108,16 @@ export class Requests {
     origin: Origin
   ): Promise<void> {
     const reader = new ByteReader(input);
-    const refuse = (status: number, code: string, detail?: string) =>
-      streamOf(plainRefusal(status, code, detail)).pipeTo(output);
+    // A request answered without reading it (refused, or a repeat) is still read to its end, and
+    // let go: cancelling a stream's reading side would end its answer too (mux.ts).
+    const drain = () =>
+      void (async () => {
+        while (await reader.next().catch(() => null));
+      })();
+    const refuse = (status: number, code: string, detail?: string) => {
+      drain();
+      return streamOf(plainRefusal(status, code, detail)).pipeTo(output);
+    };
 
     const { version, r } = await readRequestStart(reader);
     if (version !== SEAL_VERSION)
@@ -122,22 +130,15 @@ export class Requests {
 
     const repeat = this.seen.get(id);
     if (repeat) {
-      await reader.cancel();
       const kept = await repeat.done;
-      if (kept) return streamOf(kept).pipeTo(output);
+      if (kept) {
+        drain();
+        return streamOf(kept).pipeTo(output);
+      }
       return refuse(409, "replayed", "this request was made already");
     }
 
-    let head: RequestHead;
-    let body: ReadableStream<Uint8Array>;
-    try {
-      ({ head, body } = await openRequest(key, context, r, reader));
-    } catch {
-      // Not sealed by this device (or not whole): nothing it could read, so nothing sealed.
-      return refuse(400, "unsealed", "this request wasn't sealed by this device");
-    }
-    this.devices.used(origin.device, origin.path, origin.address);
-
+    // Noted at once, so a copy arriving meanwhile (resent on another path) waits for this one.
     let settle!: (kept: Uint8Array | null) => void;
     const entry: Seen = {
       at: Date.now(),
@@ -146,15 +147,34 @@ export class Requests {
     };
     this.seen.set(id, entry);
 
+    let head: RequestHead;
+    let body: ReadableStream<Uint8Array>;
+    try {
+      ({ head, body } = await openRequest(key, context, r, reader));
+    } catch {
+      // Not sealed by this device (or not whole): nothing it could read, so nothing sealed, and
+      // nothing noted (the real one may yet come).
+      if (this.seen.get(id) === entry) this.seen.delete(id);
+      settle(null);
+      return refuse(400, "unsealed", "this request wasn't sealed by this device");
+    }
+    this.devices.used(origin.device, origin.path, origin.address);
+
     let answer: {
       status: number;
       headers: Header[];
       body: ReadableStream<Uint8Array> | Uint8Array;
     };
     const skew = Math.abs(Date.now() - Date.parse(head.sent_at));
-    const own = this.own[head.url.split("?")[0]!];
+    const path = head.url.split("?")[0]!;
+    // The endpoint's own paths are never the gateway's: one it doesn't have is answered 404.
+    const own =
+      this.own[path] ??
+      (path.startsWith("/_remote/")
+        ? async () => json(404, { detail: "not here (direct connections may be off)" })
+        : undefined);
     if (!(skew <= SKEW_MS)) {
-      await body.cancel().catch(() => undefined);
+      drain();
       answer = json(400, {
         detail: "This device's clock is more than five minutes off: set it right and try again.",
       });

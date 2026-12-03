@@ -39,8 +39,10 @@ Linux (x64, an AppImage) and macOS (Apple silicon, a dmg); no Windows yet.
   with a key only they share: the relay passes it along and can't read it. Settings lists each
   device (how it's connected, when it was last used) with Rename and Remove; the tray says whether
   the relay's reached. It's the `remote` service, run only while it's on, keeping its key and the
-  devices in `data/remote` (which backups take along). Nothing listens on the network for it: it
-  connects out. ([The plan](../../docs/milestones/remote-access/PLAN.md) has the design.)
+  devices in `data/remote` (which backups take along). It connects out to the relay; on the same
+  Wi-Fi the phone connects straight to it instead (WebRTC, on UDP port 7391, which macOS's firewall
+  may ask about), and back through the relay when that goes (Settings → Remote access → More
+  turns direct connections off). ([The plan](../../docs/milestones/remote-access/PLAN.md) has the design.)
 
 ## How it runs
 

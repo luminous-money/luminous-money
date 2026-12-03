@@ -112,6 +112,22 @@ describe("a sealed request through the relay", () => {
     expect(w.gateway.seen).toHaveLength(1);
   });
 
+  it("answers a write's repeat that comes while the first still runs, once it's done", async () => {
+    let runs = 0;
+    const { phone } = await paired(async (_seen, response) => {
+      runs++;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      response.end(`run ${runs}`);
+    });
+    const sealed = await phone.seal("POST", "/api/app/v1/books", "x".repeat(200_000));
+    const [first, second] = await Promise.all([phone.send(sealed), phone.send(sealed)]);
+    const text = async (result: Awaited<ReturnType<Phone["send"]>>) =>
+      result.opened?.kind === "sealed" ? new Response(result.opened.body).text() : null;
+    expect(await text(first)).toBe("run 1");
+    expect(await text(second)).toBe("run 1");
+    expect(runs).toBe(1);
+  });
+
   it("refuses a repeated read (the phone seals a read afresh)", async () => {
     const { phone } = await paired();
     const sealed = await phone.seal("GET", "/api/app/v1/books");
@@ -198,5 +214,51 @@ describe("a new identity", () => {
     expect(w.endpoint.devices.list()).toHaveLength(0);
     const old = await phone.request("GET", "/");
     expect(old.status).toBe(503); // nobody's at the old ID any more
+  });
+});
+
+describe("a direct channel", () => {
+  const text = async (result: { opened?: Awaited<ReturnType<Phone["sendDirect"]>>["opened"] }) =>
+    result.opened?.kind === "sealed" ? new Response(result.opened.body).text() : null;
+
+  it("is set up through the relay, sealed, and carries sealed requests straight to the endpoint", async () => {
+    current = await world(undefined, { direct: 0 });
+    const phone = new Phone(current.relayUrl);
+    expect((await phone.claim((await current.endpoint.pairing.start()).link!)).status).toBe(200);
+    await phone.direct();
+    const result = await phone.sendDirect(await phone.seal("GET", "/api/app/v1/books"));
+    expect(JSON.parse((await text(result))!).url).toBe("/api/app/v1/books");
+    expect(current.endpoint.devices.list()[0]!.path).toBe("direct");
+    expect(current.endpoint.status().direct).toMatchObject({ open: 1 });
+    phone.closeDirect();
+  });
+
+  it("does a write once when it's resent through the relay after the channel failed", async () => {
+    let runs = 0;
+    current = await world(
+      (_seen, response) => {
+        runs++;
+        response.end(`run ${runs}`);
+      },
+      { direct: 0 }
+    );
+    const phone = new Phone(current.relayUrl);
+    await phone.claim((await current.endpoint.pairing.start()).link!);
+    await phone.direct();
+    const sealed = await phone.seal("POST", "/api/app/v1/books", "{}");
+    expect(await text(await phone.sendDirect(sealed))).toBe("run 1");
+    phone.closeDirect();
+    const resent = await phone.send(sealed);
+    expect(resent.opened?.kind === "sealed" && (await new Response(resent.opened.body).text())).toBe(
+      "run 1"
+    );
+    expect(runs).toBe(1);
+  });
+
+  it("is refused when direct channels are off", async () => {
+    current = await world();
+    const phone = new Phone(current.relayUrl);
+    await phone.claim((await current.endpoint.pairing.start()).link!);
+    await expect(phone.direct()).rejects.toThrow(/no answer/);
   });
 });

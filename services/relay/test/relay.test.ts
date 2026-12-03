@@ -9,6 +9,7 @@ import { WebSocket } from "ws";
 
 import {
   b64url,
+  randomBytes,
   fromB64url,
   instanceIdOf,
   Mux,
@@ -31,6 +32,7 @@ const LIMITS = {
   requestsPerSecond: 1000,
   claimsPerMinute: 100,
   pairingsPerHour: 100,
+  stunPerSecond: 100,
 };
 
 const web = loadWeb(join(dirname(fileURLToPath(import.meta.url)), "../dist/web"));
@@ -60,6 +62,7 @@ async function start(overrides: Partial<typeof LIMITS> = {}, banned = new Set<st
     port,
     host: "127.0.0.1",
     origin,
+    stun: null,
     version: "1.17.0",
     abuseContact: "abuse@example.com",
     trustedProxies: [],
@@ -303,7 +306,7 @@ describe("what phones are served", () => {
     expect(info.version).toBe("1.17.0");
     expect(info.abuse_contact).toBe("abuse@example.com");
     expect(Object.keys(info.files).sort()).toEqual(
-      ["/", "/_relay/icon.svg", "/_relay/loader.css", "/_relay/loader.js", "/relay-sw.js"].sort()
+      ["/", "/_relay/connector.js", "/_relay/icon.svg", "/_relay/loader.css", "/_relay/loader.js", "/relay-sw.js"].sort()
     );
     for (const [path, hash] of Object.entries(info.files)) {
       const bytes = new Uint8Array(await (await fetch(`${origin}${path}`)).arrayBuffer());
@@ -320,5 +323,34 @@ describe("what phones are served", () => {
     ).text();
     expect(named).toBe(`${plain}\n// instance ${id} 1.17.2\n`);
     expect(await (await fetch(`${origin}/ui/sw.js`)).text()).toBe(plain);
+  });
+});
+
+describe("STUN", () => {
+  it("tells a sender the address and port its packets come from", async () => {
+    const { createSocket } = await import("node:dgram");
+    const { serveStun, bindingResponse } = await import("../src/stun.js");
+    const port = await freePort();
+    const server = await serveStun(port, 10);
+    const client = createSocket("udp4");
+    await new Promise<void>((resolve) => client.bind(0, "127.0.0.1", resolve));
+    const request = Buffer.alloc(20);
+    request.writeUInt16BE(0x0001, 0);
+    request.writeUInt32BE(0x2112a442, 4);
+    const transaction = randomBytes(12);
+    Buffer.from(transaction).copy(request, 8);
+    const answer = await new Promise<Buffer>((resolve) => {
+      client.once("message", resolve);
+      client.send(request, port, "127.0.0.1");
+    });
+    expect(answer.readUInt16BE(0)).toBe(0x0101);
+    expect(answer.subarray(8, 20)).toEqual(Buffer.from(transaction));
+    // XOR-MAPPED-ADDRESS: the client's port and 127.0.0.1, unmasked.
+    expect(answer.readUInt16BE(20)).toBe(0x0020);
+    expect(answer.readUInt16BE(26) ^ 0x2112).toBe(client.address().port);
+    expect((answer.readUInt32BE(28) ^ 0x2112a442) >>> 0).toBe(0x7f000001);
+    expect(bindingResponse(Buffer.from(transaction), "::1", 5).readUInt16BE(0)).toBe(0x0101);
+    client.close();
+    server.close();
   });
 });

@@ -170,6 +170,9 @@ services:
       - APP_ENV=${APP_ENV:-production}
       - LUMINOUS_MONEY_REMOTE_ACCESS
       - LUMINOUS_MONEY_REMOTE_RELAY
+      # Direct connections (WebRTC) when a phone can reach this machine: on its UDP port (7391).
+      - LUMINOUS_MONEY_REMOTE_DIRECT
+      - LUMINOUS_MONEY_REMOTE_DIRECT_PORT
       - LUMINOUS_MONEY_REMOTE_GATEWAY=http://127.0.0.1:${LUMINOUS_MONEY_PORT:-8080}
       # Its health, on this machine's loopback (host networking).
       - PORT=${LUMINOUS_MONEY_REMOTE_PORT:-3010}

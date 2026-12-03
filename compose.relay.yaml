@@ -25,10 +25,13 @@ services:
     image: ${LUMINOUS_MONEY_REGISTRY:-ghcr.io/luminous-money/luminous-money}/relay:${LUMINOUS_MONEY_VERSION:?set LUMINOUS_MONEY_VERSION in relay.env}
     ports:
       - "${LUMINOUS_MONEY_RELAY_BIND:-127.0.0.1}:${LUMINOUS_MONEY_RELAY_PORT:-8090}:8090"
+      # STUN, for direct paths through phones' and instances' routers (off: LUMINOUS_MONEY_RELAY_STUN).
+      - "3478:3478/udp"
     environment:
       - APP_ENV=production
       - LUMINOUS_MONEY_RELAY_URL=${LUMINOUS_MONEY_RELAY_URL:-https://${LUMINOUS_MONEY_DOMAIN:-}}
       - LUMINOUS_MONEY_RELAY_TRUSTED_PROXIES
+      - LUMINOUS_MONEY_RELAY_STUN
       - LUMINOUS_MONEY_RELAY_ABUSE_CONTACT
       - LUMINOUS_MONEY_RELAY_BANNED
       - LUMINOUS_MONEY_RELAY_TUNNELS_PER_ADDRESS
@@ -40,6 +43,7 @@ services:
       - LUMINOUS_MONEY_RELAY_REQUESTS_PER_SECOND
       - LUMINOUS_MONEY_RELAY_CLAIMS_PER_MINUTE
       - LUMINOUS_MONEY_RELAY_PAIRINGS_PER_HOUR
+      - LUMINOUS_MONEY_RELAY_STUN_PER_SECOND
     logging: *logging
     deploy: *restart
 

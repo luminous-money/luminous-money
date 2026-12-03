@@ -9,5 +9,5 @@
     "module": "esnext",
     "moduleResolution": "bundler"
   },
-  "include": ["loader.ts", "store.ts"]
+  "include": ["loader.ts", "store.ts", "connector.ts"]
 }

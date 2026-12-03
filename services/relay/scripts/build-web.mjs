@@ -28,6 +28,12 @@ await build({
   format: "esm",
   outfile: join(out, "_relay/loader.js"),
 });
+await build({
+  ...common,
+  entryPoints: [join(root, "web/connector.ts")],
+  format: "esm",
+  outfile: join(out, "_relay/connector.js"),
+});
 // A service worker is a classic script.
 await build({
   ...common,
@@ -43,6 +49,7 @@ const served = {
   "/": "index.html",
   "/_relay/loader.js": "_relay/loader.js",
   "/_relay/loader.css": "_relay/loader.css",
+  "/_relay/connector.js": "_relay/connector.js",
   "/_relay/icon.svg": "_relay/icon.svg",
   "/relay-sw.js": "relay-sw.js",
 };
