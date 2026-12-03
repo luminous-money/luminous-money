@@ -36,6 +36,10 @@ the host's Chromium processes (GPU, network, zygotes) though it only runs proces
   the ledger's paging, two CSV imports), and all 19 of their three files passed alone on a fresh
   stack. More flakes in one run than before: watch the release's own e2e.
 
+- **Released:** `v1.19.0` passed whole (CI's e2e included; the images, the bundle, both
+  installers). The installers: the dmg 358 → 279 MB (with the Node it now ships), the AppImage
+  390 → 319 MB. Emmer not upgraded.
+
 **Next:** Kael's Mac run of `v1.19.0` (Setup, the size, memory in Activity Monitor). Then the
 relay on Emmer (below). The rest of size is M99's: Traefik, one Node for the TS services.
 
