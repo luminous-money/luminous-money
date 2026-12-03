@@ -4,7 +4,37 @@ Where We Left Off
 _Updated 2026-12-03._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-03, later): Remote access, part two (direct), built; `v1.18.0`
+## Latest (2026-12-03, later still): the desktop on a Mac: Argon2, and Setup makes the account
+
+Kael installed the dmg on his Mac and couldn't make an account: auth's sign-up threw
+`ERR_CRYPTO_ARGON2_NOT_SUPPORTED`. And: "let's have the setup wizard fully create the admin
+account", in two steps (his wording kept on the cards).
+
+- **The cause:** on macOS the TypeScript services ran on Electron's own Node (to save another
+  Node's size), and Electron's Node is built on BoringSSL, with no `crypto.argon2` (seen here on
+  Linux too: `ELECTRON_RUN_AS_NODE=1 electron -e …` throws it; runtime/node's 24.23 hashes).
+  **The fix:** `scripts/runtimes.mjs` fetches Node 24 for macOS (darwin-arm64, darwin-x64) as
+  for Linux, and `paths.node()` is the only runtime (`nodeRuntime()` and its Electron fallback
+  are gone). Untried on a Mac: the release's dmg is the test.
+- **Setup, step 1 (Admin account):** name, email, password. It saves the email (allowed, and the
+  admin), then the app's `create-account` waits for the stack and signs up in a hidden page at
+  the stack's origin, in the window's session, so the window opens signed in (an existing
+  account signs in instead: Setup run again). auth's refusals (a weak or breached password) show
+  on the form. **Step 2 (Additional accounts):** the emails, one a line, or Skip; it says the
+  instance is private and that Settings in the tray adds more.
+- **Fixed on the way:** a settings change saved while the stack was still starting left the
+  services already launched with the old settings (auth kept "no one can create an account"):
+  the host now waits for the start and restarts them. A settings save may take that long, so
+  the app gives `PATCH /settings` five minutes.
+- **Checked** under Xvfb with Playwright's Electron driver on the dev build (fresh home each):
+  the weak password refused on the form; the account made and the extra emails saved; the window
+  on the PWA's onboarding, signed in (`/me`). Then Skip; and Setup again over the same account
+  (settings' emails cleared), a wrong password refused, the right one signing in. Desktop tests
+  12 of 12; `pnpm test` passed. Not `pnpm e2e`: the server stack is unchanged.
+
+**Next:** release it (`v1.18.1`) for Kael's Mac; then the relay on Emmer (below).
+
+## Before that (2026-12-03, later): Remote access, part two (direct), built; `v1.18.0`
 
 Part two of [the plan](docs/milestones/remote-access/PLAN.md), the same day: the phone goes
 straight to its instance when it can (the same Wi-Fi, or through both routers), and back through

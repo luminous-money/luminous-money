@@ -17,20 +17,50 @@
         <h1 id="title">Luminous Money</h1>
       </header>
 
-      <!-- First run: who uses it. -->
+      <!-- First run: the admin's account, then anyone else's. -->
       <section id="setup" class="card" hidden aria-labelledby="setup-title">
-        <h2 id="setup-title">Who uses Luminous Money on this computer?</h2>
+        <h2 id="setup-title">Step 1: Admin account</h2>
         <p class="muted">
-          Only the people named here can make an account. You'll be its admin: you see the System
-          page. You can change this later in Settings.
+          Your account on this computer's Luminous Money. As its admin, you see the System page and
+          manage it from the tray.
         </p>
         <form id="setup-form">
+          <label for="setup-name">Your name</label>
+          <input id="setup-name" type="text" required maxlength="100" autocomplete="name" />
           <label for="setup-you">Your email</label>
           <input id="setup-you" type="email" required autocomplete="email" />
-          <label for="setup-others">Anyone else's, one a line (optional)</label>
-          <textarea id="setup-others" rows="3"></textarea>
+          <label for="setup-password">A password (at least 15 characters)</label>
+          <input
+            id="setup-password"
+            type="password"
+            required
+            minlength="15"
+            maxlength="128"
+            autocomplete="new-password"
+          />
           <p class="error" role="alert" id="setup-error" hidden></p>
-          <div class="actions"><button type="submit">Continue</button></div>
+          <div class="actions">
+            <span class="muted small" id="setup-doing" role="status"></span>
+            <button type="submit" id="setup-submit">Create account</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="others" class="card" hidden aria-labelledby="others-title">
+        <h2 id="others-title">Step 2: Additional accounts</h2>
+        <p class="muted">
+          Luminous Money on this computer is private: only the emails you choose can make an
+          account. Add anyone else who should have one, or skip this: you can add accounts at any
+          time from the tray, in Settings.
+        </p>
+        <form id="others-form">
+          <label for="setup-others">Their emails, one a line</label>
+          <textarea id="setup-others" rows="3"></textarea>
+          <p class="error" role="alert" id="others-error" hidden></p>
+          <div class="actions">
+            <button type="button" class="quiet" id="others-skip">Skip</button>
+            <button type="submit" id="others-submit">Add and continue</button>
+          </div>
         </form>
       </section>
 

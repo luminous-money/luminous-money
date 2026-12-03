@@ -4,10 +4,10 @@
 //
 //   runtime/python/    Python 3.12 (python-build-standalone: relocatable, no system Python)
 //   runtime/traefik/   the gateway's Traefik, at the version deploy/gateway/Dockerfile pins
-//   runtime/node/      Linux only: Node 24, as the images run, for the TypeScript services. On
-//                      Linux, sharp's libvips and Electron's binary each bring a GLib, and they
-//                      collide (GLib-CRITICAL on every image); elsewhere Electron's own Node
-//                      (24, with node:sqlite) runs them, saving the size of another Node.
+//   runtime/node/      Node 24, as the images run, for the TypeScript services. Not Electron's
+//                      own: it's built on BoringSSL, which has no Argon2 (auth's passwords), and
+//                      on Linux sharp's libvips and Electron's binary each bring a GLib, which
+//                      collide (GLib-CRITICAL on every image).
 //   .cache/uv/         uv, which installs the Python services' packages (scripts/stage.mjs)
 //
 // Each is skipped when it's already there at its version. Builds are native: run this on each
@@ -45,11 +45,13 @@ const PLATFORMS = {
     python: "x86_64-apple-darwin",
     uv: "x86_64-apple-darwin",
     traefik: "darwin_amd64",
+    node: "darwin-x64",
   },
   "darwin-arm64": {
     python: "aarch64-apple-darwin",
     uv: "aarch64-apple-darwin",
     traefik: "darwin_arm64",
+    node: "darwin-arm64",
   },
 };
 const target = PLATFORMS[`${process.platform}-${process.arch}`];
@@ -98,15 +100,13 @@ await fetchInto(
   join(HERE, ".cache/uv"),
   1
 );
-if (target.node) {
-  await fetchInto(
-    "node",
-    NODE,
-    `https://nodejs.org/dist/v${NODE}/node-v${NODE}-${target.node}.tar.gz`,
-    join(HERE, "runtime/node"),
-    1
-  );
-  // Only the binary is needed: not npm, corepack or the headers.
-  for (const extra of ["include", "share", "lib", "bin/npm", "bin/npx", "bin/corepack"])
-    rmSync(join(HERE, "runtime/node", extra), { recursive: true, force: true });
-}
+await fetchInto(
+  "node",
+  NODE,
+  `https://nodejs.org/dist/v${NODE}/node-v${NODE}-${target.node}.tar.gz`,
+  join(HERE, "runtime/node"),
+  1
+);
+// Only the binary is needed: not npm, corepack or the headers.
+for (const extra of ["include", "share", "lib", "bin/npm", "bin/npx", "bin/corepack"])
+  rmSync(join(HERE, "runtime/node", extra), { recursive: true, force: true });

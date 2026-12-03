@@ -107,21 +107,70 @@ async function restoreFrom(file, label) {
   }
 }
 
+/**
+ * First run, in two steps. 1: the admin's account. Their email is saved first (the only one that
+ * may sign up, and the admin), then the account is made and the window signed in to it, once the
+ * stack is up. 2: anyone else's email, or skip.
+ */
 function setUpMode() {
   $("title").textContent = "Welcome to Luminous Money";
   $("setup").hidden = false;
-  $("setup-you").focus();
+  $("setup-name").focus();
+  let you = null;
+
   $("setup-form").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const you = $("setup-you").value.trim();
-    const everyone = [you, ...lines($("setup-others").value)];
-    const unique = [...new Set(everyone.map((email) => email.toLowerCase()))];
-    const done = await save(
-      { LUMINOUS_MONEY_ALLOWED_EMAILS: unique.join(","), LUMINOUS_MONEY_ADMINS: you },
-      "setup-error"
-    );
-    if (done) await desktop.setUp();
+    say("setup-error", "");
+    const email = $("setup-you").value.trim().toLowerCase();
+    const busy = (doing) => {
+      $("setup-doing").textContent = doing ?? "";
+      $("setup-submit").disabled = !!doing;
+    };
+    busy("Starting Luminous Money…");
+    try {
+      const v = read.values;
+      if (v.LUMINOUS_MONEY_ALLOWED_EMAILS !== email || v.LUMINOUS_MONEY_ADMINS !== email) {
+        const changes = { LUMINOUS_MONEY_ALLOWED_EMAILS: email, LUMINOUS_MONEY_ADMINS: email };
+        if (!(await save(changes, "setup-error"))) return;
+      }
+      busy("Creating your account…");
+      const made = await desktop.createAccount({
+        name: $("setup-name").value.trim(),
+        email,
+        password: $("setup-password").value,
+      });
+      if (!made.ok) return say("setup-error", made.detail);
+      you = email;
+      $("setup-password").value = "";
+      $("setup").hidden = true;
+      $("others").hidden = false;
+      $("setup-others").focus();
+    } finally {
+      busy(null);
+    }
   });
+
+  const finish = async (others) => {
+    say("others-error", "");
+    if (others.length > 0) {
+      const everyone = [...new Set([you, ...others.map((email) => email.toLowerCase())])];
+      $("others-submit").disabled = true;
+      $("others-skip").disabled = true;
+      const saved = await save(
+        { LUMINOUS_MONEY_ALLOWED_EMAILS: everyone.join(",") },
+        "others-error"
+      );
+      $("others-submit").disabled = false;
+      $("others-skip").disabled = false;
+      if (!saved) return;
+    }
+    await desktop.setUp();
+  };
+  $("others-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    void finish(lines($("setup-others").value));
+  });
+  $("others-skip").addEventListener("click", () => void finish([]));
 }
 
 function settingsMode() {
@@ -298,7 +347,8 @@ function showPairing(view) {
   $("remote-qr").hidden = !waiting;
   $("remote-scan").hidden = !waiting;
   $("remote-copy").hidden = !waiting;
-  if (waiting && view.qr) $("remote-qr").innerHTML = view.qr; // the endpoint's SVG of the link
+  if (waiting && view.qr)
+    $("remote-qr").innerHTML = view.qr; // the endpoint's SVG of the link
   else $("remote-qr").replaceChildren();
   $("remote-until").textContent = new Date(view.expires_at).toLocaleTimeString();
   $("remote-pairing-said").textContent = {

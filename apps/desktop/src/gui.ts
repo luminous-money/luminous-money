@@ -277,8 +277,11 @@ function ipc(): void {
   ipcMain.handle("host", async (_event, method: string, path: string, body?: unknown) => {
     if (!allowed.has(`${method} ${path}`)) throw new Error(`not allowed: ${method} ${path}`);
     const slow = path === "/backups" || path === "/restore";
+    // A change waits for the services it touches to start again, and for the stack's start.
+    const restarts = path === "/settings" && method === "PATCH";
+    const timeout = slow ? 30 * 60_000 : restarts ? 5 * 60_000 : 60_000;
     try {
-      return { ok: true, value: await host(method, path, body, slow ? 30 * 60_000 : 60_000) };
+      return { ok: true, value: await host(method, path, body, timeout) };
     } catch (error) {
       const failed = error as Error & { status?: number };
       return { ok: false, status: failed.status ?? 500, detail: failed.message };
@@ -305,12 +308,82 @@ function ipc(): void {
   });
   ipcMain.handle("app-version", () => version());
   ipcMain.handle("stop", () => stopEverything());
-  // Setup's done: on to the window (sign-up, for the one who set it up).
+  ipcMain.handle("create-account", async (_event, account: Account) => {
+    try {
+      return { ok: true, value: await createAccount(account) };
+    } catch (error) {
+      return { ok: false, detail: (error as Error).message };
+    }
+  });
+  // Setup's done: on to the window, signed in as the one who set it up.
   ipcMain.handle("set-up", async () => {
     current = await status();
     settingsWindow?.close();
+    if (window && !window.isDestroyed()) void window.loadURL(windowPage());
     showWindow();
   });
+}
+
+type Account = { name: string; email: string; password: string };
+
+/** The stack's origin once it's ready (Setup's account waits for it). */
+async function whenReady(timeoutMs = 5 * 60_000): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const now = await status();
+    if (now.ready && !now.busy) return now.origin;
+    if (now.failure) throw new Error(`Luminous Money couldn't start: ${now.failure}`);
+    if (Date.now() > deadline) throw new Error("Luminous Money is taking too long to start");
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+}
+
+/**
+ * Run in a page at the stack's origin: sign up, or, the account there already (Setup run again),
+ * sign in. What's wrong, or null. Self-contained: it's sent to the page as its source.
+ */
+async function signUpOrIn(account: Account): Promise<string | null> {
+  const post = (path: string, body: object) =>
+    fetch(`/api/auth/v1/${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const detail = async (response: Response) =>
+    ((await response.json().catch(() => ({}))) as { detail?: string }).detail ??
+    `the sign-up failed (${response.status})`;
+  const signedUp = await post("signup", account);
+  if (signedUp.ok) return null;
+  const why = await detail(signedUp);
+  // auth's EmailTaken
+  if (why !== "an account with this email already exists") return why;
+  const signedIn = await post("login", { email: account.email, password: account.password });
+  return signedIn.ok ? null : await detail(signedIn);
+}
+
+/**
+ * Setup's admin account, made once the stack is ready, in a hidden page of the window's own
+ * session: auth's cookies land where the window will look for them, so it opens signed in.
+ */
+async function createAccount(account: Account): Promise<void> {
+  const origin = await whenReady();
+  const page = new BrowserWindow({
+    show: false,
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+  });
+  try {
+    await page.loadURL(`${origin}/api/auth/v1/config`);
+    const wrong: string | null = await page.webContents.executeJavaScript(
+      `(${signUpOrIn.toString()})(${JSON.stringify({
+        name: String(account.name ?? ""),
+        email: String(account.email ?? ""),
+        password: String(account.password ?? ""),
+      })})`
+    );
+    if (wrong) throw new Error(wrong);
+  } finally {
+    page.destroy();
+  }
 }
 
 /**

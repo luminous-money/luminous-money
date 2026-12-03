@@ -16,7 +16,7 @@ import { promisify } from "node:util";
 import { due, lastBackup, listBackups, makeBackup, restoreBackup } from "./backups.js";
 import { call, Refusal, serveControl, type Routes } from "./control.js";
 import { gateway } from "./gateway.js";
-import { home, nodeRuntime, paths, version } from "./paths.js";
+import { home, node, paths, version } from "./paths.js";
 import { freePort } from "./ports.js";
 import { commonEnv, SERVICES, type Ports } from "./services.js";
 import {
@@ -117,6 +117,8 @@ export async function runHost(): Promise<void> {
   powerMonitor.on("resume", () => void remote("POST", "/reconnect").catch(() => undefined));
 
   let ready = false;
+  /** The stack's start, done (or failed). */
+  let starting = Promise.resolve();
   let failure: string | null = null;
   let busy: string | null = null;
   /** One backup or restore at a time. */
@@ -187,6 +189,9 @@ export async function runHost(): Promise<void> {
       }
       supervisor.setEnv(commonEnv(settings, release, origin));
       const others = restart.filter((name) => name !== "remote");
+      // While the stack starts, those already launched have the settings as they were (Setup's
+      // first save, made while it starts): started again once it's up.
+      if (others.length > 0) await starting;
       if (ready && others.length > 0) await supervisor.restart(others);
       if (restart.includes("remote")) {
         // Off: stopped. On, or another relay: started afresh with the settings as they are now.
@@ -228,15 +233,13 @@ export async function runHost(): Promise<void> {
     "POST /reset-link": async (body) => {
       const email = String(body.email ?? "").trim();
       if (!email) throw new Refusal(422, "whose? (an email)");
-      const node = nodeRuntime();
       const { stdout } = await run(
-        node.command,
+        node(),
         ["--disable-warning=ExperimentalWarning", "dist/cli.js", "reset-link", email],
         {
           cwd: paths.stage("services", "auth"),
           env: {
             PATH: process.env.PATH ?? "",
-            ...node.env,
             ...commonEnv(settings, release, origin),
             AUTH_DATA_DIR: paths.data(),
           },
@@ -284,7 +287,7 @@ export async function runHost(): Promise<void> {
     ).catch((error) => console.error(`the backup before the upgrade failed: ${error}`));
   }
 
-  supervisor
+  starting = supervisor
     .start()
     .then(() => {
       ready = true;

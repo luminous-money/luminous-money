@@ -13,7 +13,7 @@
  *   host-profile/   the host's own Chromium profile, apart from the window's (the home itself)
  */
 import { app } from "electron";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const shipped = () => (app.isPackaged ? process.resourcesPath : app.getAppPath());
@@ -37,12 +37,8 @@ export const paths = {
   browsers: () => join(home(), "browsers"),
 };
 
-/** The Node the TypeScript services run on: the bundled one (Linux), else Electron's own. */
-export function nodeRuntime(): { command: string; env: Record<string, string> } {
-  const bundled = paths.runtime("node", "bin", "node");
-  if (existsSync(bundled)) return { command: bundled, env: {} };
-  return { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: "1" } };
-}
+/** The Node the TypeScript services run on (scripts/runtimes.mjs says why not Electron's own). */
+export const node = () => paths.runtime("node", "bin", "node");
 
 export const python = () => paths.runtime("python", "bin", "python3");
 

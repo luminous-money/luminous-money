@@ -38,7 +38,10 @@ Roughly in order; each is elaborated with Kael when it starts.
       with a tray, Setup (the allowed users) and Settings (users, backups, restore, start at
       login). Linux (AppImage) and macOS (dmg, Apple silicon, unsigned). Spiked 2026-11-30, built
       2026-12-01, released as `v1.14.0` to `v1.14.3` (the installers); signing and auto-update
-      wait for Kael's keys (M99).
+      wait for Kael's keys (M99). 2026-12-03, from Kael's first run on a Mac: the services run on
+      a bundled Node there too (Electron's has no Argon2: signing up failed), and Setup makes
+      the admin's account and signs the window in (step 1), then takes anyone else's email or
+      Skip (step 2).
 
 - [x] **Lu, the in-app assistant** (Kael, 2026-11-28: "time to add";
       [its plan](milestones/.archived/lu/PLAN.md), with

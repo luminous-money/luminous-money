@@ -11,9 +11,12 @@ Linux (x64, an AppImage) and macOS (Apple silicon, a dmg); no Windows yet.
 
 ## Using it
 
-- **First run** asks who uses it: your email (you're the admin) and anyone else's. Only they can
-  make an account, as on a [private server](../../docs/deploying.md#a-private-instance). Then
-  the window opens on the sign-in page: make your account there.
+- **First run** is Setup, in two steps. **1, Admin account:** your name, email and a password.
+  Your email is saved (the one that may make an account, and the admin), and once the stack is
+  up your account is made and the window signed in to it. **2, Additional accounts:** anyone
+  else's email, or Skip. Only the emails named can make an account, as on a
+  [private server](../../docs/deploying.md#a-private-instance); Settings (in the tray) adds more
+  any time. Then the window opens, signed in.
 - **Closing the window** leaves your books running, in the tray. The tray: Open, each service's
   state, Back up now, Settings…, a new version when there is one, and Stop Luminous Money.
 - **Settings:** who may make an account and who's an admin; a password-reset link (this computer
@@ -57,7 +60,11 @@ One executable, two processes (`src/main.ts`):
   it runs.
 - **The app** (`luminous-money`, `--hidden` at login, `--settings` for Settings; `src/gui.ts`):
   finds the host or starts it (`client.ts`), takes over one of another version, and follows its
-  status. Settings and Setup are `src/ui/settings.*` with `preload.cts`.
+  status. Settings and Setup are `src/ui/settings.*` with `preload.cts`; Setup's account is made
+  in a hidden page of the window's own session (`createAccount`), so auth's cookies are the
+  window's.
+- **The TypeScript services run on a bundled Node 24** (`runtime/node`, as the images run), not
+  Electron's own: that one is built on BoringSSL, which has no Argon2 (auth's passwords).
 
 ## Building it
 
@@ -94,6 +101,4 @@ xattr -dr com.apple.quarantine "/Applications/Luminous Money.app"
 ```
 
 Still to see on macOS (Kael): the tray icon in the menu bar; an image through sharp (a receipt's
-photo, or an attachment: on Linux, sharp under Electron's own Node logged GLib-CRITICAL, so Linux
-bundles a Node; if `logs/app.log` shows any on macOS, macOS needs `runtime/node` too, in
-`scripts/runtimes.mjs`); start at login; and Stop leaving nothing running.
+photo, or an attachment); start at login; and Stop leaving nothing running.

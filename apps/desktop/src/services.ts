@@ -6,7 +6,7 @@
  * through the same variables compose.yaml's services do (LEDGER_URL and the rest), pointed at
  * those ports. Every service shares the one data folder, as they share the data volume.
  */
-import { nodeRuntime, paths, python } from "./paths.js";
+import { node, paths, python } from "./paths.js";
 import type { Settings } from "./settings.js";
 
 export type Ports = Record<string, number>;
@@ -42,21 +42,17 @@ const neighbours = (ports: Ports) => ({
 function nodeService(name: string, entry: string, dataVariable?: string): Service {
   return {
     name,
-    command: (ports) => {
-      const runtime = nodeRuntime();
-      return {
-        command: runtime.command,
-        args: ["--disable-warning=ExperimentalWarning", entry],
-        // Its .env/<APP_ENV> is read from here; the environment overrides it.
-        cwd: paths.stage("services", name),
-        env: {
-          ...runtime.env,
-          ...neighbours(ports),
-          PORT: String(ports[name]),
-          ...(dataVariable ? { [dataVariable]: paths.data() } : {}),
-        },
-      };
-    },
+    command: (ports) => ({
+      command: node(),
+      args: ["--disable-warning=ExperimentalWarning", entry],
+      // Its .env/<APP_ENV> is read from here; the environment overrides it.
+      cwd: paths.stage("services", name),
+      env: {
+        ...neighbours(ports),
+        PORT: String(ports[name]),
+        ...(dataVariable ? { [dataVariable]: paths.data() } : {}),
+      },
+    }),
     health: (ports) => `${local(ports[name])}/health`,
   };
 }
@@ -98,20 +94,16 @@ function pythonService(name: string, module: string, env: () => Record<string, s
 const remote: Service = {
   name: "remote",
   optional: true,
-  command: (ports) => {
-    const runtime = nodeRuntime();
-    return {
-      command: runtime.command,
-      args: ["--disable-warning=ExperimentalWarning", "dist/main.js"],
-      cwd: paths.stage("services", "remote"),
-      env: {
-        ...runtime.env,
-        PORT: String(ports.remote),
-        REMOTE_DATA_DIR: paths.data("remote"),
-        LUMINOUS_MONEY_REMOTE_GATEWAY: local(ports.gateway),
-      },
-    };
-  },
+  command: (ports) => ({
+    command: node(),
+    args: ["--disable-warning=ExperimentalWarning", "dist/main.js"],
+    cwd: paths.stage("services", "remote"),
+    env: {
+      PORT: String(ports.remote),
+      REMOTE_DATA_DIR: paths.data("remote"),
+      LUMINOUS_MONEY_REMOTE_GATEWAY: local(ports.gateway),
+    },
+  }),
   health: (ports) => `${local(ports.remote)}/health`,
 };
 

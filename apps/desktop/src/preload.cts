@@ -1,6 +1,7 @@
 /**
  * What Settings and Setup (ui/settings.js) may ask of the app: the host's API (the calls the app
- * allows), choosing a folder or a backup, starting at login, and opening its folders.
+ * allows), choosing a folder or a backup, starting at login, opening its folders, and Setup's
+ * account.
  */
 import { contextBridge, ipcRenderer } from "electron";
 
@@ -14,5 +15,7 @@ contextBridge.exposeInMainWorld("desktop", {
   open: (which: "home" | "logs" | "data") => ipcRenderer.invoke("open", which),
   version: () => ipcRenderer.invoke("app-version"),
   stop: () => ipcRenderer.invoke("stop"),
+  createAccount: (account: { name: string; email: string; password: string }) =>
+    ipcRenderer.invoke("create-account", account),
   setUp: () => ipcRenderer.invoke("set-up"),
 });

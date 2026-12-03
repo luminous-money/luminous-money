@@ -79,6 +79,7 @@ label.check {
   align-items: center;
 }
 input[type="email"],
+input[type="password"],
 input[type="text"],
 input[type="time"],
 input[type="number"],

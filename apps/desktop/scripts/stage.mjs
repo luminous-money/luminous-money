@@ -2,7 +2,7 @@
 // Builds the services into stage/, as the desktop app runs them (after scripts/runtimes.mjs):
 //
 //   stage/services/<name>/  each TypeScript service, built and deployed with its production
-//                           node_modules (as its image's `pnpm deploy`), run on Electron's Node
+//                           node_modules (as its image's `pnpm deploy`), run on runtime/node
 //   stage/python/<name>/    each Python service's packages, itself included, for the bundled
 //                           Python (on PYTHONPATH)
 //   stage/gateway/          the gateway's routes (deploy/gateway/routes.yml, as released)

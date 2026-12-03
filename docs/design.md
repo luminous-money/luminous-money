@@ -2522,7 +2522,13 @@ calls and what building it settled, with their reasons:
   The desktop's own settings are `LUMINOUS_MONEY_BACKUP_*` keys, which a server ignores. Edits are
   versioned like every other: the file's modification time is the `updated_at` sent back.
 - **Setup registers the allowed users** (Kael), as a private server does, so nothing changes when
-  remote access comes; the one setting up is the admin. A desktop has no email, so its allowed
+  remote access comes; the one setting up is the admin. **It makes the admin's account too**
+  (Kael, 2026-12-03): step 1 takes their name, email and password, saves the email (allowed, and
+  the admin), then signs up once the stack is up, in a hidden page of the window's own session,
+  so the window opens signed in (Setup run again over an existing account signs in instead).
+  Step 2 adds anyone else's email, or is skipped: the instance is private either way, and
+  Settings adds more. A settings change saved while the stack is still starting restarts what it
+  touches once it's up: those already launched had the settings as they were. A desktop has no email, so its allowed
   emails are **confirmed by the operator's word**: `LUMINOUS_MONEY_CONFIRMED_EMAILS` (a setting
   auth gained, useful to any server without email) confirms an account when it signs up or logs
   in. A forgotten password is a reset link made in Settings (auth's `reset-link`).
@@ -2531,9 +2537,11 @@ calls and what building it settled, with their reasons:
 - **Python is python-build-standalone 3.12,** each service's packages in a folder of its own
   (`uv pip install --target`) on `PYTHONPATH`: relocatable, where a venv's interpreter link isn't.
   Beancount has wheels for every platform.
-- **The TypeScript services run on Electron's own Node on macOS** (Node 24, with `node:sqlite`),
-  **and on a bundled Node 24 on Linux:** there sharp's libvips and Electron's binary each bring a
-  GLib, and every image logged GLib-CRITICAL errors.
+- **The TypeScript services run on a bundled Node 24,** as the images do, on every platform.
+  Electron's own Node is built on BoringSSL, which has no `crypto.argon2`: on macOS (which used
+  it, to save the size of another Node) signing up failed with ERR_CRYPTO_ARGON2_NOT_SUPPORTED
+  (Kael's first run, 2026-12-03). On Linux, sharp's libvips and Electron's binary each bring a
+  GLib besides, and every image logged GLib-CRITICAL errors.
 - **Amazon's Chromium is downloaded the first time a sign-in needs it** (Kael), by shops itself
   (`ensure_browser`), into the app's folder; a server's image has it already.
 - **Unsigned until it's proven out** (Kael): macOS builds are ad-hoc signed, which Apple silicon
