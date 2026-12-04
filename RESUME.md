@@ -37,7 +37,12 @@ we're not getting any real value out of Traefik". Not released.
   through the session check, the PWA's headers). `pnpm test` passed (the desktop's 18 in it). Not `pnpm e2e`: the
   server's stack is unchanged.
 
-**Next:** release when Kael says (`v1.20.0`); Kael's Mac run. Then the relay on Emmer.
+- **Released:** `v1.20.0` passed whole (CI's e2e included; the images, the bundle, both
+  installers): the dmg 279 → 235 MB, the AppImage 319 → 270 MB. Emmer not upgraded. Kael
+  decided against starting or downloading shops only on Amazon's first use (about 60 MB
+  running, 30 MB of the download).
+
+**Next:** Kael's Mac run of `v1.20.0` (Setup, Activity Monitor). Then the relay on Emmer.
 
 ## Before that (2026-12-03, evening): the desktop's size and memory, the easy part; `v1.19.0`
 
