@@ -10,8 +10,7 @@
  *   backups/        backups, unless the settings say another folder
  *   .env            the settings (a server's keys)
  *   host.sock       the host's control socket
- *   logs/           each service's log, and the host's
- *   gateway/        Traefik's configuration, written at each start
+ *   logs/           each service's log, the host's, and the gateway's access log
  *
  * The window's Chromium profile is the home itself.
  */
@@ -41,7 +40,6 @@ export const paths = {
   backups: () => join(home(), "backups"),
   settings: () => join(home(), ".env"),
   socket: () => join(home(), "host.sock"),
-  gateway: (...parts: string[]) => join(home(), "gateway", ...parts),
   logs: (...parts: string[]) => join(home(), "logs", ...parts),
   pids: () => join(home(), "pids.json"),
   /** Playwright's Chromium for shops, downloaded the first time Amazon's sign-in needs it. */

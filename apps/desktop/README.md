@@ -2,8 +2,9 @@ The desktop app
 ==================================================================================================
 
 The whole stack on one computer, with no Docker: a **host** runs each service as a child process
-(the ledger and shops on a bundled Python, auth, app, ai and mcp on Node, the gateway on the
-release's Traefik), and the **app** shows the PWA in its window, keeps a tray icon, and has
+(the ledger and shops on a bundled Python, auth, app, ai, mcp and lu on a bundled Node) behind a
+gateway of its own (`src/gateway.ts`, reading the release's routes.yml as Traefik does on a
+server), and the **app** shows the PWA in its window, keeps a tray icon, and has
 Settings. Why it's built this way: [its plan](../../docs/milestones/.archived/desktop/PLAN.md) and
 design.md's "The desktop app".
 
@@ -29,8 +30,8 @@ Linux (x64, an AppImage) and macOS (Apple silicon, a dmg); no Windows yet.
 - **What it keeps** is in `~/.config/Luminous Money` (Linux) or
   `~/Library/Application Support/Luminous Money` (macOS): `data/` (every database and the
   attachments, as a server's data volume), `.env` (a server's settings keys, with the encryption
-  keys and the port made on first run), `backups/`, `logs/` (each service's, and the host's),
-  `gateway/` (Traefik's configuration, written at each start), `host.sock` (the host's control
+  keys and the port made on first run), `backups/`, `logs/` (each service's, the host's, and the
+  gateway's access log), `host.sock` (the host's control
   socket) and `browsers/` (Amazon's Chromium, downloaded the first time it's needed).
 - **Nothing is reachable from the network:** the gateway and every service listen on this
   computer's loopback only (`HOST=127.0.0.1`). The window is `http://127.0.0.1:<port>/ui/`, the
@@ -74,7 +75,7 @@ are fetched.
 ```sh
 pnpm install                 # at the repo's root
 cd apps/desktop
-pnpm runtimes                # Python, Traefik and uv (and Node, on Linux) into runtime/ and .cache/
+pnpm runtimes                # Python and Node into runtime/, uv into .cache/
 pnpm services                # the services built into stage/ (`pnpm services ledger app` for some;
                              # not `pnpm stage`, which is pnpm's own command)
 pnpm start                   # run it from here

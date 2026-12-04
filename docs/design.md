@@ -2513,10 +2513,20 @@ calls and what building it settled, with their reasons:
 - **A new version takes the host over, backing up first,** as `luminous-money upgrade` does: the
   app stops a host of another version and starts its own; the host backs up before a new
   version's first start; a new version opened while the old one runs is handed over to.
-- **The gateway stays the release's Traefik** with `routes.yml` as released, only each
-  `http://<service>:<port>` pointed at a local port, so the routes, the session check, the headers
-  and the PWA's policy aren't written twice. A test fails when compose.yaml has a service the
-  desktop doesn't run, or the routes name one.
+- **The gateway reads the release's `routes.yml`,** only each `http://<service>:<port>` pointed at
+  a local port, so the routes, the session check, the headers and the PWA's policy aren't written
+  twice. A test fails when compose.yaml has a service the desktop doesn't run, or the routes name
+  one. **Since 2026-12-03 it's the host's own, in Node, not Traefik** (Kael: "fine to just write
+  our own gateway if we're not getting any real value out of Traefik"): on a desktop Traefik did
+  prefix routing, forwardAuth, three header policies and a redirect, for 185 MB on disk and
+  86 MB running, the stack's biggest process. `gateway.ts` does what routes.yml uses, from that
+  file (staged as JSON), and refuses at start anything else it finds there (another rule, a
+  middleware or header option it doesn't know), so a route added for the server stops the
+  desktop's tests rather than being passed over. Before Traefik went, the two were run side by
+  side on the same routes with an echo for every service (22 kinds of request: forwardAuth's
+  request, the identity headers it replaces, X-Forwarded-*, the headers over the service's,
+  redirects, 404, streaming): no difference left. The server keeps Traefik (HTTPS, certificates,
+  metrics).
 - **Everything listens on loopback** (`HOST`, a setting the four TypeScript services gained,
   unset on a server). The internal key the first plan had (the services checking one the gateway
   adds) is left for remote access: on a personal computer, only another of its accounts could
@@ -2560,9 +2570,18 @@ calls and what building it settled, with their reasons:
   (122 MB); staging keeps only this platform's native packages (the workspace installs every
   image platform's: 30 MB on Linux, more on a Mac); echarts is the PWA's alone, a dev
   dependency of the app's, bundled by Vite (67 MB, the app's image too); Chromium's strings in
-  English only. 1.2 GB unpacked to 990 MB, the AppImage 390 MB to 335 MB; with the host in Node
-  mode, the running stack 1,050 MB to 750 MB. What's left is bigger work (M99): Traefik (185 MB,
-  90 MB running) and a Node process per TypeScript service (70 to 110 MB each).
+  English only. 1.2 GB unpacked to 990 MB, the AppImage 390 MB to 335 MB (released: 319 MB, the
+  dmg 358 to 279 MB). **Measuring memory, PSS, not RSS:** RSS counts the pages processes share
+  (Node's binary, Chromium's) in each, and overstated it; in PSS, the host in Node mode saved
+  about 100 MB (a windowless Electron is 130 MB over seven processes, Electron as Node 29 MB),
+  not the 300 MB RSS said. The stack then: 444 MB, Traefik 86 of it. **Then Traefik**, above:
+  the host's own gateway. **Not done: the TypeScript services in one process** (Kael asked to
+  try it, 2026-12-03). As worker threads in one Node they work, but save nothing: 184 MB PSS
+  against 186 as five processes, since what each costs is its own V8 isolate and modules, which
+  a worker has as a process does; Node's binary was shared already. One isolate for all five
+  would share its runtime, but not their modules (each its own node_modules), and they'd share
+  one process.env, which each reads at start. The experiment is on the `desktop-workers`
+  branch.
 
 ### Remote access (planned 2026-12-01, revised 2026-12-02)
 

@@ -6,7 +6,8 @@
 //                           native packages), run on runtime/node
 //   stage/python/<name>/    each Python service's packages, itself included, for the bundled
 //                           Python (on PYTHONPATH); Playwright's driver without its own Node
-//   stage/gateway/          the gateway's routes (deploy/gateway/routes.yml, as released)
+//   stage/gateway/          the gateway's routes (deploy/gateway/routes.yml, as released, in JSON:
+//                           the host's gateway reads it with no YAML parser)
 //   stage/icons/            the PWA's icons, for the window and the tray
 //   stage/version.json      the release it is (LUMINOUS_MONEY_VERSION, else `git describe`)
 //
@@ -28,6 +29,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import yaml from "js-yaml";
 
 const HERE = dirname(dirname(fileURLToPath(import.meta.url)));
 const REPO = join(HERE, "../..");
@@ -161,7 +164,8 @@ for (const name of PYTHON_SERVICES.filter(wanted)) {
 
 if (wanted("gateway")) {
   mkdirSync(join(STAGE, "gateway"), { recursive: true });
-  cpSync(join(REPO, "deploy/gateway/routes.yml"), join(STAGE, "gateway/routes.yml"));
+  const routes = yaml.load(readFileSync(join(REPO, "deploy/gateway/routes.yml"), "utf8"));
+  writeFileSync(join(STAGE, "gateway/routes.json"), JSON.stringify(routes, null, 2) + "\n");
 }
 
 if (wanted("icons")) {

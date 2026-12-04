@@ -3,7 +3,6 @@
 // runtime/ (shipped with the app) and .cache/ (used only to build it):
 //
 //   runtime/python/    Python 3.12 (python-build-standalone: relocatable, no system Python)
-//   runtime/traefik/   the gateway's Traefik, at the version deploy/gateway/Dockerfile pins
 //   runtime/node/      Node 24, as the images run, for the TypeScript services. Not Electron's
 //                      own: it's built on BoringSSL, which has no Argon2 (auth's passwords), and
 //                      on Linux sharp's libvips and Electron's binary each bring a GLib, which
@@ -18,39 +17,30 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(dirname(fileURLToPath(import.meta.url)));
-const REPO = join(HERE, "../..");
 
 const PYTHON = { version: "3.12.16", release: "20261124" };
 const UV = "0.12.24";
 const NODE = "24.23.0";
-// The gateway's Traefik: the one the server's image is built from.
-const TRAEFIK = readFileSync(join(REPO, "deploy/gateway/Dockerfile"), "utf8").match(
-  /^FROM traefik:v(\S+)/m
-)[1];
 
 const PLATFORMS = {
   "linux-x64": {
     python: "x86_64-unknown-linux-gnu",
     uv: "x86_64-unknown-linux-gnu",
-    traefik: "linux_amd64",
     node: "linux-x64",
   },
   "linux-arm64": {
     python: "aarch64-unknown-linux-gnu",
     uv: "aarch64-unknown-linux-gnu",
-    traefik: "linux_arm64",
     node: "linux-arm64",
   },
   "darwin-x64": {
     python: "x86_64-apple-darwin",
     uv: "x86_64-apple-darwin",
-    traefik: "darwin_amd64",
     node: "darwin-x64",
   },
   "darwin-arm64": {
     python: "aarch64-apple-darwin",
     uv: "aarch64-apple-darwin",
-    traefik: "darwin_arm64",
     node: "darwin-arm64",
   },
 };
@@ -86,12 +76,6 @@ await fetchInto(
     `cpython-${PYTHON.version}+${PYTHON.release}-${target.python}-install_only_stripped.tar.gz`,
   join(HERE, "runtime/python"),
   1
-);
-await fetchInto(
-  "traefik",
-  TRAEFIK,
-  `https://github.com/traefik/traefik/releases/download/v${TRAEFIK}/traefik_v${TRAEFIK}_${target.traefik}.tar.gz`,
-  join(HERE, "runtime/traefik")
 );
 await fetchInto(
   "uv",

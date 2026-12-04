@@ -7,7 +7,6 @@ import { describe, expect, it, vi } from "vitest";
 // What the modules read from Electron is only used once the app runs.
 vi.mock("electron", () => ({ app: {} }));
 
-const { localRoutes } = await import("../src/gateway.js");
 const { commonEnv, SERVICES } = await import("../src/services.js");
 const { change, loadSettings, problems, readSettings, settingsVersion, setUp, StaleSettings } =
   await import("../src/settings.js");
@@ -28,18 +27,6 @@ describe("the desktop runs the server's stack", () => {
     const server = composeServices().filter((name) => name !== "traefik");
     expect(server.length).toBeGreaterThan(0);
     expect(desktop.sort()).toEqual(server.sort());
-  });
-
-  it("points every route of the released routes.yml at a local service", () => {
-    const routes = readFileSync(join(REPO, "deploy/gateway/routes.yml"), "utf8");
-    const ports = Object.fromEntries(SERVICES.map((service, i) => [service.name, 41000 + i]));
-    const local = localRoutes(routes, ports);
-    expect(local).not.toMatch(/http:\/\/(?!127\.0\.0\.1)[a-z]+:\d+/);
-    expect(local).toContain(`http://127.0.0.1:${ports.auth}/api/auth/v1/verify`);
-  });
-
-  it("refuses routes naming a service it doesn't run", () => {
-    expect(() => localRoutes("url: http://lu:3000", { auth: 1 })).toThrow(/lu:3000/);
   });
 });
 

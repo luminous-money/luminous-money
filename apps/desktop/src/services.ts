@@ -36,7 +36,8 @@ const neighbours = (ports: Ports) => ({
   AI_URL: local(ports.ai),
   SHOPS_URL: local(ports.shops),
   LU_URL: local(ports.lu),
-  GATEWAY_URL: local(ports.gatewayPing),
+  // app reads its metrics only for a domain's certificate: a desktop has none.
+  GATEWAY_URL: local(ports.gateway),
 });
 
 function nodeService(name: string, entry: string, dataVariable?: string): Service {

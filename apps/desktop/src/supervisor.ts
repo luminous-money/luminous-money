@@ -5,7 +5,7 @@
  * goes to its log (logs/<name>.log).
  *
  * What was started is noted in pids.json, so a start after a crash stops what the last run left
- * (the gateway would otherwise hold the kept port).
+ * (each would otherwise hold its port, or its database).
  */
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
@@ -112,11 +112,10 @@ export class Supervisor extends EventEmitter {
     await this.healthy(names, timeoutMs);
   }
 
-  /** Stop every service but the gateway, do `work`, then start them again (a restore). */
+  /** Stop every service, do `work`, then start them again (a restore). The gateway, in the host,
+   * stays: the window sees services starting, not a gateway gone. */
   async whileStopped<T>(work: () => Promise<T>): Promise<T> {
-    const runs = [...this.running.values()].filter(
-      (run) => run.service.name !== "gateway" && this.runs(run)
-    );
+    const runs = [...this.running.values()].filter((run) => this.runs(run));
     await Promise.all(runs.map((run) => this.halt(run)));
     try {
       return await work();

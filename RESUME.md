@@ -4,7 +4,42 @@ Where We Left Off
 _Updated 2026-12-03._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-03, evening): the desktop's size and memory, the easy part; `v1.19.0`
+## Latest (2026-12-03, night): the desktop's gateway is its own; one process for the TS services tried
+
+Kael: try running the desktop's Node services in one process (commit it if it works, else leave
+it on a branch), then "give the Traefik idea a shot … fine to just write our own gateway if
+we're not getting any real value out of Traefik". Not released.
+
+- **Measured in PSS first** (RSS counts shared pages in every process, and overstated it): the
+  stack was 444 MB, Traefik the biggest at 86; the host 54; app 56, ai 36, mcp 35, lu 32, auth 29;
+  ledger 52, shops 60. v1.19's host change saved about 100 MB, not the 300 RSS said
+  (design.md's "size is for later" has it corrected).
+- **One process for the TS services: no.** As worker threads in one runtime/node (each its own
+  environment, `.env` files merged beneath as dotenv would, its own log, restarted with
+  back-off), all five worked, and took 184 MB PSS against 186 as processes: each service's cost
+  is its V8 isolate and modules, which a worker has too; Node's binary was shared already.
+  Committed on the local branch `desktop-workers` (not pushed), not wired in.
+- **The gateway is the host's own** (`src/gateway.ts`, in the host process): what routes.yml
+  uses (Path/PathPrefix, longest first; forwardAuth, headers' six options, redirectRegex), read
+  from routes.yml as staged JSON (`stage/gateway/routes.json`, js-yaml at staging); anything
+  else in the file stops it at start. Access log in `logs/gateway.log`. Traefik is gone from
+  `runtimes.mjs`; the host removes the old `gateway/` (and `host-profile/`) folders.
+  - **Against Traefik** (a throwaway harness: both on the same routes, every service an echo
+    that also plays auth's verify, 22 kinds of request): differences found and fixed (the
+    security headers duplicated instead of replacing the service's, by case; 404's nosniff;
+    forwardAuth's Host; the redirect's body), then none. SSE streams through at once.
+  - **Results:** the stack 444 → 367 MB PSS (the host 55 with the gateway); the AppImage 335 →
+    271 MB here (CI's came out 16 MB smaller last time), 990 → 815 MB unpacked.
+- **Checked:** desktop tests 18 of 18 (gateway.test.ts: the released routes all understood,
+  anything else refused, auth asked first and only its identity passed on, its refusal passed
+  back, a write's body, the headers over the service's and the PWA's policy on its pages, the
+  redirect, 404, 502). The dev build's Setup run again under Xvfb, into the app (a book made
+  through the session check, the PWA's headers). `pnpm test` passed (the desktop's 18 in it). Not `pnpm e2e`: the
+  server's stack is unchanged.
+
+**Next:** release when Kael says (`v1.20.0`); Kael's Mac run. Then the relay on Emmer.
+
+## Before that (2026-12-03, evening): the desktop's size and memory, the easy part; `v1.19.0`
 
 Kael: "Both Electron apps are absolutely gigantic … Is there any low-hanging fruit that doesn't
 require a total re-architecture?", then: commit the Argon2 work (below), release the whole as

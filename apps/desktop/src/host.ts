@@ -9,13 +9,21 @@
  * settings' time.
  */
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import type { Server } from "node:http";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { due, lastBackup, listBackups, makeBackup, restoreBackup } from "./backups.js";
 import { call, Refusal, serveControl, type Routes } from "./control.js";
-import { gateway } from "./gateway.js";
+import { startGateway, type RoutesFile } from "./gateway.js";
 import { home, node, paths, version } from "./paths.js";
 import { freePort } from "./ports.js";
 import { commonEnv, SERVICES, type Ports } from "./services.js";
@@ -81,16 +89,16 @@ export async function runHost(): Promise<void> {
     process.exit(0);
   }
   mkdirSync(paths.data(), { recursive: true });
-  // The Chromium profile a host had while it ran on Electron (to 1.18).
-  rmSync(join(home(), "host-profile"), { recursive: true, force: true });
+  // What hosts before 1.20 kept: their Chromium profile (as Electron), Traefik's configuration.
+  for (const old of ["host-profile", "gateway"])
+    rmSync(join(home(), old), { recursive: true, force: true });
   let settings = await loadSettings(paths.settings(), paths.backups());
   const release = version();
   const ports: Ports = { gateway: Number(settings.LUMINOUS_MONEY_PORT) };
-  for (const name of [...SERVICES.map((service) => service.name), "gatewayPing"])
-    ports[name] = await freePort();
+  for (const name of SERVICES.map((service) => service.name)) ports[name] = await freePort();
   const origin = `http://127.0.0.1:${ports.gateway}`;
   const supervisor = new Supervisor(
-    [...SERVICES, gateway],
+    SERVICES,
     ports,
     commonEnv(settings, release, origin),
     (name) => paths.logs(`${name}.log`),
@@ -123,6 +131,7 @@ export async function runHost(): Promise<void> {
   }, 10_000);
 
   let ready = false;
+  let gatewayServer: Server | undefined;
   /** The stack's start, done (or failed). */
   let starting = Promise.resolve();
   let failure: string | null = null;
@@ -162,6 +171,7 @@ export async function runHost(): Promise<void> {
     console.log("stopping");
     clearInterval(daily);
     clearInterval(awake);
+    gatewayServer?.close();
     await supervisor.stop();
     closeControl();
     process.exit(0);
@@ -291,8 +301,14 @@ export async function runHost(): Promise<void> {
     ).catch((error) => console.error(`the backup before the upgrade failed: ${error}`));
   }
 
-  starting = supervisor
-    .start()
+  // The gateway, in this process (gateway.ts): the window's way in, and remote access's.
+  starting = (async () => {
+    mkdirSync(paths.logs(), { recursive: true });
+    const file = JSON.parse(readFileSync(paths.stage("gateway", "routes.json"), "utf8"));
+    const log = createWriteStream(paths.logs("gateway.log"), { flags: "a" });
+    gatewayServer = await startGateway(file as RoutesFile, ports, ports.gateway, log);
+    await supervisor.start();
+  })()
     .then(() => {
       ready = true;
       writeFileSync(ranFile, JSON.stringify({ version: release }) + "\n");
