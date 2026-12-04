@@ -3,7 +3,7 @@ import { Logo } from '../parts'
 import type { SceneProps } from './types'
 import './install.css'
 
-// Run it anywhere: the installer in a terminal. It asks where people will reach it; a public
+// On a server: the installer in a terminal. It asks where people will reach it; a public
 // server with a domain is chosen, the domain typed, and it says it's running. The new instance's
 // sign-up page comes forward over the terminal's corner.
 //
@@ -81,7 +81,7 @@ export default function InstallScene({ play = 'once' }: SceneProps) {
                 {!s.installing && <Caret />}
               </div>
             )}
-            {s.installing && layout === 'wide' && <div className="dim" data-snap>Installing Luminous Money 0.1.31…</div>}
+            {s.installing && layout === 'wide' && <div className="dim" data-snap>Installing Luminous Money 1.21.1…</div>}
             {s.done && (
               <>
                 <div className="ok" data-snap>{layout === 'wide' ? 'Luminous Money is running' : 'Running'}: https://{DOMAIN}/</div>

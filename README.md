@@ -6,8 +6,10 @@ expenses, goals, budgets and loans on mobile or desktop. Open source and self-ho
 
 Under the hood, it's a database-driven double-entry accounting system. It uses
 [Beancount](https://github.com/beancount/beancount) as its accounting engine and its import/export
-format, and has a mobile-first app built for fast review and categorization. One server hosts many
-books, each independent: switching books is like switching profiles.
+format, and has a mobile-first app built for fast review and categorization. It runs two ways: as a
+**desktop app** on your own computer (Linux or macOS), with your phone paired to it from anywhere,
+or as a **server** with Docker, for a household or anyone you invite. Either one hosts many books,
+each independent: switching books is like switching profiles.
 
 **See it:** [the demo video and a tour of the features](https://luminous-money.github.io/luminous-money/).
 
@@ -17,7 +19,7 @@ books, each independent: switching books is like switching profiles.
 
 ## What it does
 
-- **Books:** any number per server, each independent, each shareable with other people who can
+- **Books:** any number, each independent, each shareable with other people who can
   view, edit or manage it. Bank connections, AI keys and Amazon sign-ins are each person's,
   shared with the books they choose (a connection's accounts all, or some), so one connection
   serves a household book and a personal one. Every book exports to a Beancount file, and a new
@@ -27,16 +29,18 @@ books, each independent: switching books is like switching profiles.
   - bank feeds through [SimpleFIN Bridge](https://bridge.simplefin.org/), synced every
     morning; brokerages bring their holdings, and Fidelity's activity is read into trades,
     dividends and transfers of shares
-  - receipts photographed or uploaded and read by the AI, itemized into splits
+  - receipts photographed, uploaded or shared to the installed app (Android), read by the AI and
+    itemized into splits
   - Amazon orders, each charge itemized into the bank's or card's transaction (the server signs
     in to Amazon for you, its credentials sealed); items Amazon marks HSA or FSA eligible are
     tagged, with the order's invoice attached
   - scheduled transactions, staged as they come due
-  - all of it matched against what's already in the books, so nothing comes in twice, and
-    transfers between your own accounts paired into one
+  - all of it matched against what's already in the books, so nothing comes in twice (a scheduled
+    bill takes in the bank's row whichever comes first), and transfers between your own accounts
+    paired into one
 - **Review:** a mobile-first queue to confirm, categorize (swipe right to confirm, left to skip),
-  tag and assign to funds, with search and filters. Bulk actions in Select mode work on any
-  ledger as well, in one go however many are selected.
+  tag and assign to budgets and goals, with search and filters. Bulk actions in Select mode work
+  on any ledger as well, in one go however many are selected, and Merge joins duplicates into one.
 - **Categorization:** your rules, then what each payee and each item went to before, then
   optional external categorizers ([their API](docs/categorizer-api.md)), then the book's AI
   (Claude, with your own API key), split by split. What the AI costs is shown as it goes.
@@ -47,8 +51,11 @@ books, each independent: switching books is like switching profiles.
 - **Investments:** holdings with lots, cost basis and gains, prices fetched every morning, trades
   booked by tax-aligned rules, and revalued assets such as a house or a car.
 - **Planning and tracking:**
-  - budgets on any account, for any period
-  - funds for what money is *for*, a ledger beside the accounts, holding dollars or shares
+  - budgets for what you spend, refilled each period from what's unallocated; what's left rolls
+    over or goes to a goal, and a target marks where the bar turns amber
+  - goals for what you're saving for, holding dollars or shares, with a target and how close each
+    is; budgets and goals are a ledger beside the accounts, and an account can belong to one (a
+    401(k) to Retirement)
   - loans managed from their amortization table, with escrow and its bills, and their payments
     counted as spending if you like
   - tags on splits (a receipt's one item, say), counted in reports by what's tagged, and
@@ -66,23 +73,45 @@ books, each independent: switching books is like switching profiles.
   schedule or after a bank sync. It runs on a key of your own, with its own line in the AI's costs.
 - **Claude, or any AI assistant:** an MCP server, so Claude (claude.ai, its apps, Claude Code)
   can find, categorize, enter and report on your books as you, after you allow it.
-- **Running it:** one command installs, upgrades (backing up first), backs up and restores
-  everything, collects logs and reports health. Optional built-in HTTPS, private instances for a
-  list of emails, and a System page for admins.
+- **Your phone, anywhere:** an instance with no address of its own (the desktop app, or a server at
+  home) pairs phones with a QR code and reaches them through a relay (Luminous Money's, or your
+  own), sealed end to end so the relay can't read it; on the same Wi-Fi the phone goes straight to
+  it. The phone installs the app from the browser, and upgrades with the instance.
+- **Running it:** the desktop app's tray and Settings back up, restore and keep it running; on a
+  server, one command installs, upgrades (backing up first), backs up (encrypted if you like) and
+  restores everything, collects logs and reports health, with optional built-in HTTPS and private
+  instances for a list of emails. Either one's backups restore on the other, and admins get a
+  System page.
 
 ## Run it
 
-On a laptop, a home server or a public server, with Docker:
+Two ways, the same app and books in each, and each one's backups restore on the other.
+
+### On your computer: the desktop app
+
+The whole stack on one computer, with no Docker: download it from the
+[latest release](https://github.com/luminous-money/luminous-money/releases/latest) (an AppImage for
+Linux x64, a dmg for Apple silicon Macs) and open it. Setup makes your account (and lets you name
+anyone else who may make one), then the window opens on your books. Closing it leaves them running
+in the tray, where Settings has backups, restore, start at login and **Remote access**: turn it on,
+**Pair a device**, and scan the QR code with your phone to use your books from anywhere while the
+computer's on and awake. The macOS build isn't signed yet: one command lets it open
+([apps/desktop](apps/desktop/README.md#on-a-mac-unsigned), which has the rest).
+
+### On a server
+
+On a home server for a household, or a public server, with Docker:
 
 ```sh
 curl -fsSL https://github.com/luminous-money/luminous-money/releases/latest/download/luminous-money -o luminous-money
 bash luminous-money install
 ```
 
-It asks a couple of questions (this machine, or a public server with a domain and HTTPS), starts
-everything, and tells you where to open it; create your account there. Upgrading, backups, logs,
-health, every setting, and running it behind a proxy you already have:
-**[docs/deploying.md](docs/deploying.md)**.
+It asks a couple of questions (this machine or your own network, or a public server with a domain
+and HTTPS), starts everything, and tells you where to open it; create your account there. A home
+server with no domain can reach phones through the relay too (`./luminous-money remote on`).
+Upgrading, backups, logs, health, remote access, running your own relay, every setting, and running
+it behind a proxy you already have: **[docs/deploying.md](docs/deploying.md)**.
 
 ## Work on it
 
@@ -114,6 +143,7 @@ account** (anyone can). For demo data, make an API token on "Your account" and r
 | `/api/app/v1` | The PWA's API: imports, bank feeds, rules, schedules, funds, loans, orders |
 | `/api/ai/v1` | Each book's AI settings, and reading receipts |
 | `/api/shops/v1` | Reading shops' orders (Amazon) |
+| `/api/lu/v1` | Lu, the in-app assistant: chats, memories, routines |
 | `/api/mcp/v1` | The MCP server, for Claude and other AI clients ([connecting](docs/deploying.md#connecting-claude-the-mcp-server)) |
 | `/api/health` | The stack's health, public (for uptime monitors) |
 
@@ -141,13 +171,17 @@ uv for Python), and Docker is the common build and test interface.
 
 ```
 compose.yaml          the product: the whole stack (works with compose and swarm)
+compose.relay.yaml    a relay of your own, for remote access
 compose.e2e.yaml      overlay that adds the end-to-end runner
 docker-bake.hcl       every image, test target and release platform
 node.Dockerfile       the shared TypeScript workspace stage, its checks, and the e2e image
-.github/workflows/    CI on every push; a release (images and the bundle) on every v* tag
+.github/workflows/    CI on every push; a release (images, the bundle, the desktop installers) on every v* tag
+apps/
+  desktop/            the desktop app: the whole stack with no Docker, a window, a tray, Settings
 deploy/
   gateway/            the gateway image: Traefik, its routes (/api/*, /ui/*), optional HTTPS
   env.example         every setting a deployment has
+  relay.env.example   every setting a relay has
 services/
   auth/               TypeScript: accounts, sessions and tokens          → /api/auth/v1
   ledger/             Python: system of record, Beancount engine      → /api/ledger/v1
@@ -156,12 +190,16 @@ services/
   shops/              Python: shops' orders, Amazon first               → /api/shops/v1
   mcp/                TypeScript: the MCP server                        → /api/mcp/v1
   lu/                 TypeScript: Lu, the in-app assistant: chats, routines → /api/lu/v1
+  remote/             TypeScript: remote access's endpoint: pairing, devices, the tunnel
+  relay/              TypeScript: the relay phones reach an instance through (stateless)
 packages/
   tools/              the tools an AI works with a book through, and their skills (MCP's, Lu's)
   ledger-client/      typed client generated from the ledger's OpenAPI schema
   ai-api/             the ai service's types, shared with app and the PWA
   db/                 SQLite for the TypeScript services: migrations, timestamps, health, lint
   csv-import/         bank CSVs: parsing, guessing a profile, reading rows
+  remote/             remote access's protocol: pairing, sealing, the tunnel's streams
+  forwarded/          a client's address behind proxies
 tests/
   e2e/                API end-to-end tests through the gateway
   ui/                 browser end-to-end tests (Playwright) through the gateway

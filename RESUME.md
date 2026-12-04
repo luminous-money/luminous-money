@@ -4,7 +4,47 @@ Where We Left Off
 _Updated 2026-12-04._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-04): a card payment's two sides pair again
+## Latest (2026-12-04, later): the site, the video and the README up to date
+
+Kael: bring the promo video, the GitHub page and the README up to date, noting the two ways to
+deploy (the desktop app for local use, with a phone paired for remote use; or a server). Done
+with the `update-marketing` skill. Since the page and video were published (from `3eb2b30`,
+2026-11-24), what changed and what was decided:
+
+- **The desktop app and remote access:** a new scene, "On your computer, and your phone"
+  (`site/src/scenes/desktop.tsx`): the desktop app's Settings, Remote access, Pair a device, a QR
+  code; the phone, on the relay's "This browser isn't paired yet", taps Scan the code, pairs and
+  opens the books. The install scene is now "Or run it as a server" (its printed version 1.21.1).
+  Get started is two cards (the desktop app's Download; the server's command) over the shared
+  steps; the macOS build's unsigned note links apps/desktop's one command. The outro keeps "Run it
+  yourself, today." over both ways.
+- **Lu:** a new scene, "Lu, right in the app" (`lu.tsx`): the circle on Restaurants' page opens
+  Lu; it tags both Kin Soy dinners (the page shows the tags arrive) and answers with the budget
+  glance. Placed between "Bring your own AI" and "Your books, in Claude".
+- **Budgets and goals:** the funds scene showed a "Budgets and funds" page that's gone; it's the
+  Goals page now, with the real Move money dialog. Its copy says budgets refill and goals save.
+- **Copy:** Merge in Select mode (review), shared receipts from Android (receipts), scheduled bills
+  merged whichever comes first (a tile), "per server" dropped; `index.html`'s description names
+  Lu, goals and both ways to run it.
+- **Left out:** fixes, the desktop's size work, the gateway, security and backups' encryption
+  (README only), attribution beyond Lu's scene.
+- **README:** the opening says both ways; "What it does" has budgets and goals, Merge, shared
+  receipts, "Your phone, anywhere" and running it both ways; "Run it" has the desktop app and a
+  server; Lu's path in the table; apps/desktop, compose.relay.yaml, the relay's env, services
+  remote and relay, packages remote and forwarded in the layout.
+- **Unchanged:** Kael's fixed words (headline, subtext, eyebrow, footer), so the app's pitch and
+  the repository's description stay as they are. The skill's fixed words now include the two ways.
+- **Checked:** the new and reworked scenes filmed wide and at 390 with the gate, each `rehearsal
+  passed` (site/REHEARSAL.md has the beats, the first tries and the lines judged intentional);
+  `npx tsc --noEmit`; the built page's Get started at 1440 and 390. The video, recorded whole: 1:56 (was 1:35), 7.2 MB,
+  watched as a contact sheet every 3 s. **The poster** (every link preview, the app's too) is the
+  desktop scene's payoff at 99.6 s: Settings with the phone paired beside it, the phone on the
+  books (Lu's payoff at 53.2 s is the other candidate).
+  No `pnpm test`: nothing outside `site/` and the docs changed.
+
+**Next:** what was next before (below).
+
+## Before that (2026-12-04): a card payment's two sides pair again
 
 Kael: two transfers in the shared book didn't pair (card payments: Capital One $520.23 and the
 Fidelity Visa's, each in review twice). Pairing took only sides still uncategorized, and

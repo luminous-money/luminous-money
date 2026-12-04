@@ -1,0 +1,224 @@
+/* Lu beside the page. Wide: the app in a browser window a gutter from the top and both sides,
+   just off the bottom; Lu opens on its right, over the
+   page, as the app does on a window under 64rem. Compact: the phone's screen, Lu rising over it as a full-screen sheet. Lu's look is
+   the app's: the white circle with the accent ring, the accent bubble for what you said. */
+
+.lm-lu {
+  .lx-win {
+    position: absolute;
+    top: 40px;
+    left: 32px;
+    width: 576px;
+    /* The window runs 44px off the stage: what sits at its foot stays above the edge */
+    --lx-foot: 58px;
+  }
+
+  .lx-app {
+    position: relative;
+    height: 560px;
+    overflow: hidden;
+    background: var(--lm-paper);
+    --lx-panel: 296px;
+  }
+
+  /* The page stays put: on a window this narrow (under 64rem) the app's Lu covers its right */
+  .lx-page { height: 100%; overflow: hidden; }
+  .lx-body { padding: 4px 16px 0; }
+  .lm-h1 { margin-top: 2px; }
+  .lm-sub { font-size: 13px; }
+
+  .lx-rows { margin-top: 14px; padding: 2px 14px; }
+  .lx-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 58px;
+  }
+  .lx-row + .lx-row { border-top: 1px solid var(--lm-line); }
+  .lx-who { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
+  .lx-payee { font-size: 15px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+  .lx-meta { display: flex; align-items: center; gap: 8px; min-height: 20px; }
+  .lx-when { color: var(--lm-muted); font-size: 13px; }
+  .lx-amt { margin-left: auto; font-size: 15px; flex: none; }
+
+  /* A tag, as the app shows one; it arrives when Lu's change lands */
+  .lx-tag {
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--lm-accent-soft);
+    color: var(--lm-accent);
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0;
+    transform: scale(0.85);
+    will-change: transform;
+    transition: opacity 240ms ease, transform 320ms cubic-bezier(0.3, 0.75, 0.1, 1);
+  }
+  .lx-tag[data-on] { opacity: 1; transform: none; }
+
+  /* The circle: bottom right of the page */
+  .lu-circle {
+    position: absolute;
+    right: 16px;
+    bottom: calc(var(--lx-foot, 14px) + 6px);
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    color: var(--lm-accent);
+    background: var(--lm-card);
+    box-shadow: 0 8px 24px rgb(16 24 40 / 0.18), 0 2px 6px rgb(16 24 40 / 0.1);
+    isolation: isolate;
+  }
+  .lu-circle::before {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    z-index: -2;
+    border-radius: 50%;
+    background: conic-gradient(from 0deg, #0062a8, color-mix(in srgb, #0062a8 35%, #7b6cff), color-mix(in srgb, #0062a8 60%, #19b5d8), #0062a8);
+  }
+  .lu-circle::after {
+    content: '';
+    position: absolute;
+    inset: 2px;
+    z-index: -1;
+    border-radius: 50%;
+    background: var(--lm-card);
+  }
+
+  /* Lu's panel */
+  .lx-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    width: var(--lx-panel);
+    border-left: 1px solid var(--lm-line);
+    background: var(--lm-card);
+    box-shadow: 0 12px 32px rgb(16 24 40 / 0.12);
+    transform: translateX(calc(100% + 24px));
+    visibility: hidden;
+    will-change: transform;
+    transition: transform 420ms cubic-bezier(0.3, 0.75, 0.1, 1), visibility 0s linear 420ms;
+  }
+  .lx-panel[data-open] { visibility: visible; transform: none; transition: transform 420ms cubic-bezier(0.3, 0.75, 0.1, 1), visibility 0s; }
+
+  .lx-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 48px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--lm-line);
+    flex: none;
+  }
+  .lx-head__mark { display: grid; place-items: center; color: var(--lm-accent); }
+  .lx-head__title { flex: 1; font-size: 15px; font-weight: 650; }
+  .lx-head__close { color: var(--lm-muted); font-size: 14px; }
+
+  .lx-events {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: flex-start;
+    min-height: 0;
+    padding: 14px 14px 0;
+    overflow: hidden;
+  }
+  .lx-events > * + * { margin-top: 10px; }
+
+  .lx-you { display: flex; justify-content: flex-end; }
+  .lx-you p {
+    max-width: 85%;
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: 16px 16px 4px 16px;
+    background: var(--lm-accent);
+    color: #fff;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .lx-you span { white-space: nowrap; }
+
+  .lx-did { color: var(--lm-muted); font-size: 13px; line-height: 1.4; }
+
+  .lx-said {
+    display: block;
+    will-change: transform;
+    color: var(--lm-ink);
+    font-size: 14px;
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+  .lx-said .ss-stream__w[data-mark] { background-color: var(--lm-accent-soft); color: var(--lm-accent); font-weight: 600; }
+
+  /* The app's budget glance, as Lu shows it */
+  .lx-budget {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px 12px;
+    border-radius: 12px;
+    background: var(--lm-paper);
+  }
+  .lx-budget strong { font-size: 13px; font-weight: 650; }
+  .lx-budget__top { font-size: 14px; }
+  .lx-budget .lx-track { margin-top: 6px; }
+  .lx-of { color: var(--lm-muted); font-weight: 500; }
+  .lx-track {
+    display: block;
+    height: 8px;
+    margin-top: 2px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: var(--lm-line);
+  }
+  .lx-fill {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--lm-accent);
+    transform-origin: left center;
+  }
+  .lx-left { color: var(--lm-muted); font-size: 12px; }
+
+  .lx-compose {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 18px 12px var(--lx-foot, 14px);
+    border-top: 1px solid var(--lm-line);
+    flex: none;
+  }
+  .lx-chip {
+    align-self: flex-start;
+    margin-left: 10px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--lm-accent-soft);
+    color: var(--lm-accent);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .lx-field .ss-field__box { border-radius: 12px; font-size: 14px; }
+
+  /* Compact: the phone's screen; Lu rises over all of it */
+  /* The bare phone's content has 8px sides: the sheet takes them back, and ends above the
+     stage's foot so the composer shows */
+  .lx-phone .lx-app { height: 454px; margin: 0 -8px; }
+  .lx-phone .lx-body { padding: 4px 24px 0; }
+  .lx-phone .lx-panel {
+    top: 0;
+    left: 0;
+    width: auto;
+    border-left: 0;
+    transform: translateY(calc(100% + 24px));
+  }
+  .lx-phone .lx-panel[data-open] { transform: none; }
+}

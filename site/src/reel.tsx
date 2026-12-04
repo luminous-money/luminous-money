@@ -56,7 +56,16 @@ function Outro() {
       <div className="reel-card__inner" data-mark="end">
         <Logo size={72} className="reel-card__logo" />
         <div className="reel-card__name">Run it yourself, today.</div>
-        <code className="reel-card__code">bash luminous-money install</code>
+        <div className="reel-card__ways">
+          <div className="reel-card__way">
+            <div className="reel-card__way-title">On your computer</div>
+            <div className="reel-card__way-text">The desktop app, for Linux and macOS</div>
+          </div>
+          <div className="reel-card__way">
+            <div className="reel-card__way-title">On a server</div>
+            <code className="reel-card__code">bash luminous-money install</code>
+          </div>
+        </div>
         <div className="reel-card__line">github.com/luminous-money/luminous-money</div>
       </div>
     </div>

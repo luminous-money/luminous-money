@@ -148,9 +148,13 @@ asks. When he does, change **every** place listed, then record it in design.md's
 - **The loans scene's title:** "Managing loans, made easy".
 - **The eyebrow:** "Free and open source · self-hosted". **The footer:** "Early, and in daily
   use. GPL-2.0-or-later." **The outro card:** "Run it yourself, today." over
-  `bash luminous-money install` and the repository's address.
+  the two ways to run it (the desktop app; `bash luminous-money install` on a server) and the
+  repository's address.
 - **The install commands** are the release's real ones (`landing.tsx`'s `INSTALL`, the outro,
   the README). They change only when the product's install changes.
+- **Two ways to run it,** told everywhere it's run: the desktop app (Linux and Apple silicon
+  Macs, a phone paired through the relay) and a server with Docker. Get started, the last two
+  scenes, the outro and the README's "Run it" each give both.
 
 ## Voice
 

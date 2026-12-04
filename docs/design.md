@@ -2343,6 +2343,16 @@ on GitHub Pages: https://luminous-money.github.io/luminous-money/. All of it is 
   subscription) working in the books as you. It's claude.ai in a browser on the wide design and
   the phone on the compact one, Claude's look kept neutral (no logo of theirs), our blue only on
   our tools; its figures are the reports scene's October.
+- **Two ways to run it, told as two scenes** (Kael, 2026-12-04: "note the two different methods
+  of deployment"): "On your computer, and your phone" (the desktop app's Settings pairing a phone
+  through the relay) and "Or run it as a server" (the installer), last before Get started, which
+  is two cards side by side (the desktop app's download; the server's command) over the steps
+  both share. The video's outro keeps "Run it yourself, today." over both ways. The desktop scene
+  shows the phone on the relay's own page tapping Scan the code (a real way to pair), rather than
+  a camera, so the phone is on screen from its first frame.
+- **Lu is its own scene** ("Lu, right in the app"), beside "Your books, in Claude": Lu is the app's
+  own assistant on the page you're on, Claude is your own subscription from outside. Lu opens
+  over the page's right side, as the app does on a window under 64rem.
 - **The pitch, in Kael's words (2026-11-16):** "Household accounting for modern life." (the
   second line keeps the white-to-cyan glow), then "Double-entry accounting to manage your
   assets, expenses, goals, budgets and loans on mobile or desktop. Open source and

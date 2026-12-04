@@ -566,3 +566,10 @@ Smaller improvements picked up between milestones. Those still open are in
       stands for it. Select mode's **Merge** (and `write_merge_transactions`) does the same by
       hand: the one that didn't come from an import stays, at the bank's date and amount, and
       the bank's rows hold it.
+- [x] **The site, the video and the README brought up to date** (Kael, 2026-12-04; design.md's
+      "The site and its demo video"): two new scenes, "Lu, right in the app" and "On your
+      computer, and your phone" (the desktop app pairing a phone through the relay); the funds
+      scene reworked on the Goals page (budgets and goals); the server's scene retitled "Or run it
+      as a server"; Get started as the two ways to run it; the copy since 2026-11-24 (Merge,
+      shared receipts, budgets and goals); the outro with both ways; the README's opening, "What
+      it does", "Run it" (the desktop app and a server) and layout.

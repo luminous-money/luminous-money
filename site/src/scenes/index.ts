@@ -4,10 +4,12 @@ import SimplefinScene from './simplefin'
 import ReceiptsScene from './receipts'
 import AmazonScene from './amazon'
 import AiScene from './ai'
+import LuScene from './lu'
 import ClaudeScene from './claude'
 import ReportsScene from './reports'
 import FundsScene from './funds'
 import LoansScene from './loans'
+import DesktopScene from './desktop'
 import InstallScene from './install'
 
 /** The features, in the order the reel and the landing page tell them. */
@@ -18,7 +20,7 @@ export const SCENES: Scene[] = [
     line: 'Review what came in with a swipe: right to confirm, left to skip. Every page is built for a phone first.',
     points: [
       "Swipe right to confirm, left to skip",
-      "Select mode: tag, categorize or confirm dozens at once",
+      "Select mode: tag, categorize, merge or confirm dozens at once",
       "Search and filters everywhere",
     ],
     Component: ReviewScene,
@@ -39,7 +41,7 @@ export const SCENES: Scene[] = [
     title: 'Receipts, itemized',
     line: "Snap a receipt and each item becomes its own split, matched to the bank's charge for it.",
     points: [
-      "Photograph or upload; the AI reads it",
+      "Photographed, uploaded or shared from Android; the AI reads it",
       "Each item a split, with its own account",
       "Matched to the bank's or card's charge",
     ],
@@ -68,6 +70,17 @@ export const SCENES: Scene[] = [
     Component: AiScene,
   },
   {
+    id: 'lu',
+    title: 'Lu, right in the app',
+    line: "A circle in the corner opens Lu beside whatever you're looking at. Ask about your money, or have it do the work: it acts as you, and says so.",
+    points: [
+      "Sees the page you're on and what you've selected",
+      "Answers with the app's own lists and budget bars",
+      "Its changes say Lu made them, for you",
+    ],
+    Component: LuScene,
+  },
+  {
     id: 'claude',
     title: 'Your books, in Claude',
     line: 'Connect Claude and ask about your money in plain words, or have it categorize, tag and enter for you. It works as you, once you allow it.',
@@ -92,11 +105,11 @@ export const SCENES: Scene[] = [
   {
     id: 'funds',
     title: 'Budgets, and money with a job',
-    line: 'Budget any account for any period. Funds say what your money is for, and how close each goal is.',
+    line: "Budgets refill every month for what you spend. Goals hold what you're saving for, and say how close each one is.",
     points: [
-      "Budgets on any account, for any period, starred onto home",
-      "Funds hold dollars or shares",
-      "Goals, and how close each one is",
+      "Budgets refilled each month; what's left rolls over or goes to a goal",
+      "Goals with a target, holding dollars or shares",
+      "An account can belong to one: the 401(k) to Retirement",
     ],
     Component: FundsScene,
   },
@@ -112,13 +125,24 @@ export const SCENES: Scene[] = [
     Component: LoansScene,
   },
   {
+    id: 'desktop',
+    title: 'On your computer, and your phone',
+    line: 'The desktop app runs your books on your own computer, no server needed. Pair your phone and they go with you, sealed end to end.',
+    points: [
+      "For Linux and Apple silicon Macs: download, open, make your account",
+      "Your phone reaches it anywhere through a relay that can't read it",
+      "Straight to it on the same Wi-Fi",
+    ],
+    Component: DesktopScene,
+  },
+  {
     id: 'install',
-    title: 'Run it anywhere',
-    line: "On your laptop, a home server or a public one with HTTPS, with one command. Or join someone else's instance.",
+    title: 'Or run it as a server',
+    line: "For a household on a home server, or anyone on a public one with HTTPS: one command installs it, with Docker. Or join someone else's instance.",
     points: [
       "Install, upgrade (backing up first), back up and restore, one command each",
-      "Built-in HTTPS on a public server",
-      "A private instance for a list of emails",
+      "Built-in HTTPS on a public server, or a private instance for a list of emails",
+      "A home server with no domain reaches phones through the relay too",
     ],
     Component: InstallScene,
   },

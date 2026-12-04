@@ -25,8 +25,8 @@ node scripts/record.mjs --out public/luminous-money.mp4   # needs ffmpeg and a C
 ./scripts/publish.sh                          # build, commit dist/ to gh-pages, push
 ```
 
-Re-record after changing a scene, then take a new poster from it:
-`ffmpeg -ss 24 -i public/luminous-money.mp4 -frames:v 1 -q:v 3 public/poster.jpg`. The video and
+Re-record after changing a scene, then take a new poster from it (99.6 s is the desktop scene's payoff):
+`ffmpeg -ss 99.6 -i public/luminous-money.mp4 -frames:v 1 -q:v 3 public/poster.jpg`. The video and
 poster aren't kept on main; `publish.sh` takes the published ones when they're not here.
 
 **Checking a scene** (the kit's rehearsal, `scripts/stageshow/`): film it wide and at a phone's
