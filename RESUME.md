@@ -20,9 +20,11 @@ the card paid twice.
   auto-upgrade), the next sync (the morning's, or Sync now) pairs the two by itself.
 - **Checked:** the app's transfer tests 7 of 7 (the new one fails without the fix);
   `pnpm test` passed (the app's 408). `pnpm e2e` not run: no API, UI or routing change.
+- **Released:** `v1.21.1` passed whole (CI included; the macOS job waited out a run with no
+  arm64 runner to be had, and passed re-run). The dmg 247 MB, the AppImage 283 MB.
 
-**Next:** release; after Emmer's upgrade, check the shared book's two payments paired; then
-what was next before (below).
+**Next:** after Emmer's upgrade (nightly, or `luminous-money upgrade`) and a PNC sync, check
+the shared book's two payments paired; then what was next before (below).
 
 ## Before that (2026-12-03, late): Emmer's review: the client's address behind proxies, the relay's whole, encrypted backups
 
