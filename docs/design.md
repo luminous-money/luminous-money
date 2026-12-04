@@ -918,9 +918,14 @@ slip through.
 A transfer between two of your accounts arrives twice: money out in one account's import, the
 same money in through another's, a day or so later. Both would sit in review, uncategorized.
 
-- **A pair** is two unconfirmed, still-uncategorized transactions staged by imports, in
-  different asset or liability accounts (a card payment counts), one out and one in by the same
-  amount, within 7 days. The closest dates pair first; each pairs once.
+- **A pair** is two unconfirmed transactions staged by imports, in different asset or
+  liability accounts (a card payment counts), one out and one in by the same amount, within 7
+  days, each still uncategorized **or categorized as this very transfer** (its other side the
+  other's account). History learns that the bank's side of a card payment goes to the card, so
+  from the second month on that side arrives categorized; taking only uncategorized ones left
+  every such payment in review twice, the card counted paid twice once both were confirmed
+  (Kael's shared book, 2026-12). Categorized as anything else, it isn't a pair. The closest
+  dates pair first; each pairs once.
 - **Pairing makes them one:** the transfer (out of one, into the other, on the earlier date,
   still unconfirmed) replaces the two in one atomic ledger write. `app` keeps the two as they
   were (`transfer_pair`), and the import rows that held them now hold the transfer, so

@@ -141,6 +141,34 @@ describe("pairing transfers", () => {
     ]);
   });
 
+  it("pairs a side already categorized as the transfer, but not as another one", async () => {
+    await bring(PNC, [
+      row(1, "2026-10-01", "-500.00", "CHASE PAYMENT"),
+      row(2, "2026-10-01", "-80.00", "TO SAVINGS"),
+    ]);
+    await bring(CARD, [row(1, "2026-10-03", "500.00", "PAYMENT THANK YOU")]);
+    await bring(FIDELITY, [row(1, "2026-10-02", "80.00", "FROM PNC")]);
+    const staged = await ledger.unconfirmed();
+    // History's way with a card payment's bank side: its other side is the card.
+    staged.find((t) => t.narration === "CHASE PAYMENT")!.postings[1]!.account = CARD;
+    // Categorized as a transfer somewhere else: not this pair.
+    staged.find((t) => t.narration === "TO SAVINGS")!.postings[1]!.account = CARD;
+
+    const replaced = await pair();
+
+    expect(replaced.size).toBe(2);
+    const unconfirmed = await ledger.unconfirmed();
+    expect(unconfirmed.map((t) => t.narration).sort()).toEqual([
+      "FROM PNC",
+      "TO SAVINGS",
+      "Transfer from Bank:PNC-Checking to Chase:Card",
+    ]);
+    expect(unconfirmed.find((t) => t.narration.startsWith("Transfer"))!.postings).toMatchObject([
+      { account: PNC, units: { number: "-500.00" } },
+      { account: CARD, units: { number: "500.00" } },
+    ]);
+  });
+
   it("restores the two on reject, and doesn't pair them again", async () => {
     await bring(FIDELITY, [row(1, "2026-10-10", "-14000.00", "TRANSFER TO PNC")]);
     await bring(PNC, [row(1, "2026-10-11", "14000.00", "TRANSFER FROM FIDELITY")]);

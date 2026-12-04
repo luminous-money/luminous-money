@@ -3,9 +3,11 @@
  * account's import, and the same money in through another's, a day or so apart. Both land in
  * review, uncategorized. Pairing makes them the one transaction they are.
  *
- * - **A pair** is two unconfirmed, still-uncategorized transactions staged by imports, in
- *   different asset or liability accounts, one out and one in by the same amount, within
- *   `PAIR_WINDOW_DAYS` of each other. The closest dates pair first; each pairs once.
+ * - **A pair** is two unconfirmed transactions staged by imports, in different asset or
+ *   liability accounts, one out and one in by the same amount, within `PAIR_WINDOW_DAYS` of each
+ *   other, each still uncategorized or categorized as this very transfer (history learns that a
+ *   card payment goes to the card, so its bank side often arrives that way). The closest dates
+ *   pair first; each pairs once.
  * - **Pairing** writes the transfer (out of one, into the other, on the earlier date, still
  *   unconfirmed) and deletes the two in one atomic ledger write. The pair keeps the two as they
  *   were, and the import rows that held them now hold the transfer, so duplicates, matching and
@@ -43,22 +45,36 @@ type Side = {
   transaction: Transaction;
   account: string;
   amount: { number: string; currency: string };
+  /** The account on its other side: uncategorized, or whatever it was categorized as. */
+  counterpart: string;
   rows: HeldRow[];
 };
 
+const UNCATEGORIZED_ACCOUNTS = new Set<string>([UNCATEGORIZED.out, UNCATEGORIZED.in]);
+
 /** A transaction pairing could take: staged by an import into an asset or liability account,
- * still uncategorized on its other side. */
+ * with two splits. */
 function sideOf(t: Transaction, rows: HeldRow[], types: Map<string, string | null>): Side | null {
   if (t.flag !== "!" || t.postings.length !== 2 || !rows.length) return null;
   if (rows.some((r) => r.outcome !== "staged" || r.match === "proposed")) return null;
   const anchor = t.postings.find((p) => p.account === rows[0]!.account);
   const other = t.postings.find((p) => p !== anchor);
   if (!anchor?.units || !other || anchor.cost || anchor.price) return null;
-  if (other.account !== UNCATEGORIZED.out && other.account !== UNCATEGORIZED.in) return null;
   const type = types.get(anchor.account);
   if (type !== "asset" && type !== "liability") return null;
-  return { transaction: t, account: anchor.account, amount: anchor.units, rows };
+  return {
+    transaction: t,
+    account: anchor.account,
+    amount: anchor.units,
+    counterpart: other.account,
+    rows,
+  };
 }
+
+/** Whether a side says nothing against being the transfer into or out of `account`: it's still
+ * uncategorized, or categorized as that transfer already. */
+const fits = (side: Side, account: string) =>
+  UNCATEGORIZED_ACCOUNTS.has(side.counterpart) || side.counterpart === account;
 
 /** The funds the transfer's splits name: what each side's own split named, and for the
  * receiving one, what either side said the money was for (a whole transaction's fund). */
@@ -140,6 +156,8 @@ export async function pairTransfers({
         .filter(
           (into) =>
             into.account !== out.account &&
+            fits(out, into.account) &&
+            fits(into, out.account) &&
             into.amount.currency === out.amount.currency &&
             sameNumber(into.amount.number, negate(out.amount.number)) &&
             daysApart(into.transaction.date, out.transaction.date) <= PAIR_WINDOW_DAYS

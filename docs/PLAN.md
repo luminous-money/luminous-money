@@ -438,6 +438,8 @@ Smaller improvements picked up between milestones. Those still open are in
 - [x] **Pair transfers in review** (2026-10-17): money out of one account and the same into
       another within 7 days, both imported, become one transfer, with "Reject" to restore the
       two.
+  - [x] **A side already categorized as the transfer pairs too** (2026-12-04): history
+        stages a card payment's bank side as going to the card, which pairing passed over.
 - [x] **Delete a transaction from its page** (Kael, 2026-11-06), asking first.
 - [x] **Kael's nits, 2026-11-07** (`v0.1.25`):
   - **Review:** Back or Confirm on a transaction opened from the queue comes back to the same

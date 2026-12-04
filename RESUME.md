@@ -1,10 +1,30 @@
 Where We Left Off
 ==================================================================================================
 
-_Updated 2026-12-03._ Keep this current: every finalized change set updates it (see
+_Updated 2026-12-04._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-03, late): Emmer's review: the client's address behind proxies, the relay's whole, encrypted backups
+## Latest (2026-12-04): a card payment's two sides pair again
+
+Kael: two transfers in the shared book didn't pair (card payments: Capital One $520.23 and the
+Fidelity Visa's, each in review twice). Pairing took only sides still uncategorized, and
+history, having learned the first such payment, now stages the checking side as going to the
+card. So every card payment after the first stayed in review twice, and confirming both counts
+the card paid twice.
+
+- **The fix** (`transfers.ts`; design.md, "Transfers paired in review"): a side pairs while it's
+  uncategorized **or categorized as this very transfer** (its other side the other's account);
+  categorized as anything else, it still doesn't. Test: a history-categorized bank side pairs
+  with the card's, one categorized as a transfer to another account doesn't.
+- **The live book:** nothing written yet. Once Emmer runs this release (its nightly
+  auto-upgrade), the next sync (the morning's, or Sync now) pairs the two by itself.
+- **Checked:** the app's transfer tests 7 of 7 (the new one fails without the fix);
+  `pnpm test` passed (the app's 408). `pnpm e2e` not run: no API, UI or routing change.
+
+**Next:** release; after Emmer's upgrade, check the shared book's two payments paired; then
+what was next before (below).
+
+## Before that (2026-12-03, late): Emmer's review: the client's address behind proxies, the relay's whole, encrypted backups
 
 A security review of Emmer (Kael asked for one) found, among things outside this repo: auth's
 limits on guessing passwords counted every client as one behind nginx, the relay's per-address
