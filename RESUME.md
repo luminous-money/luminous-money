@@ -41,6 +41,9 @@ with the `update-marketing` skill. Since the page and video were published (from
   desktop scene's payoff at 99.6 s: Settings with the phone paired beside it, the phone on the
   books (Lu's payoff at 53.2 s is the other candidate).
   No `pnpm test`: nothing outside `site/` and the docs changed.
+- **Published:** the page, the video and the poster on `gh-pages` ("The site, from d5ecfca"),
+  checked live (the video's 7,236,299 bytes, the new scenes' titles and the description in the
+  served files). The app's own link preview takes the new poster at once (it's the site's).
 
 **Next:** what was next before (below).
 
