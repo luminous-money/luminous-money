@@ -18,10 +18,11 @@
 import type { HttpBindings } from "@hono/node-server";
 import { Hono, type Context } from "hono";
 
+import { addressGroup, clientAddress, trusted } from "@luminous-money/forwarded";
 import { INSTANCE_ID, SEAL_VERSION, TUNNEL_PROTOCOL } from "@luminous-money/remote-protocol";
 
 import type { Limits } from "./config.js";
-import { addressGroup, trusted, type Tunnels } from "./tunnels.js";
+import type { Tunnels } from "./tunnels.js";
 import type { WebFile } from "./web.js";
 
 export type RelayOptions = {
@@ -59,15 +60,14 @@ export function relayApp(tunnels: Tunnels, options: RelayOptions): Hono<Env> {
   const isTrusted = trusted(options.trustedProxies);
   const { limits } = options;
 
-  /** The phone's address: the TLS front's word for it, if the front is trusted. */
-  const address = (c: Context<Env>): string => {
-    const peer = (c.env?.incoming?.socket?.remoteAddress ?? "").replace(/^::ffff:/, "");
-    if (peer && isTrusted(peer)) {
-      const forwarded = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
-      if (forwarded) return forwarded.replace(/^::ffff:/, "");
-    }
-    return peer;
-  };
+  /** The phone's address: the TLS front's word for it, if the front is trusted (the rightmost
+   * address it didn't add itself: anything the phone sent is further left). */
+  const address = (c: Context<Env>): string =>
+    clientAddress(
+      c.req.header("x-forwarded-for"),
+      c.env?.incoming?.socket?.remoteAddress,
+      isTrusted
+    );
 
   app.use("*", async (c, next) => {
     await next();

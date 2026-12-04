@@ -4,7 +4,48 @@ Where We Left Off
 _Updated 2026-12-03._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-03, night): the desktop's gateway is its own; one process for the TS services tried
+## Latest (2026-12-03, late): Emmer's review: the client's address behind proxies, the relay's whole, encrypted backups
+
+A security review of Emmer (Kael asked for one) found, among things outside this repo: auth's
+limits on guessing passwords counted every client as one behind nginx, the relay's per-address
+limits could be dodged with a header, and the weekly backups (`.env` and all) travel unencrypted
+to every machine holding the hierarchy. Kael: "Fix the proxy lockout issue. Fix the relay issues.
+And yes, I want to keep it public for now. Offer the option to encrypt backups for luminous money
+with a key you supply at runtime." Not released.
+
+- **The client's address** (`packages/forwarded`, new; design.md, "Routing and auth"): the
+  rightmost in `X-Forwarded-For` (after the connection's own) that isn't a trusted proxy's.
+  auth took the last entry, Docker's own address for every client behind nginx, so 20 wrong
+  passwords from anyone made everyone wait up to 15 minutes (shown with Traefik 3.7.14 and a
+  whoami: `…, 203.0.113.9, 172.21.0.1`); the relay took the first, which the client writes (shown
+  on Emmer: claims past the limit still 404 with a new header each time). auth now reads
+  `LUMINOUS_MONEY_TRUSTED_PROXIES` (the gateway's; passed in compose.yaml), and an IPv6 client
+  counts by its /64 there too.
+- **The relay's whole** (design.md, "Remote access"): `LUMINOUS_MONEY_RELAY_MAX_TUNNELS` (1,000:
+  WebSockets at once, handshakes included) and `LUMINOUS_MONEY_RELAY_TOTAL_BYTES_PER_SECOND`
+  (off: one bucket every tunnel also draws from, `Bucket` in tunnels.ts). Emmer's will be 200 and
+  2 MB/s (~/Setup).
+- **Encrypted backups** (design.md, "Operating it"; deploying.md, "Encrypted backups"):
+  `luminous-money backup --encrypt-to KEY` (age: an `age1…` or SSH public key, or a file of them;
+  repeatable), sealed as it's compressed; `restore FILE --identity KEYFILE`, opened once before
+  anything stops. Upgrades' own backups stay unencrypted. Needs age on the host, only for this.
+- **~/Setup (not this repo):** Emmer's weekly hook encrypts to `LM_BACKUP_RECIPIENTS` once set
+  (empty for now: Kael makes the key), and copies only encrypted archives off the machine; nginx
+  passes only `$remote_addr` as `X-Forwarded-For` to both, which fixes the relay's half before
+  the release; the relay's two caps; plus Kael's OS asks (Raspberry Pi and Docker updates,
+  a Sunday 04:00 reboot, no desktop, no Bluetooth). Emmer picks it all up with `setup.sh emmer`.
+- **Checked:** `pnpm test` passed (forwarded's 7, auth's 35 with one new, the relay's 16 with
+  three new). `pnpm e2e`: the API suite and the command passed (its new step: an encrypted
+  backup, refused without its key, restored with it); the browser 159 of 161, the two that timed
+  out the known flakes (brokerage linking, "going to a date"), both passing alone on a fresh
+  stack. ~/Setup: the scripts' syntax, the units by `systemd-analyze verify`, the apt file by
+  `apt-config`; nothing run on Emmer.
+
+**Next:** release it (the relay's caps and auth's fix reach Emmer with it: auth by the nightly
+auto-upgrade, the relay by its Sunday pull or `compose-update luminous-relay`). Then Kael runs
+`setup.sh emmer`, makes the backup key, and the Mac run of `v1.20.0`.
+
+## Before that (2026-12-03, night): the desktop's gateway is its own; one process for the TS services tried
 
 Kael: try running the desktop's Node services in one process (commit it if it works, else leave
 it on a branch), then "give the Traefik idea a shot … fine to just write our own gateway if

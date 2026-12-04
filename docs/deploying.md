@@ -114,14 +114,17 @@ bash luminous-money install --port 8080 --bind 127.0.0.1
 Then in `.env`, set `LUMINOUS_MONEY_PUBLIC_URL` to the address people use (`https://books.example.com`)
 and `./luminous-money up`. The proxy must pass `X-Forwarded-Proto: https`, which they all do; then
 session cookies are `Secure`, and browsers are told to use HTTPS for the address from then on
-(HSTS, for a year). If the proxy isn't on this machine or a private network, list its address in
-`LUMINOUS_MONEY_TRUSTED_PROXIES`. The gateway sets the security headers itself (design.md,
-"Routing and auth"), so the proxy needn't add any.
+(HSTS, for a year). It must also say who each client is, in `X-Forwarded-For` (Caddy and Traefik
+do; nginx needs the line below): limits on guessing passwords count per client, and without it
+every client is the proxy, so one person's wrong passwords make everyone wait. If the proxy isn't
+on this machine or a private network, list its address in `LUMINOUS_MONEY_TRUSTED_PROXIES`. The
+gateway sets the security headers itself (design.md, "Routing and auth"), so the proxy needn't
+add any.
 
 - **Caddy:** `books.example.com { reverse_proxy 127.0.0.1:8080 }`
-- **nginx:** `proxy_pass http://127.0.0.1:8080;` with `proxy_set_header Host $host;` and
-  `proxy_set_header X-Forwarded-Proto $scheme;`, and `client_max_body_size 25m;` (receipts and
-  imports are uploads).
+- **nginx:** `proxy_pass http://127.0.0.1:8080;` with `proxy_set_header Host $host;`,
+  `proxy_set_header X-Forwarded-For $remote_addr;` and `proxy_set_header X-Forwarded-Proto
+  $scheme;`, and `client_max_body_size 25m;` (receipts and imports are uploads).
 - **Tailscale Serve** (HTTPS on your tailnet, nothing public): `tailscale serve --bg 8080`; set
   `LUMINOUS_MONEY_PUBLIC_URL` to the `https://<machine>.<tailnet>.ts.net` address it prints.
 
@@ -160,8 +163,8 @@ on the deployment it lives in.
 | `status` | Each service's state, health and version; the version pinned, the latest release, and the last backup. |
 | `up` / `down` | Start everything and wait until it's healthy / stop it. Your data stays. |
 | `upgrade [VERSION]` | Back up, then move to VERSION (default: the latest release). See [Upgrading](#upgrading). |
-| `backup [--keep N]` | A whole-system backup into `backups/`, keeping the newest N. See [Backups](#backups). |
-| `restore FILE [--version V]` | Stop, replace everything with the backup's, start. |
+| `backup [--keep N] [--encrypt-to KEY]` | A whole-system backup into `backups/`, keeping the newest N; encrypted to KEY with age ([Encrypted backups](#encrypted-backups)). See [Backups](#backups). |
+| `restore FILE [--identity KEYFILE] [--version V]` | Stop, replace everything with the backup's, start. An encrypted one needs its key. |
 | `logs [SERVICE…] [--since 2h] [--follow]` | The logs, timestamped. See [Logs](#logs). |
 | `report [--since 24h]` | A bundle for a bug report: logs, status, versions, and the settings with every secret hidden. |
 | `config` | Check `.env`, and show it with its secrets hidden. |
@@ -227,6 +230,24 @@ A backup is one file in `backups/`, named for when it was made and the version:
 
 So it holds everything, and it's as sensitive as your books: keep it as you'd keep them.
 
+### Encrypted backups
+
+To copy backups somewhere you'd rather not trust with your books (another machine, a cloud
+folder), encrypt them with [age](https://age-encryption.org), to a key whose private half stays
+with you:
+
+```sh
+age-keygen -o luminous-money-backups.key   # once, anywhere: prints its public key, age1…
+./luminous-money backup --keep 14 --encrypt-to age1…
+```
+
+The backup is then `luminous-money-…tar.gz.age`, and only that key's private half opens it: keep
+the key file in a password manager, not on the machine or where the backups go. `--encrypt-to`
+takes an `age1…` key, an SSH public key (`ssh-ed25519 …`), or a file of them, one a line; give it
+again for more than one. Nothing unencrypted is left in `backups/`. The machine needs age
+(`apt install age`, `brew install age`), and only for this. Upgrades still back up unencrypted
+first, so a failed one can be undone without the key.
+
 ### Scheduling
 
 With cron (`crontab -e`), every night at 3:
@@ -273,7 +294,9 @@ it's backing up doesn't survive the disk.
 ```
 
 It asks first, stops everything, replaces the databases and attachments with the backup's, takes
-the backup's keys, and starts again. Everything after the backup is gone.
+the backup's keys, and starts again. Everything after the backup is gone. An encrypted one needs
+its key: `./luminous-money restore backups/luminous-money-….tar.gz.age --identity
+luminous-money-backups.key` (it's opened first, so a key that doesn't open it changes nothing).
 
 **On a new machine:** install as usual, then restore the backup into the new deployment.
 If the backup is from an older release than the one installed, that's fine (it's migrated as it
@@ -473,7 +496,7 @@ docker compose -f compose.relay.yaml --env-file relay.env up -d
       proxy_set_header Upgrade $http_upgrade;   # instances' tunnels are WebSockets
       proxy_set_header Connection $connection_upgrade;
       proxy_set_header Host $host;
-      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-For $remote_addr;   # its limits count per address
       proxy_set_header X-Forwarded-Proto $scheme;
       proxy_buffering off;                      # answers stream (Lu's, an export)
       proxy_read_timeout 1h;
@@ -490,9 +513,11 @@ docker compose -f compose.relay.yaml --env-file relay.env up -d
 - **Upgrading:** change `LUMINOUS_MONEY_VERSION` in relay.env, then `docker compose -f
   compose.relay.yaml --env-file relay.env pull` and `up -d`. Instances reconnect by themselves,
   and phones take the new files in at a quiet moment.
-- **Its limits** (per instance and per address: tunnels, requests, bytes a second) are in
-  relay.env.example, with an abuse contact for its landing page and a list of instance keys to
-  refuse. Its log says which instances connect, from where, and nothing of what they carry.
+- **Its limits** (per instance and per address: tunnels, requests, bytes a second; and the whole
+  relay's: connections at once, and bytes a second across every tunnel, for one on a home
+  connection) are in relay.env.example, with an abuse contact for its landing page and a list of
+  instance keys to refuse. A client's address is the rightmost one in `X-Forwarded-For` that isn't
+  a trusted proxy's (`LUMINOUS_MONEY_RELAY_TRUSTED_PROXIES`), so a client can't claim another. Its log says which instances connect, from where, and nothing of what they carry.
 - **Health:** `/health` answers for uptime monitors; `/_relay/v1/info` says its version and the
   hashes of what it serves, which match `relay-web.sha256` in its release.
 
@@ -510,7 +535,7 @@ All in `.env` (`env.example` in the release lists them). After changing any, `./
 | `LUMINOUS_MONEY_DOMAIN`, `LUMINOUS_MONEY_ACME_EMAIL` | HTTPS for this domain, with a Let's Encrypt certificate (ports 80 and 443 must reach the machine), and the email Let's Encrypt writes to. |
 | `LUMINOUS_MONEY_HTTPS_PORT` | The HTTPS port, with a domain (443). |
 | `LUMINOUS_MONEY_PUBLIC_URL` | The address users reach, e.g. `https://books.example.com`. Links in emails point here, and `auth` accepts writes only from this origin. |
-| `LUMINOUS_MONEY_TRUSTED_PROXIES` | Behind a proxy: the addresses whose `X-Forwarded-*` headers are believed. Default: private networks and loopback. |
+| `LUMINOUS_MONEY_TRUSTED_PROXIES` | Behind a proxy: the addresses whose `X-Forwarded-*` headers are believed, by the gateway and by `auth` (a client's address, which limits on guessing passwords count against, is the rightmost one in `X-Forwarded-For` that isn't one of these). Default: private networks and loopback. |
 | `SIMPLEFIN_ENCRYPTION_KEY` | **Required.** Seals stored bank-feed credentials. 32 random bytes, base64. Without it, saved bank connections can't be opened (reconnect them with new setup tokens). |
 | `AI_ENCRYPTION_KEY` | **Required.** Seals each book's AI provider key. 32 random bytes, base64. |
 | `SHOPS_ENCRYPTION_KEY` | Seals each book's Amazon password and authenticator key (the `shops` service). Optional: without it, `AI_ENCRYPTION_KEY` does. 32 random bytes, base64. |

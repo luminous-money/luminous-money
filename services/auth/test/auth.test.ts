@@ -181,6 +181,23 @@ describe("signing up and logging in", () => {
     expect(Number(throttled.headers.get("retry-after"))).toBeGreaterThan(0);
   });
 
+  it("counts guesses per client behind a proxy, not per proxy, whatever the client sends", async () => {
+    const { call } = await setup({ limits: { account: 100, ip: 3, signups: 20, resets: 5 } });
+    await signUp(call);
+    // As the gateway passes it on behind nginx: what the client sent, the client nginx saw, and
+    // Docker's address (the same for every client).
+    const login = (forwardedFor: string, password = "not the password at all") =>
+      call("/login", {
+        method: "POST",
+        headers: { "x-forwarded-for": forwardedFor },
+        json: { email: "kael@example.com", password },
+      });
+
+    for (let i = 0; i < 3; i++) await login(`6.6.6.${i}, 203.0.113.9, 172.18.0.1`);
+    expect((await login("7.7.7.7, 203.0.113.9, 172.18.0.1")).status).toBe(429);
+    expect((await login("198.51.100.4, 172.18.0.1", PASSWORD)).status).toBe(200);
+  });
+
   it("logs in test users by email alone, only on test stacks", async () => {
     const plain = await setup();
     const test = await setup({ testUsers: true });

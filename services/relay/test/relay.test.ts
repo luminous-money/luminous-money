@@ -33,6 +33,8 @@ const LIMITS = {
   claimsPerMinute: 100,
   pairingsPerHour: 100,
   stunPerSecond: 100,
+  maxTunnels: 1000,
+  totalBytesPerSecond: 0,
 };
 
 const web = loadWeb(join(dirname(fileURLToPath(import.meta.url)), "../dist/web"));
@@ -55,7 +57,11 @@ afterEach(async () => {
   relay = undefined;
 });
 
-async function start(overrides: Partial<typeof LIMITS> = {}, banned = new Set<string>()) {
+async function start(
+  overrides: Partial<typeof LIMITS> = {},
+  banned = new Set<string>(),
+  trustedProxies: string[] = []
+) {
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   relay = await createRelay({
@@ -65,7 +71,7 @@ async function start(overrides: Partial<typeof LIMITS> = {}, banned = new Set<st
     stun: null,
     version: "1.17.0",
     abuseContact: "abuse@example.com",
-    trustedProxies: [],
+    trustedProxies,
     banned,
     limits: { ...LIMITS, ...overrides },
     web,
@@ -185,6 +191,13 @@ describe("the tunnel's handshake", () => {
     expect((await connect(origin2, banned).closed).reason).toBe("banned");
   });
 
+  it("refuses more connections at once than the relay's limit", async () => {
+    const origin = await start({ maxTunnels: 2 });
+    await connect(origin).ready;
+    await connect(origin).ready;
+    expect((await connect(origin).closed).code).toBe(4002);
+  });
+
   it("lets a second tunnel for the same instance replace the first", async () => {
     const origin = await start();
     const identity = key();
@@ -235,6 +248,25 @@ describe("requests", () => {
     expect((await fetch(url, { method: "POST", body: "x" })).status).toBe(400);
   });
 
+  it("share the relay's bytes a second among every tunnel", async () => {
+    const origin = await start({ totalBytesPerSecond: 200_000 });
+    const ids = await Promise.all([connect(origin).ready, connect(origin).ready]);
+    const body = "x".repeat(150_000);
+    const started = Date.now();
+    // 600 KB across both tunnels (each request and its echo), from a bucket of 200 KB at 200 KB/s.
+    const answers = await Promise.all(
+      ids.map((id) =>
+        fetch(`${origin}/_relay/v1/instances/${id}/requests`, {
+          method: "POST",
+          body,
+          headers: { "x-relay-device": "d" },
+        }).then((response) => response.text())
+      )
+    );
+    expect(answers).toEqual([body, body]);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(1500);
+  });
+
   it("refuse more at once than the limit", async () => {
     const origin = await start({ requestsInFlight: 1 });
     const endpoint = connect(origin);
@@ -278,6 +310,21 @@ describe("pairing IDs", () => {
       );
     expect(statuses).toEqual([404, 404, 429]);
   });
+
+  it("count claims by the address the trusted front saw, whatever the phone sent", async () => {
+    const origin = await start({ claimsPerMinute: 2 }, new Set(), ["127.0.0.0/8"]);
+    // As nginx passes it on: what the phone sent, then the phone's own address.
+    const claim = (forwardedFor: string) =>
+      fetch(`${origin}/_relay/v1/pairings/nope`, {
+        method: "POST",
+        body: "{}",
+        headers: { "x-forwarded-for": forwardedFor },
+      }).then((response) => response.status);
+    const statuses = [];
+    for (let i = 0; i < 3; i++) statuses.push(await claim(`198.51.100.${i}, 203.0.113.9`));
+    expect(statuses).toEqual([404, 404, 429]);
+    expect(await claim("203.0.113.10")).toBe(404);
+  });
 });
 
 describe("what phones are served", () => {
@@ -306,7 +353,14 @@ describe("what phones are served", () => {
     expect(info.version).toBe("1.17.0");
     expect(info.abuse_contact).toBe("abuse@example.com");
     expect(Object.keys(info.files).sort()).toEqual(
-      ["/", "/_relay/connector.js", "/_relay/icon.svg", "/_relay/loader.css", "/_relay/loader.js", "/relay-sw.js"].sort()
+      [
+        "/",
+        "/_relay/connector.js",
+        "/_relay/icon.svg",
+        "/_relay/loader.css",
+        "/_relay/loader.js",
+        "/relay-sw.js",
+      ].sort()
     );
     for (const [path, hash] of Object.entries(info.files)) {
       const bytes = new Uint8Array(await (await fetch(`${origin}${path}`)).arrayBuffer());

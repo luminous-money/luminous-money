@@ -21,6 +21,13 @@
  * With `testUsers` (AUTH_TEST_USERS=true, test stacks only), `/login` with just an email logs in
  * a user for it, made if new, with no password.
  */
+import type { HttpBindings } from "@hono/node-server";
+import {
+  addressGroup,
+  clientAddress,
+  DEFAULT_TRUSTED_PROXIES,
+  trusted,
+} from "@luminous-money/forwarded";
 import { bodyLimit } from "hono/body-limit";
 import { Hono, type Context, type Next } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -102,6 +109,9 @@ export type Services = {
   /** How many wrong passwords before waiting, per account and per client IP; sign-ups and
    * reset emails allowed per IP per hour. */
   limits?: { account: number; ip: number; signups: number; resets: number };
+  /** The proxies whose X-Forwarded-For is believed (CIDRs; `@luminous-money/forwarded`'s
+   * defaults without it), for the client's address those limits count against. */
+  trustedProxies?: string[];
 };
 
 type Env = { Variables: { user: User; session: Session | undefined } };
@@ -148,8 +158,15 @@ export function createApp(services: Services) {
   // only have been set over HTTPS, so it comes first.
   const cookie = (c: Context, cookie: typeof ACCESS) =>
     getCookie(c, cookie.secure) ?? getCookie(c, cookie.plain);
-  const clientIp = (c: Context) =>
-    c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim() || "local";
+  // The client as the last trusted proxy saw it (`@luminous-money/forwarded`), so one client
+  // filling its limits doesn't fill everyone's: behind a proxy, the last entry in X-Forwarded-For
+  // is the same address for everyone. An IPv6 client counts by its /64.
+  const isTrusted = trusted(services.trustedProxies ?? DEFAULT_TRUSTED_PROXIES);
+  const clientIp = (c: Context) => {
+    const peer = (c.env as Partial<HttpBindings> | undefined)?.incoming?.socket?.remoteAddress;
+    const address = clientAddress(c.req.header("x-forwarded-for"), peer, isTrusted);
+    return address ? addressGroup(address) : "local";
+  };
   const bearer = (c: Context) => c.req.header("authorization")?.match(/^Bearer (.+)$/i)?.[1];
   const body = async (c: Context) =>
     (await c.req.json().catch(() => ({}))) as Record<string, unknown>;

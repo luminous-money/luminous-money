@@ -9,6 +9,7 @@
  */
 import { existsSync } from "node:fs";
 
+import { DEFAULT_TRUSTED_PROXIES } from "@luminous-money/forwarded";
 import { configValue, validate, Validators, type ConfigError } from "@wymp/config-simple";
 import * as dotenv from "dotenv";
 
@@ -36,6 +37,13 @@ const configDef = {
     from: configValue("MAIL_FROM", "str"),
   },
   publicUrl: configValue("LUMINOUS_MONEY_PUBLIC_URL", "str"),
+  /** The proxies whose word on the client's address is believed (comma-separated CIDRs): the
+   * gateway's setting, so a client is the same address to both. */
+  trustedProxies: configValue(
+    "LUMINOUS_MONEY_TRUSTED_PROXIES",
+    "str",
+    DEFAULT_TRUSTED_PROXIES.join(",")
+  ),
   breachedPasswords: configValue("AUTH_BREACHED_PASSWORDS", "bool", true),
   signupsPerHour: configValue("AUTH_SIGNUPS_PER_HOUR", "num", 20),
   /** Who may sign up (access.ts): `public`, anyone; `private`, only `allowedEmails`. */

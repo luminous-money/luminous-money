@@ -250,6 +250,14 @@ Left over from [its milestone](../.archived/mcp-server/PLAN.md) (2026-11-18):
 
 - **Attachments in a book's export:** an export is Beancount text, so receipts and other files
   stay behind. Whole-system backups carry them (M16, "Out of scope").
+- **Encrypted backups in the desktop app** (2026-12-03): the server's `backup --encrypt-to` is
+  built (design.md, "Operating it"); the desktop's Settings → Backups doesn't offer it yet.
+- **A gateway reached through Docker's userland proxy believes the client** (2026-12-03): the
+  default trusted proxies include Docker's own networks, so a client that reaches the gateway
+  through `docker-proxy` (IPv6 to a network without it, or a port published on loopback with
+  nothing in front) looks like Docker's address, and what it says in `X-Forwarded-For` is
+  believed. Behind a proxy of one's own, as on Emmer, that's right; a gateway serving the
+  internet itself over IPv6 should list only what's really in front of it.
 - **Deploying to the Pi:** run `bench.py` on it, and `docker stack deploy` on a real Swarm
   (Swarm hasn't been exercised; `docker stack config` accepts the file).
 - **Background validation in `ledger`,** once a screen needs Beancount's full booking (lots,

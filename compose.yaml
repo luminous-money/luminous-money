@@ -58,6 +58,8 @@ services:
       # New passwords are checked against Have I Been Pwned (by hash prefix only); default true.
       - AUTH_BREACHED_PASSWORDS
       - AUTH_SIGNUPS_PER_HOUR
+      # The gateway's: whose X-Forwarded-For says who the client is (its limits on guessing).
+      - LUMINOUS_MONEY_TRUSTED_PROXIES
       # Who may create an account: public (anyone; the default), or private (only the emails in
       # LUMINOUS_MONEY_ALLOWED_EMAILS, comma-separated).
       - LUMINOUS_MONEY_SERVICE_MODE

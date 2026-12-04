@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 
 import { health } from "@luminous-money/db";
+import { proxyList } from "@luminous-money/forwarded";
 
 import { allowList } from "./access.js";
 import { createApp } from "./app.js";
@@ -49,6 +50,7 @@ const app = createApp({
   testUsers: config.testUsers,
   access,
   deleteBooks: booksOverHttp(config.ledgerUrl, config.appUrl),
+  trustedProxies: proxyList(config.trustedProxies),
   limits: { account: 5, ip: 20, signups: config.signupsPerHour, resets: 5 },
 });
 

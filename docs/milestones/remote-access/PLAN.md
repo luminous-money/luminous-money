@@ -529,6 +529,11 @@ Defaults for the public relay, each a setting:
 | claims from one IP address | 10 a minute |
 | pairing IDs for one instance | 20 an hour |
 | STUN requests from one IP address | 10 a second |
+| connections open at once, the whole relay (tunnels and handshakes; 2026-12-03) | 1,000 |
+| bytes a second across every tunnel, the whole relay (2026-12-03) | none (Emmer's: 2 MB/s) |
+
+An address is the rightmost in `X-Forwarded-For` that isn't the TLS front's (design.md, "Routing
+and auth"): until 2026-12-03 the relay took the first, which a client writes itself.
 
 **Logs:** tunnels connecting and leaving (the instance ID and its address), and each instance's
 requests and bytes per hour. Phones' addresses aren't logged, and STUN isn't logged.

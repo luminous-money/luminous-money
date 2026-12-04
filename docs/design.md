@@ -250,6 +250,21 @@ finding it on GitHub to running it, on a laptop or a public server, in one comma
   services run, plus the attachments (written once, never changed), plus `.env` (its keys open
   what's stored: a backup without them can't be fully restored). Restoring takes the backup's
   keys too. The per-user Beancount backup API stays, for people's own copies.
+- **A backup can be encrypted, to public keys given when it's made** (`backup --encrypt-to`;
+  Kael, 2026-12-03, after Emmer's weekly archives, `.env` and all, were found travelling to every
+  machine holding the hierarchy):
+  - **age, to recipients:** an `age1…` key or an SSH one, or a file of them. A scheduled backup then
+    needs only public keys, so nothing on the machine, or wherever the archives are copied, can
+    open them; the private key lives elsewhere (a password manager). Passphrases were the other
+    way: a scheduled run would have to keep one on the machine, beside what it seals.
+  - **age itself, not our own format:** an archive opens with stock `age -d` on any machine, even
+    without Luminous Money. The host needs age only to use the option (the command says so).
+  - **Sealed as it's compressed** (`gzip | age`), so no unencrypted copy is left in `backups/`.
+    `--keep` counts both kinds together.
+  - **Upgrades' own backups stay unencrypted,** on the machine: undoing a failed upgrade at 3 in the
+    morning shouldn't need a key from a password manager.
+  - **Restoring** (`--identity`) opens the archive once, into a private file beside the backups,
+    before anything stops: a key that doesn't open it changes nothing.
 - **Logs go to standard output,** capped by Docker (5 × 10 MB per service); `report` bundles them
   with status and the settings (every secret hidden) for bug reports.
 - **Health is layered:** each service's `/health` (status, version, schema; read from its
@@ -479,6 +494,15 @@ How auth works (M8; the shape is M1's):
   - On success, `auth` answers with `X-User-Id`, and Traefik sets that header on the forwarded
     request, replacing anything the client sent.
 - **There's no Traefik plugin.** The token logic lives in the `auth` service, in TypeScript.
+- **A client's address is the rightmost one a trusted proxy vouches for** (`@luminous-money/forwarded`,
+  auth's limits on guessing and the relay's per address; 2026-12-03): from the right of
+  `X-Forwarded-For` (after the connection's own address), the first that isn't a trusted proxy's
+  (`LUMINOUS_MONEY_TRUSTED_PROXIES`, the gateway's setting; private networks by default). Found on
+  Emmer, behind nginx: auth took the last entry, which is Docker's own address for every client,
+  so 20 wrong passwords from anyone made everyone wait (up to 15 minutes, renewed by one more);
+  the relay took the first, which a client writes itself, so its limits per address could be
+  dodged with a header. Anything a client sends is to the left of what a trusted proxy added, so
+  it's never reached. An IPv6 client counts by its /64.
 - **Services trust `X-User-Id`,** since they're only reachable through Traefik on the internal
   network. `app` passes it on when it calls the ledger as that user; `auth` does the same to
   delete an account's books. That network is one flat network, though, so any container (`shops`'
@@ -2650,6 +2674,14 @@ await Kael's review), with the reasons:
 - **The relay keeps no state:** an instance's ID is the hash of its key (Syncthing's way),
   pairing IDs live in memory, and it's plain HTTP behind any TLS front. Each release publishes
   the hashes of what it serves to phones, and every instance checks its relay against them daily.
+- **A public relay has limits on its whole, not only per instance and per address** (Kael,
+  2026-12-03, keeping Emmer's public): anyone can open a tunnel, so per-address limits alone
+  leave a relay's connections and bandwidth to whoever brings enough addresses.
+  `LUMINOUS_MONEY_RELAY_MAX_TUNNELS` (1,000 by default) caps the WebSockets open at once
+  (handshakes included), and `LUMINOUS_MONEY_RELAY_TOTAL_BYTES_PER_SECOND` (off by default) is one
+  bucket every tunnel also draws from. For a relay on a home connection, kept under its upload,
+  or behind a proxy whose connections other sites share. Addresses are read as auth reads them
+  (Routing and auth).
 
 ## Architecture
 

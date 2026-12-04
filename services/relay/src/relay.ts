@@ -6,11 +6,12 @@ import { createAdaptorServer } from "@hono/node-server";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer } from "ws";
 
+import { clientAddress, trusted } from "@luminous-money/forwarded";
 import { TUNNEL_PROTOCOL } from "@luminous-money/remote-protocol";
 
 import { relayApp, type RelayOptions } from "./app.js";
 import { serveStun } from "./stun.js";
-import { trusted, Tunnels } from "./tunnels.js";
+import { Tunnels } from "./tunnels.js";
 
 export async function createRelay(
   options: RelayOptions & { port: number; host?: string; banned: Set<string> }
@@ -30,11 +31,12 @@ export async function createRelay(
       socket.destroy();
       return;
     }
-    const peer = (request.socket.remoteAddress ?? "").replace(/^::ffff:/, "");
-    const forwarded = String(request.headers["x-forwarded-for"] ?? "")
-      .split(",")[0]!
-      .trim();
-    const address = isTrusted(peer) && forwarded ? forwarded : peer;
+    const forwarded = request.headers["x-forwarded-for"];
+    const address = clientAddress(
+      Array.isArray(forwarded) ? forwarded.join(",") : forwarded,
+      request.socket.remoteAddress,
+      isTrusted
+    );
     sockets.handleUpgrade(request, socket, head, (ws) => tunnels.accept(ws, address));
   });
 

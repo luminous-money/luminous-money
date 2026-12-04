@@ -5,6 +5,7 @@
  */
 import { existsSync } from "node:fs";
 
+import { DEFAULT_TRUSTED_PROXIES } from "@luminous-money/forwarded";
 import { configValue, validate, Validators, type ConfigError } from "@wymp/config-simple";
 import * as dotenv from "dotenv";
 
@@ -31,7 +32,7 @@ const configDef = {
   trustedProxies: configValue(
     "LUMINOUS_MONEY_RELAY_TRUSTED_PROXIES",
     "str",
-    "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7"
+    DEFAULT_TRUSTED_PROXIES.join(",")
   ),
   /** Its STUN server's UDP port (direct paths through both routers), or `off`. */
   stun: configValue("LUMINOUS_MONEY_RELAY_STUN", "str", "3478"),
@@ -50,6 +51,11 @@ const configDef = {
     claimsPerMinute: configValue("LUMINOUS_MONEY_RELAY_CLAIMS_PER_MINUTE", "num", 10),
     pairingsPerHour: configValue("LUMINOUS_MONEY_RELAY_PAIRINGS_PER_HOUR", "num", 20),
     stunPerSecond: configValue("LUMINOUS_MONEY_RELAY_STUN_PER_SECOND", "num", 10),
+    /** Its whole: connections open at once (tunnels, and handshakes under way), and bytes a
+     * second across every tunnel (0: no cap but each tunnel's). For a relay on a home
+     * connection, or behind a proxy with connections to spare for other sites. */
+    maxTunnels: configValue("LUMINOUS_MONEY_RELAY_MAX_TUNNELS", "num", 1000),
+    totalBytesPerSecond: configValue("LUMINOUS_MONEY_RELAY_TOTAL_BYTES_PER_SECOND", "num", 0),
   },
 };
 

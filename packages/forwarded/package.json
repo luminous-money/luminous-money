@@ -1,0 +1,31 @@
+{
+  "name": "@luminous-money/forwarded",
+  "version": "0.1.0",
+  "license": "GPL-2.0-or-later",
+  "description": "Who a request came from, behind proxies: the rightmost address in X-Forwarded-For that isn't a trusted proxy's, and the group an address's limits count against. Shared by auth and the relay.",
+  "type": "module",
+  "sideEffects": false,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "clean": "rm -Rf ./dist",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.3"
+  }
+}

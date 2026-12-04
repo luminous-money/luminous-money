@@ -1,8 +1,9 @@
 #!/bin/sh
 # The `luminous-money` command, end to end, against images built here (`pnpm build`): install a
 # deployment from this checkout into a scratch directory, under its own project and port, then
-# its health, a sign-up, a backup, a restore (what came after the backup is gone), an upgrade,
-# upgrading by itself (against a stand-in crontab), the report (its secrets hidden), the
+# its health, a sign-up, a backup, a restore (what came after the backup is gone), an encrypted
+# backup and restoring it with its key (age: this machine's, or one in a throwaway image), an
+# upgrade, upgrading by itself (against a stand-in crontab), the report (its secrets hidden), the
 # settings check, a private instance, bank feeds on demand, and remote access turned on and off.
 # Cleans up after itself. Run by
 # `pnpm e2e`; on its own, `pnpm test:cli`.
@@ -20,6 +21,7 @@ images="gateway auth ledger app ai shops mcp lu remote"
 cleanup() {
   docker compose -p "$project" -f compose.yaml down --volumes --remove-orphans >/dev/null 2>&1 || true
   for s in $images; do docker image rm "luminous-money/$s:clitest" >/dev/null 2>&1 || true; done
+  docker image rm luminous-money-clitest-age >/dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -66,6 +68,32 @@ books | grep -q '"After"' || fail "the second book wasn't made"
 "$cli" restore "$backup" --yes >/dev/null
 books | grep -q '"Before"' || fail "restoring lost what the backup had"
 if books | grep -q '"After"'; then fail "restoring kept what came after the backup"; fi
+
+step "an encrypted backup, and restoring it with its key"
+if ! command -v age >/dev/null; then
+  printf 'FROM alpine:3\nRUN apk add --no-cache age\n' |
+    docker build -q -t luminous-money-clitest-age - >/dev/null
+  mkdir -p "$work/bin"
+  for tool in age age-keygen; do
+    printf '#!/bin/sh\nexec docker run --rm -i -u %s -v %s:%s --entrypoint %s luminous-money-clitest-age "$@"\n' \
+      "$(id -u):$(id -g)" "$work" "$work" "$tool" >"$work/bin/$tool"
+    chmod +x "$work/bin/$tool"
+  done
+  PATH="$work/bin:$PATH"
+fi
+age-keygen -o "$work/backup.key" 2>/dev/null
+"$cli" backup --keep 5 --encrypt-to "$(age-keygen -y "$work/backup.key")" >/dev/null
+sealed=$(ls -1 "$home"/backups/luminous-money-*.tar.gz.age | tail -1)
+[ -f "$sealed" ] || fail "no encrypted backup"
+if gzip -t "$sealed" 2>/dev/null; then fail "the encrypted backup isn't encrypted"; fi
+if ls "$home"/backups/*.partial >/dev/null 2>&1; then fail "encrypting left a partial file"; fi
+book Sealed
+if "$cli" restore "$sealed" --yes >/dev/null 2>&1; then fail "restored without the key"; fi
+books | grep -q '"Sealed"' || fail "a restore refused for want of the key changed something"
+"$cli" restore "$sealed" --identity "$work/backup.key" --yes >/dev/null
+books | grep -q '"Before"' || fail "restoring the encrypted backup lost what it had"
+if books | grep -q '"Sealed"'; then fail "restoring the encrypted backup kept what came after"; fi
+if ls "$home"/backups/.restoring.* >/dev/null 2>&1; then fail "restoring left the opened backup"; fi
 
 step "upgrade"
 "$cli" upgrade dev --from . | grep -q "Now on dev" || fail "upgrade didn't finish"

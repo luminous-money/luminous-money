@@ -90,6 +90,10 @@ Roughly in order; each is elaborated with Kael when it starts.
         `v1.18.0`.
   - [ ] **The public relay on Emmer** (`relay.luminous.money`, with Kael), and Kael's runs
         (steps 8 and 13).
+    - [x] **Hardened for staying public** (Kael, 2026-12-03, after a review of Emmer): a
+          phone's address is the rightmost one the proxy vouches for (the first was forgeable,
+          so per-address limits could be dodged), and limits on the whole relay (connections
+          at once, bytes a second across every tunnel). Not released yet.
 
 - [ ] **Funds B: Complex Fund Functionality** (Kael, 2026-11-02;
       [its plan](milestones/funds-b/PLAN.md)): everything else designed for funds, built in

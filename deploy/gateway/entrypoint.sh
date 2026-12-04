@@ -11,6 +11,7 @@
 #                               networks and loopback.
 set -eu
 
+# The default is auth's too (DEFAULT_TRUSTED_PROXIES in packages/forwarded): keep them the same.
 trusted="${LUMINOUS_MONEY_TRUSTED_PROXIES:-127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7}"
 domain="${LUMINOUS_MONEY_DOMAIN:-}"
 if [ -n "$domain" ] && [ -z "${LUMINOUS_MONEY_ACME_EMAIL:-}" ]; then

@@ -47,7 +47,11 @@ luminous-money: install and run a Luminous Money server.
                                  upgrade to each new release by itself, daily at HH:MM (default
                                    03:30, the server's time), backing up first (cron)
   luminous-money backup [--keep N]   a whole-system backup into backups/ (keeping the newest N)
+      --encrypt-to KEY           encrypted with age, to KEY (an age1… public key or an SSH one,
+                                   or a file of them; again for more): only its private key
+                                   opens it. Needs age (https://age-encryption.org)
   luminous-money restore FILE        stop, replace everything with FILE's, start
+      --identity FILE            the private key that opens an encrypted backup (.age)
       --version VERSION          and run VERSION (the one the backup was made with, say)
       --yes                      don't ask first
   luminous-money logs [SERVICE...]   the logs, timestamped (--since 2h, --follow)
@@ -385,15 +389,31 @@ cmd_logs() {
 
 # --- backups --------------------------------------------------------------------------------
 
+# age, for encrypted backups (https://age-encryption.org).
+need_age() {
+  command -v age >/dev/null ||
+    die "$1 needs age (https://age-encryption.org): \`apt install age\`, \`brew install age\`"
+}
+
 # shellcheck disable=SC2120 # upgrade calls it without options
 cmd_backup() {
   local keep="" dir version file tmp
+  # age's -r KEY or -R FILE for each --encrypt-to: the backup is sealed to those keys. Upgrades
+  # back up without: a failed upgrade is undone here, with nothing to look up.
+  local recipients=()
   while [ $# -gt 0 ]; do
     case "$1" in
       --keep) keep="$2"; shift 2 ;;
+      --encrypt-to)
+        [ -n "${2:-}" ] ||
+          die "backup: --encrypt-to needs a key (age1…, an SSH public key) or a file of them"
+        if [ -f "$2" ]; then recipients+=(-R "$2"); else recipients+=(-r "$2"); fi
+        shift 2
+        ;;
       *) die "backup: unknown option $1" ;;
     esac
   done
+  if [ ${#recipients[@]} -gt 0 ]; then need_age "backup --encrypt-to"; fi
   dir="$HOME_DIR/backups"
   mkdir -p "$dir"
   version="$(setting LUMINOUS_MONEY_VERSION)"
@@ -414,32 +434,67 @@ cmd_backup() {
     tar -rf "$tmp" -C "$remote" data/remote
   fi
   rm -rf "$remote"
-  gzip -c "$tmp" >"$file.gz" && rm -f "$tmp"
+  if [ ${#recipients[@]} -gt 0 ]; then
+    # Sealed as it's compressed, so no unencrypted copy is left in backups/.
+    if ! gzip -c "$tmp" | age "${recipients[@]}" -o "$file.gz.age.partial"; then
+      rm -f "$tmp" "$file.gz.age.partial"
+      die "encrypting the backup failed (is each --encrypt-to a public key, or a file of them?)"
+    fi
+    mv "$file.gz.age.partial" "$file.gz.age" && rm -f "$tmp"
+    file="$file.gz.age"
+  else
+    gzip -c "$tmp" >"$file.gz" && rm -f "$tmp"
+    file="$file.gz"
+  fi
   umask 022
-  say "Backed up: $file.gz"
+  say "Backed up: $file"
   if [ -n "$keep" ]; then
-    # Oldest first by name (they're named by time); remove all but the newest $keep.
-    ls -1 "$dir"/luminous-money-*.tar.gz 2>/dev/null | sort | awk -v keep="$keep" '
-      { files[NR] = $0 } END { for (i = 1; i <= NR - keep; i++) print files[i] }' |
+    # Oldest first by name (they're named by time), encrypted or not; remove all but the newest
+    # $keep. (ls fails for a kind there's none of: the rest is still listed.)
+    { ls -1 "$dir"/luminous-money-*.tar.gz "$dir"/luminous-money-*.tar.gz.age 2>/dev/null ||
+      true; } | sort | awk -v keep="$keep" '
+        { files[NR] = $0 } END { for (i = 1; i <= NR - keep; i++) print files[i] }' |
       while read -r old; do rm -f "$old" && say "Removed: $old"; done
   fi
 }
 
 cmd_restore() {
-  local file="" version="" yes=""
+  local file="" version="" yes="" identity=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --version) version="$2"; shift 2 ;;
+      --identity) identity="$2"; shift 2 ;;
       --yes) yes=1; shift ;;
       *) file="$1"; shift ;;
     esac
   done
   [ -n "$file" ] && [ -f "$file" ] || die "restore: which backup? (a file in backups/)"
+  case "$file" in
+    *.age)
+      [ -n "$identity" ] ||
+        die "restore: $(basename "$file") is encrypted: --identity with the key file that opens it"
+      [ -f "$identity" ] || die "restore: no key file at $identity"
+      need_age "restoring an encrypted backup"
+      ;;
+  esac
   if [ -z "$yes" ]; then
     [ -t 0 ] || die "restore replaces everything: run it at a terminal, or pass --yes"
     local answer
     read -r -p "Replace everything in $HOME_DIR with $(basename "$file")? Type yes: " answer
     [ "$answer" = yes ] || die "nothing changed"
+  fi
+  # An encrypted one is opened once, before anything stops (a key that doesn't open it changes
+  # nothing), into a private file beside the backups that's gone when this ends.
+  local label
+  label="$(basename "$file")"
+  if [ -n "$identity" ] && [ "${file%.age}" != "$file" ]; then
+    local opened
+    opened="$(mktemp "$HOME_DIR/backups/.restoring.XXXXXX")"
+    # shellcheck disable=SC2064 # its name now, as the trap runs after this function
+    trap "rm -f '$opened'" EXIT
+    age -d -i "$identity" -o "$opened" "$file" ||
+      die "restore: $identity doesn't open $label: nothing changed"
+    file="$opened"
   fi
   # The keys belong with the data they sealed: take the backup's.
   local saved name
@@ -454,7 +509,7 @@ cmd_restore() {
   gzip -dc "$file" | compose run --rm -T --no-deps ledger python -m ledger.snapshot restore ||
     die "the restore failed: the stack is stopped; try again, or restore another backup"
   compose up -d --wait --wait-timeout 180
-  say "Restored $(basename "$file")."
+  say "Restored $label."
 }
 
 # --- upgrades -------------------------------------------------------------------------------

@@ -7,9 +7,9 @@
  * Pairing IDs live here too, in memory: good for 10 minutes and one claim, one at a time per
  * instance. Nothing is written anywhere: a restart forgets them, and instances reconnect.
  */
-import { BlockList, isIPv6 } from "node:net";
 import type { WebSocket } from "ws";
 
+import { addressGroup } from "@luminous-money/forwarded";
 import {
   b64url,
   fromB64url,
@@ -31,22 +31,54 @@ const AUTH_MS = 10_000;
 const CLAIM_MS = 20_000;
 const PING_MS = 20_000;
 
+/** A token bucket: `perSecond` bytes a second, in bursts of up to `burst`. */
+export class Bucket {
+  private tokens: number;
+  private refilled = Date.now();
+
+  constructor(
+    private readonly perSecond: number,
+    private readonly burst: number
+  ) {
+    this.tokens = burst;
+  }
+
+  /** Wait until `bytes` may pass. */
+  async take(bytes: number): Promise<void> {
+    for (;;) {
+      const now = Date.now();
+      this.tokens = Math.min(
+        this.burst,
+        this.tokens + ((now - this.refilled) / 1000) * this.perSecond
+      );
+      this.refilled = now;
+      if (this.tokens >= bytes || this.tokens >= this.burst) {
+        this.tokens -= bytes;
+        return;
+      }
+      const wait = ((bytes - this.tokens) / this.perSecond) * 1000;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(wait, 1000)));
+    }
+  }
+}
+
 export class Tunnel {
   readonly mux: Mux;
   inFlight = 0;
   private readonly claims = new Map<string, (claimed: Claimed) => void>();
-  /** A token bucket for what crosses it, both ways. */
-  private tokens: number;
-  private refilled = Date.now();
+  /** What crosses it, both ways. */
+  private readonly bucket: Bucket;
 
   constructor(
     readonly instanceId: string,
     readonly version: string,
     readonly address: string,
     private readonly socket: WebSocket,
-    private readonly limits: Limits
+    limits: Limits,
+    /** The whole relay's, shared by every tunnel (LUMINOUS_MONEY_RELAY_TOTAL_BYTES_PER_SECOND). */
+    private readonly shared: Bucket | null = null
   ) {
-    this.tokens = limits.burstBytes;
+    this.bucket = new Bucket(limits.bytesPerSecond, limits.burstBytes);
     this.mux = new Mux((frame) => socket.send(frame), undefined, true);
   }
 
@@ -79,22 +111,11 @@ export class Tunnel {
     this.claims.delete(message.pairing_id);
   }
 
-  /** Wait until `bytes` may cross (5 MB/s, bursts of 20 MB, by default). */
+  /** Wait until `bytes` may cross: the tunnel's own pace (5 MB/s, bursts of 20 MB, by default),
+   * then the whole relay's, if it has one. */
   async pace(bytes: number): Promise<void> {
-    for (;;) {
-      const now = Date.now();
-      this.tokens = Math.min(
-        this.limits.burstBytes,
-        this.tokens + ((now - this.refilled) / 1000) * this.limits.bytesPerSecond
-      );
-      this.refilled = now;
-      if (this.tokens >= bytes || this.tokens >= this.limits.burstBytes) {
-        this.tokens -= bytes;
-        return;
-      }
-      const wait = ((bytes - this.tokens) / this.limits.bytesPerSecond) * 1000;
-      await new Promise((resolve) => setTimeout(resolve, Math.min(wait, 1000)));
-    }
+    await this.bucket.take(bytes);
+    await this.shared?.take(bytes);
   }
 }
 
@@ -128,6 +149,10 @@ export class Tunnels {
   readonly versions = new Map<string, string>();
   private readonly pairings = new Map<string, Pairing>();
   private readonly perAddress = new Map<string, number>();
+  /** WebSockets open on the tunnel's path: tunnels, and handshakes under way. */
+  private open = 0;
+  /** Every tunnel's bytes together, when the relay has a cap on them. */
+  private readonly shared: Bucket | null;
   private readonly newTunnels = new Rate(60_000);
   private readonly pairingsGiven = new Rate(3_600_000);
   readonly claimsMade = new Rate(60_000);
@@ -141,6 +166,10 @@ export class Tunnels {
     private readonly banned: Set<string>,
     private readonly limits: Limits
   ) {
+    this.shared =
+      limits.totalBytesPerSecond > 0
+        ? new Bucket(limits.totalBytesPerSecond, limits.totalBytesPerSecond)
+        : null;
     this.sweeper = setInterval(() => this.sweep(), 60_000);
     this.sweeper.unref();
   }
@@ -181,6 +210,7 @@ export class Tunnels {
     };
     const subnet = addressGroup(address);
     if (
+      this.open >= this.limits.maxTunnels ||
       (this.perAddress.get(subnet) ?? 0) >= this.limits.tunnelsPerAddress ||
       !this.newTunnels.allow(subnet, this.limits.newTunnelsPerMinute)
     )
@@ -197,6 +227,7 @@ export class Tunnels {
       socket.ping();
     }, PING_MS);
     socket.on("pong", () => (alive = true));
+    this.open++;
     this.perAddress.set(subnet, (this.perAddress.get(subnet) ?? 0) + 1);
 
     socket.on("message", async (data, isBinary) => {
@@ -222,7 +253,8 @@ export class Tunnels {
           String(message.version ?? ""),
           address,
           socket,
-          this.limits
+          this.limits,
+          this.shared
         );
         this.tunnels.set(instanceId, tunnel);
         this.versions.set(instanceId, tunnel.version);
@@ -260,6 +292,7 @@ export class Tunnels {
     socket.on("close", () => {
       clearTimeout(timeout);
       clearInterval(pinger);
+      this.open--;
       this.perAddress.set(subnet, Math.max(0, (this.perAddress.get(subnet) ?? 1) - 1));
       if (!tunnel) return;
       tunnel.mux.close();
@@ -281,29 +314,4 @@ export class Tunnels {
     this.claimsMade.sweep();
     this.requestsMade.sweep();
   }
-}
-
-/** An address's group for limits: itself (IPv4), or its /64 (IPv6, where one home has many). */
-export function addressGroup(address: string): string {
-  if (!isIPv6(address) || address.startsWith("::ffff:")) return address.replace(/^::ffff:/, "");
-  const parts = address.split("::");
-  const head = parts[0]!.split(":").filter(Boolean);
-  const tail = parts.length > 1 ? parts[1]!.split(":").filter(Boolean) : [];
-  const full = [...head, ...Array(8 - head.length - tail.length).fill("0"), ...tail];
-  return `${full.slice(0, 4).join(":")}::/64`;
-}
-
-/** Whether an address is one of the trusted fronts (CIDRs). */
-export function trusted(cidrs: string[]): (address: string) => boolean {
-  const list = new BlockList();
-  for (const cidr of cidrs) {
-    const [network, bits] = cidr.split("/");
-    const family = isIPv6(network!) ? "ipv6" : "ipv4";
-    if (bits) list.addSubnet(network!, Number(bits), family);
-    else list.addAddress(network!, family);
-  }
-  return (address) => {
-    const plain = address.replace(/^::ffff:/, "");
-    return list.check(plain, isIPv6(plain) ? "ipv6" : "ipv4");
-  };
 }
