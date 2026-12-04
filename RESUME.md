@@ -11,7 +11,7 @@ limits on guessing passwords counted every client as one behind nginx, the relay
 limits could be dodged with a header, and the weekly backups (`.env` and all) travel unencrypted
 to every machine holding the hierarchy. Kael: "Fix the proxy lockout issue. Fix the relay issues.
 And yes, I want to keep it public for now. Offer the option to encrypt backups for luminous money
-with a key you supply at runtime." Not released.
+with a key you supply at runtime." Released as `v1.21.0`.
 
 - **The client's address** (`packages/forwarded`, new; design.md, "Routing and auth"): the
   rightmost in `X-Forwarded-For` (after the connection's own) that isn't a trusted proxy's.
@@ -41,9 +41,12 @@ with a key you supply at runtime." Not released.
   stack. ~/Setup: the scripts' syntax, the units by `systemd-analyze verify`, the apt file by
   `apt-config`; nothing run on Emmer.
 
-**Next:** release it (the relay's caps and auth's fix reach Emmer with it: auth by the nightly
-auto-upgrade, the relay by its Sunday pull or `compose-update luminous-relay`). Then Kael runs
-`setup.sh emmer`, makes the backup key, and the Mac run of `v1.20.0`.
+- **Released:** `v1.21.0` passed whole (CI's e2e included; the images, the bundle, both
+  installers). Emmer not upgraded yet: auth's fix comes with its nightly auto-upgrade, the
+  relay's with its Sunday pull (or `sudo systemctl start compose-update@luminous-relay`).
+
+**Next:** Kael runs `setup.sh emmer` (the steps are in ~/Setup/docs/emmer.md's sections 5 and 6),
+makes the backup key and sets `LM_BACKUP_RECIPIENTS`; then the Mac run of `v1.20.0`/`v1.21.0`.
 
 ## Before that (2026-12-03, night): the desktop's gateway is its own; one process for the TS services tried
 
