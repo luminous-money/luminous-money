@@ -582,6 +582,11 @@ class FundBudgetIn(Strict):
     leftover: str | None = Field(
         None, description="Where what's left at a period's end goes: a fund; null for Unallocated. Ignored with `rollover`."
     )
+    top_up: bool = Field(
+        False,
+        description="With `rollover`: each period's refill only tops it up to `amount` (nothing, when what's left is "
+        "that much already), rather than adding the whole amount. Ignored without `rollover`.",
+    )
     updated_at: str | None = Field(None, description="When a version starts on `start` already: the `updated_at` read.")
 
 
@@ -597,6 +602,7 @@ class FundBudgetVersion(Api):
     target: Amount | None = None
     rollover: bool = False
     leftover: str | None = Field(None, description="Where what's left goes; None: Unallocated (or it stays, with `rollover`).")
+    top_up: bool = Field(False, description="Rolling over, its refill tops it up to the amount rather than adding it all.")
     updated_at: str
 
 

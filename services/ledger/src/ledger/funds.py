@@ -99,6 +99,7 @@ def budget_model(version_id: str, b: engine.FundBudget, updated_at: str) -> mode
         target=_amount(b.target, b.currency) if b.target is not None else None,
         rollover=b.rollover,
         leftover=None if b.rollover else b.leftover,
+        top_up=b.rollover and b.top_up,
         updated_at=updated_at,
     )
 
@@ -770,6 +771,7 @@ def put_budget(ledger: Ledger, book_id: str, name: str, b: models.FundBudgetIn) 
         target=target,
         rollover=b.rollover,
         leftover=leftover,
+        top_up=b.rollover and b.top_up,
     )
     directive = engine.fund_budget_directive(version, there[0] if there else None)
     ledger._put(book_id, directive, book.versions.get(there[0]) if there else None)

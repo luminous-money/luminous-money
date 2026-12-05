@@ -96,11 +96,14 @@ export function leftWords(
   return parts.join(" · ");
 }
 
-/** What a budget had to spend this period: what it carried in, and its refill. */
-export const available = (line: BudgetLine): Amount => ({
-  ...line.budget,
-  number: add(line.budget.number, line.carried.number),
-});
+/** What a budget had to spend this period: what it carried in, and its refill (topping up, the
+ * amount, or what it carried if that was more). */
+export const available = (line: BudgetLine): Amount => {
+  const both = add(line.budget.number, line.carried.number);
+  if (!line.version.top_up) return { ...line.budget, number: both };
+  const over = isNegative(add(line.budget.number, negate(line.carried.number)));
+  return { ...line.budget, number: over ? line.carried.number : line.budget.number };
+};
 
 /** What's left to spend: what the budget holds now (moves and covers included). */
 const leftOf = (line: BudgetLine): Amount => line.left;
@@ -184,11 +187,19 @@ export function BudgetsCard({ book }: { book: string }) {
 /** Where what's left at a period's end goes: stays (rolls over), Unallocated, or a fund. */
 const STAYS = "\u0000stays";
 
-/** What's left at a period's end, as a form holds it. */
-export const leftoverOf = (version?: { rollover?: boolean; leftover?: string | null } | null) =>
-  version?.rollover ? STAYS : (version?.leftover ?? UNALLOCATED);
+/** A period's end, as a form holds it: where what's left goes (or that it stays), and, staying,
+ * whether the refill only tops it up to its amount. */
+export type Leftover = { value: string; topUp: boolean };
 
-/** The choice of where what's left goes, for a budget's form. */
+export const leftoverOf = (
+  version?: { rollover?: boolean; leftover?: string | null; top_up?: boolean } | null
+): Leftover => ({
+  value: version?.rollover ? STAYS : (version?.leftover ?? UNALLOCATED),
+  topUp: !!version?.top_up,
+});
+
+/** The choice of where what's left goes, for a budget's form; rolling over, how it refills
+ * (Kael, 2026-12-05). */
 export function LeftoverChoice({
   listing,
   fund,
@@ -198,32 +209,69 @@ export function LeftoverChoice({
   listing: Funds | undefined;
   /** The budget's own name, which isn't a choice. */
   fund?: string;
-  value: string;
-  onChange: (value: string) => void;
+  value: Leftover;
+  onChange: (value: Leftover) => void;
 }) {
   return (
-    <label>
-      What&apos;s left at a period&apos;s end
-      <select aria-label="What's left" value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value={UNALLOCATED}>Goes back to {UNALLOCATED}</option>
-        <option value={STAYS}>Stays (rolls over)</option>
-        {pickable(listing, undefined, value)
-          .filter((f) => f.name !== fund)
-          .map((f) => (
-            <option key={f.name} value={f.name}>
-              Goes to {f.name}
-            </option>
-          ))}
-      </select>
-    </label>
+    <>
+      <label>
+        What&apos;s left at a period&apos;s end
+        <select
+          aria-label="What's left"
+          value={value.value}
+          onChange={(e) => onChange({ ...value, value: e.target.value })}
+        >
+          <option value={UNALLOCATED}>Goes back to {UNALLOCATED}</option>
+          <option value={STAYS}>Stays (rolls over)</option>
+          {pickable(listing, undefined, value.value)
+            .filter((f) => f.name !== fund)
+            .map((f) => (
+              <option key={f.name} value={f.name}>
+                Goes to {f.name}
+              </option>
+            ))}
+        </select>
+      </label>
+      {value.value === STAYS && (
+        <fieldset className="rule">
+          <legend>Each period</legend>
+          <label className="check">
+            <input
+              type="radio"
+              name="refill"
+              checked={value.topUp}
+              onChange={() => onChange({ ...value, topUp: true })}
+            />
+            <span>
+              Top up to the amount
+              <span className="muted small block">
+                Only what brings it back to its amount comes from {UNALLOCATED}.
+              </span>
+            </span>
+          </label>
+          <label className="check">
+            <input
+              type="radio"
+              name="refill"
+              checked={!value.topUp}
+              onChange={() => onChange({ ...value, topUp: false })}
+            />
+            <span>
+              Add the whole amount
+              <span className="muted small block">What&apos;s left grows by the amount.</span>
+            </span>
+          </label>
+        </fieldset>
+      )}
+    </>
   );
 }
 
 /** A leftover choice as the ledger takes it. */
-export const leftoverBody = (value: string) =>
+export const leftoverBody = ({ value, topUp }: Leftover) =>
   value === STAYS
-    ? { rollover: true, leftover: null }
-    : { rollover: false, leftover: value === UNALLOCATED ? null : value };
+    ? { rollover: true, leftover: null, top_up: topUp }
+    : { rollover: false, leftover: value === UNALLOCATED ? null : value, top_up: false };
 
 /**
  * Set a budget's amount: per period, applying from a day (by default, the start of the period

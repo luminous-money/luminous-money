@@ -49,7 +49,14 @@ import {
   useStarredFunds,
 } from "../lib/queries.js";
 import { defaultStart, type Period } from "../lib/budgets.js";
-import { BudgetBar, LeftoverChoice, leftoverBody, leftWords, PeriodFields } from "./Budget.js";
+import {
+  BudgetBar,
+  LeftoverChoice,
+  leftoverBody,
+  leftWords,
+  PeriodFields,
+  type Leftover,
+} from "./Budget.js";
 
 type PostingLike = Parameters<typeof withFund>[0][number] & {
   cost?: { number?: string | null; total?: string | null; currency?: string | null } | null;
@@ -841,7 +848,7 @@ export function NewFundDialog({
   const [amount, setAmount] = useState("");
   const [period, setPeriod] = useState<Period>({ every: 1, unit: "month" });
   const [custom, setCustom] = useState(false);
-  const [leftover, setLeftover] = useState<string>(UNALLOCATED);
+  const [leftover, setLeftover] = useState<Leftover>({ value: UNALLOCATED, topUp: false });
   const [error, setError] = useState<string | null>(null);
   const budget = kind === "budget";
   const amountProblem =

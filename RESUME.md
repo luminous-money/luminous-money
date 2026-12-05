@@ -4,7 +4,43 @@ Where We Left Off
 _Updated 2026-12-04._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-05): Amazon's re-dated charges at the read's edge; cash flow designed
+## Latest (2026-12-05, later): a budget's period end, chosen; cash flow's inside and outside
+
+Kael: refill a budget only by the difference from Unallocated, rather than sending what's left
+back and the whole amount in; then, more generally, period-transition options: what's left
+moves to a fund (Unallocated by default; a goal is the auto-save, "Move to Ari Future
+Expenses") or rolls over, and rolling over, the refill tops up or is the flat amount.
+
+- **Built** (design.md, "A period's end, chosen"; funds-b's Baby case and M99 noted):
+  `FundBudget.top_up` (`refill: "top-up"` on its `custom "fund-budget"`, kept only with
+  `rollover`), `top_up` on the API (`pnpm generate`), the refill in `fundbook` (topping up, what
+  brings it to its amount, nothing when what's left is that much). What's left now goes on the
+  new period's first day, beside the refill (it went the day before: past month-ends showed each
+  budget emptied, Unallocated holding all of it). "Carried" is a rolling-over budget's balance as
+  the period began (`budgets.status`), and the bar's "had to spend" is the amount when topping
+  up (`available`). The editor: "Top up to the amount" or "Add the whole amount" under "Stays
+  (rolls over)", in the budget form and New budget.
+- **Briefly built, then undone:** netting what's left with the refill as one entry with
+  Unallocated (Kael's first ask), before Kael framed it as the options.
+- **Tests:** ledger `test_budgets.py` (both on the first day; topping up or adding it all;
+  nothing topped up when it's full; top-up kept only rolling over), browser budgets.spec (the
+  choice only rolling over, saved, shown again). `pnpm test` passed; `pnpm e2e` passed whole
+  (165 in the browser).
+- **Cash flow, revised with Kael** (not built; Kael will say when): accounts are **inside**
+  (checking, savings, cards, gift cards, the taxable brokerage and its holdings, the HSA's cash
+  account) or **outside** (retirement, the HSA's investment account, the 529, escrow, A/R, the
+  house, a car, loans but cards). Income or spending touching an inside account flows; within an
+  outside one, or straight from gross pay, it doesn't; inside to outside is out and back is in,
+  at face value; outside to outside and inside to inside don't (but a sale's gain or loss);
+  equity never. Loans as outside accounts count a financed purchase as it's paid, with no
+  liability rules. Open for Kael: saving into the 529 or retirement reads as out (the
+  brokerage doesn't); HSA payroll contributions are in if they land in its cash account; the
+  529 paying tuition directly isn't a flow (counted when it went in).
+
+**Next:** release `v1.22.0` (Kael: everything since v1.21.1, Emmer not upgraded by hand); then
+cash flow once Kael is satisfied with the proposal.
+
+## Before that (2026-12-05): Amazon's re-dated charges at the read's edge; cash flow designed
 
 Kael: "Amazon will sometimes change the date of a charge, causing it to show up again as an
 unconfirmed duplicate. This just happened with two transactions and I deleted the duplicates",
@@ -41,9 +77,7 @@ done (Emmer not upgraded by hand).
   fees inside the 401(k) are out (as the HSA's spending is), and a loan's money landing in
   checking is in (it nets against the purchase). Kael to confirm before it's built.
 
-**Next:** the budget period options (Kael's, below the cash flow rulings in chat: what's left
-moves to a fund or rolls over; rolling over, the refill tops up or is the flat amount); then
-the release (`v1.22.0`).
+**Next:** (superseded above.)
 
 ## Before that (2026-12-04, latest): the breakdown's transactions in its months; no Level; cash flow analyzed
 

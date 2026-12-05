@@ -174,7 +174,8 @@ Mobile usability is [M20](../m20-design-polish/PLAN.md)'s.
   scope"). A budget spanning several expense accounts (Kael, 2026-11-28: most baby spending is
   under `Expenses:Baby`, not all of it), perhaps by tag (above); and, for a budget's target,
   saying what to move to savings each period (what's left under the target), if a schedule
-  isn't enough.
+  isn't enough. (What's left can go to a goal at each period's end, 2026-12-05: the fund side of
+  saving it; the transfer itself is still the person's.)
 
 ### Accounts, books and reconciliation
 

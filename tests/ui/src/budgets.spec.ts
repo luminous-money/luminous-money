@@ -40,7 +40,7 @@ async function withGroceries(page: Page, spent: string) {
     });
     await ledger.PUT("/api/ledger/v1/books/{book_id}/funds/{name}/budget", {
       params: { path: { book_id: book.id, name } },
-      body: { start: thisMonth(), amount, unit: "month", every: 1, rollover: false },
+      body: { start: thisMonth(), amount, unit: "month", every: 1, rollover: false, top_up: false },
     });
     await ledger.POST("/api/ledger/v1/books/{book_id}/fund-accounts", {
       params: { path },
@@ -119,6 +119,34 @@ test("a budget's target is a tick on its bar, set from its page; the monthly tot
     "aria-valuetext",
     "$100.00 of $1,000.00"
   );
+});
+
+test("rolling over, a budget can top up to its amount; the choice is only there rolling over", async ({
+  page,
+}) => {
+  const { session, book, budget } = await withGroceries(page, "100.00");
+  await budget("Groceries", "400");
+  await page.goto(`/ui/books/${book}/funds/Groceries`);
+  await page.getByRole("button", { name: "Budget…" }).click();
+  const form = page.getByRole("form", { name: "Budget for Groceries" });
+  const topUp = form.getByRole("radio", { name: /Top up to the amount/ });
+  await expect(topUp).toHaveCount(0);
+  await form
+    .getByRole("combobox", { name: "What's left" })
+    .selectOption({ label: "Stays (rolls over)" });
+  await expect(form.getByRole("radio", { name: /Add the whole amount/ })).toBeChecked();
+  await topUp.check();
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toBeHidden();
+
+  const { data } = await session.ledger.GET("/api/ledger/v1/books/{book_id}/funds", {
+    params: { path: { book_id: book } },
+  });
+  const version = (data?.budgets ?? []).find((b) => b.fund === "Groceries");
+  expect([version?.rollover, version?.top_up]).toEqual([true, true]);
+  // Opened again, it says so.
+  await page.getByRole("button", { name: "Budget…" }).click();
+  await expect(topUp).toBeChecked();
 });
 
 test("overspending is covered by Unallocated, told in Notifications, and a move takes its place", async ({

@@ -1658,6 +1658,15 @@ below as the record of what came before. Kael's calls, with their reasons:
   on each period's first day; spending past zero is covered by Unallocated that day (you're told,
   and a move from another fund takes its place); what's left at a period's end stays or goes
   (Unallocated by default). Only Unallocated goes below zero, so the paycheck brings it back.
+  **A period's end, chosen** (Kael, 2026-12-05): what's left goes to a fund (Unallocated by
+  default: the auto-save, into a goal, is choosing one) or rolls over; rolling over, each
+  period's refill is the whole amount, or only what **tops it up** to the amount (nothing when
+  what's left is that much: `refill: "top-up"` on its `custom "fund-budget"`). Kael's first ask
+  was to refill only the difference from Unallocated rather than send what's left back and the
+  whole amount in; that's rolling over and topping up, so it's a choice beside the others. What's
+  left goes on the new period's first day, beside the refill (it went the day before, until
+  then: every past month's last day showed each budget emptied and Unallocated holding all of
+  it). "Carried" is a rolling-over budget's balance as the period began.
 - **The monthly total stays Fava's `custom "budget"` on `Expenses`**, and **Other** is it less
   the budgets, measured as what Unallocated paid for. Home's bar is everything but what goals
   paid for, against it.

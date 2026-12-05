@@ -83,6 +83,8 @@ MUTED_KEY = "muted"
 EVERY_KEY = "every"
 ROLLOVER_KEY = "rollover"
 LEFTOVER_KEY = "leftover"
+REFILL_KEY = "refill"
+TOP_UP = "top-up"
 NOTE_KEY = "note"
 TARGET_KEY = "target"
 ARCHIVED_KEY = "archived"
@@ -1132,7 +1134,8 @@ class FundBudget:
     """A `custom "fund-budget"` directive's contents: from `date`, the budget `fund` takes
     `number` each period of `every` `unit`s (counted from `date`), with an optional `target` (the
     marker short of it). What's left at a period's end stays (`rollover`) or goes to `leftover`
-    (None: Unallocated). 0 ends its refills."""
+    (None: Unallocated). Rolling over, each period's refill is the full amount, or (`top_up`)
+    only what tops it up to the amount. 0 ends its refills."""
 
     date: datetime.date
     fund: str
@@ -1143,6 +1146,7 @@ class FundBudget:
     target: Decimal | None = None
     rollover: bool = False
     leftover: str | None = None
+    top_up: bool = False
 
 
 # Fava's period words, as (unit, how many of it).
@@ -1165,7 +1169,7 @@ def period_text(unit: str, every: int) -> tuple[str, int]:
 
 def fund_budget_directive(b: FundBudget, directive_id: str | None = None) -> Directive:
     """`2026-11-01 custom "fund-budget" "Baby" "monthly" 1000.00 USD`, with `every`, `target`,
-    `rollover` and `leftover` as its metadata."""
+    `rollover` (with `refill: "top-up"`) and `leftover` as its metadata."""
     word, count = period_text(b.unit, b.every)
     text = (
         f"{b.date.isoformat()} custom {_string(FUND_BUDGET_TYPE)} {_string(b.fund)} {_string(word)} "
@@ -1177,6 +1181,8 @@ def fund_budget_directive(b: FundBudget, directive_id: str | None = None) -> Dir
         text += f"  {TARGET_KEY}: {decimal_text(b.target)} {b.currency}\n"
     if b.rollover:
         text += f"  {ROLLOVER_KEY}: TRUE\n"
+        if b.top_up:
+            text += f"  {REFILL_KEY}: {_string(TOP_UP)}\n"
     elif b.leftover:
         text += f"  {LEFTOVER_KEY}: {_string(b.leftover)}\n"
     return parse_one(text, directive_id)
@@ -1207,6 +1213,7 @@ def fund_budget_of(text: str) -> FundBudget | None:
         target=target.number if isinstance(target, bc_amount.Amount) and target.currency == values[2].currency else None,
         rollover=entry.meta.get(ROLLOVER_KEY) is True,
         leftover=leftover if isinstance(leftover, str) and leftover else None,
+        top_up=entry.meta.get(ROLLOVER_KEY) is True and entry.meta.get(REFILL_KEY) == TOP_UP,
     )
 
 

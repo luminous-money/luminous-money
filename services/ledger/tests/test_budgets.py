@@ -118,11 +118,40 @@ def test_a_budget_refills_on_each_periods_first_day_and_what_is_left_goes_to_una
     assert held(book, "Groceries", D(2026, 9, 30)) == 250
     assert held(book, "Groceries", D(2026, 10, 1)) == 850  # 250 went back; 850 came in
     history = funds.history(book, BOOK, "Groceries").entries
+    # Both on the new period's first day: no day ends with it emptied and not yet refilled.
     assert [(e.kind, e.date, e.amount.number, e.other) for e in history if e.date <= OCT][:3] == [
         ("refill", OCT, "850.00", "Unallocated"),
-        ("leftover", D(2026, 9, 30), "-250.00", "Unallocated"),
+        ("leftover", OCT, "-250.00", "Unallocated"),
         ("transaction", D(2026, 9, 10), "-600.00", None),
     ]
+
+
+def test_rolling_over_it_can_top_up_to_its_amount_or_add_it_all(book):
+    budget(book, "Groceries", "850", start=D(2026, 9, 1), rollover=True, top_up=True)
+    budget(book, "Baby", "100", start=D(2026, 9, 1), rollover=True)
+    spend(book, D(2026, 9, 10), "600.00")
+    assert held(book, "Groceries", OCT) == 850  # 250 stayed; 600 tops it up
+    assert held(book, "Baby", OCT) == 200  # 100 stayed; 100 more
+    refills = [(e.date, e.amount.number) for e in funds.history(book, BOOK, "Groceries").entries if e.kind == "refill"]
+    assert refills[0] == (OCT, "600.00")
+    found = lines(book)
+    assert (found["Groceries"].carried.number, found["Groceries"].left.number) == ("250.00", "850.00")
+
+
+def test_topped_up_with_its_amount_left_it_takes_nothing(book):
+    budget(book, "Baby", "100", start=D(2026, 9, 1), rollover=True, top_up=True)
+    assert held(book, "Baby", OCT) == 100
+    assert [e.date for e in funds.history(book, BOOK, "Baby").entries if e.kind == "refill"] == [D(2026, 9, 1)]
+    assert lines(book)["Baby"].carried.number == "100.00"
+
+
+def test_topping_up_is_kept_only_rolling_over(book):
+    made = budget(book, "Groceries", "850", rollover=True, top_up=True)
+    assert (made.rollover, made.top_up) == (True, True)
+    assert 'refill: "top-up"' in book.export(BOOK)
+    plain = budget(book, "Groceries", "850", top_up=True, updated_at=made.updated_at)
+    assert (plain.rollover, plain.top_up) == (False, False)
+    assert 'refill: "top-up"' not in book.export(BOOK)
 
 
 def test_what_is_left_can_stay_or_go_to_a_fund(book):

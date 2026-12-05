@@ -624,6 +624,10 @@ class Timeline:
                     add(before or UNALLOCATED, currency, -held, "joined", day, other=account)
                     add(after or UNALLOCATED, currency, held, "joined", day, other=account)
             for fund, version, previous in boundaries.get(day, ()):
+                # A new period, all on its first day, so no day ends with the budget emptied and
+                # its refill still to come (Kael, 2026-12-05; what's left went the day before,
+                # until then): what's left goes or stays, then the budget refills: its amount, or
+                # rolling over and topping up, what brings it to its amount.
                 if previous is not None and not previous.rollover:
                     left = self.balances[(fund.casefold(), op)]
                     if left > 0:
@@ -631,12 +635,15 @@ class Timeline:
                         target = book.decl(to)
                         if to != UNALLOCATED and (target is None or (target.archived and target.archived <= day)):
                             to = UNALLOCATED
-                        add(fund, op, -left, "leftover", day - DAY, other=to)
-                        add(to, op, left, "leftover", day - DAY, other=fund)
+                        add(fund, op, -left, "leftover", day, other=to)
+                        add(to, op, left, "leftover", day, other=fund)
                 decl = book.decl(fund)
                 if version.number > 0 and decl and not (decl.archived and decl.archived <= day):
-                    add(fund, op, version.number, "refill", day, other=UNALLOCATED)
-                    add(UNALLOCATED, op, -version.number, "refill", day, other=fund)
+                    refill = version.number
+                    if version.rollover and version.top_up:
+                        refill = max(version.number - self.balances[(fund.casefold(), op)], Decimal(0))
+                    add(fund, op, refill, "refill", day, other=UNALLOCATED)
+                    add(UNALLOCATED, op, -refill, "refill", day, other=fund)
             touched: set[str] = set()
             for _, item in sorted(by_date.get(day, ()), key=lambda e: e[0]):
                 if isinstance(item, Txn):

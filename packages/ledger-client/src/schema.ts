@@ -2263,6 +2263,12 @@ export interface components {
        */
       target?: string | null;
       /**
+       * Top Up
+       * @description With `rollover`: each period's refill only tops it up to `amount` (nothing, when what's left is that much already), rather than adding the whole amount. Ignored without `rollover`.
+       * @default false
+       */
+      top_up: boolean;
+      /**
        * Unit
        * @enum {string}
        */
@@ -2301,6 +2307,12 @@ export interface components {
        */
       start: string;
       target?: components["schemas"]["Amount"] | null;
+      /**
+       * Top Up
+       * @description Rolling over, its refill tops it up to the amount rather than adding it all.
+       * @default false
+       */
+      top_up: boolean;
       /**
        * Unit
        * @enum {string}

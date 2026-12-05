@@ -615,7 +615,10 @@ like any milestone, it's planned with Kael when it starts. What it takes in, gat
   hides the payments into escrow, and each is expected.) What he wants is a target short of the
   whole budget, with the rest saved; since the books don't move money, "save the rest" is a
   schedule you set up, or someday a reminder or report of what to transfer. For now, a budget's
-  **target** (built 2026-11-28: a marker on the bar) is enough. Budgets spanning several expense
+  **target** (built 2026-11-28: a marker on the bar) is enough. **Kael, 2026-12-05:** what's left
+  at a period's end can go to a goal (choose it: the auto-save, "Move to Ari Future Expenses"),
+  or roll over, topping up to the amount or adding it all; the bank transfer is still yours to
+  make (design.md, "A period's end, chosen"). Budgets spanning several expense
   accounts (baby spending outside `Expenses:Baby`) are a separate problem (M99's tag-filtered
   budgets).
 - **Funds against tags** (open question 3): both now say *why*; Kael found the difference hazy.

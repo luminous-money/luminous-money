@@ -2265,6 +2265,12 @@
             "description": "Optional: a marker on its bar, short of the whole amount (more than 0, no more than `amount`), where the bar turns amber. Only shown.",
             "title": "Target"
           },
+          "top_up": {
+            "default": false,
+            "description": "With `rollover`: each period's refill only tops it up to `amount` (nothing, when what's left is that much already), rather than adding the whole amount. Ignored without `rollover`.",
+            "title": "Top Up",
+            "type": "boolean"
+          },
           "unit": {
             "enum": [
               "day",
@@ -2345,6 +2351,12 @@
                 "type": "null"
               }
             ]
+          },
+          "top_up": {
+            "default": false,
+            "description": "Rolling over, its refill tops it up to the amount rather than adding it all.",
+            "title": "Top Up",
+            "type": "boolean"
           },
           "unit": {
             "enum": [

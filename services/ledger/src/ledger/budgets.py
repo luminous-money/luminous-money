@@ -88,10 +88,10 @@ def status(ledger: Ledger, book_id: str, on: datetime.date, basis: Literal["peri
         budgets_spent += found.spent(decl.name, month[0], min(month[1], end_of), lens)
         start, end = fundbook.period_on(v.date, v.unit, v.every, on) if basis == "period" else month
         budget = v.number if basis == "period" else monthly
-        refill = next(
-            (e for e in found.of(decl.name) if e.kind == "refill" and e.date == start and e.currency == currency), None
-        )
-        carried = (refill.balance - refill.number) if refill else Decimal(0)
+        # What it carried in: its balance as the period began, before its refill (a budget that
+        # rolls over; topping up, there may be no refill at all).
+        before = [e for e in found.of(decl.name) if e.date < start and e.currency == currency]
+        carried = before[-1].balance if before and v.rollover else Decimal(0)
         lines.append(
             models.BudgetLine(
                 fund=decl.name,
