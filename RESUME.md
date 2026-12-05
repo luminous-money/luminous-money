@@ -1,10 +1,26 @@
 Where We Left Off
 ==================================================================================================
 
-_Updated 2026-12-04._ Keep this current: every finalized change set updates it (see
+_Updated 2026-12-05._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-05, evening): cash flow as money in and out of the cashflow accounts
+## Latest (2026-12-05, morning): `v1.23.0` released; the books' cashflow accounts set
+
+**`v1.23.0` is released** (cash flow as money in and out of the cashflow accounts): CI and the
+Release workflow passed whole, the AppImage and the dmg attached. Emmer took it with its nightly
+auto-upgrade (every service on `1.23.0`).
+
+- **Kael's books** (Kael confirmed the writes): `cashflow: true` on the three accounts chosen
+  with Kael (gift cards and a taxable brokerage in the shared book, a taxable brokerage in
+  Personal), through the ledger's PATCH. Everything else stays on the defaults (`Assets:Bank`,
+  `Liabilities:Credit-Cards`, accounts with payment cards); the HSA and retirement aren't
+  cashflow accounts. Both books' cash flow reports answer.
+- **The claude.ai connector** still showed v1.22.0's tool list after the upgrade (no `cashflow`
+  in `write_edit_account`): its tool list is cached. Reconnecting it should pick up the new one.
+
+**Next:** what Kael asks next.
+
+## Before that (2026-12-05, evening): cash flow as money in and out of the cashflow accounts
 
 **`v1.22.0` is released** (the badge, bank connections, the breakdown's months, Amazon's re-dated
 charges, budgets' period ends, the upgrade's image pruning): CI whole, both desktop builds.
@@ -42,13 +58,13 @@ marked as "cashflow accounts" or not, with an (i). Kael: build it, then release.
   (123) and those specs together passed (m12, m1, m17, ledger, brokerage: 34).
 - **Kael's books** (not yet: Emmer runs v1.22.0 until this release, so the setting isn't there):
   the defaults cover `Assets:Bank` and `Liabilities:Credit-Cards`; to set once Emmer runs it,
-  `Assets:Gift-Cards` and `Assets:Investments:Fidelity:Joint-WROS` (the shared book), and
-  `Assets:Investments:Fidelity:TOD-4347` (Personal; its payable to the shared book stays off, so
-  what it's charged counts when it's paid). `Optum-HSA` stays off: it's one account, cash and investments
-  together, so a contribution into it nets to nothing (as in-then-out would); split into cash
-  and investments, its cash would be a cashflow account.
+  the gift cards and the taxable brokerage (the shared book), and Personal's taxable brokerage
+  (its payable to the shared book stays off, so what it's charged counts when it's paid). The
+  HSA stays off: it's one account, cash and investments together, so a contribution into it
+  nets to nothing (as in-then-out would); split into cash and investments, its cash would be a
+  cashflow account.
 
-**Next:** release `v1.23.0`; after Emmer's upgrade, set the books' cashflow accounts.
+**Next:** (done above: released, the books' cashflow accounts set.)
 
 ## Before that (2026-12-05, later): a budget's period end, chosen; cash flow's inside and outside
 
