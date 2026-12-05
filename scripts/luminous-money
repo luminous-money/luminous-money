@@ -179,6 +179,34 @@ pull_images() { # pull_images COMPOSE_FILE VERSION
     done
 }
 
+# Older releases' images, removed once an upgrade is up: each release leaves its images behind,
+# and on a small machine they pile up (Emmer had kept 41 releases', 80 GB, on 2026-12-04, and
+# containerd took over 90 seconds to start at boot). The versions given stay (the one just left,
+# for going back). Only the repositories of the images this stack runs, only version tags, and
+# none for images built here.
+prune_images() { # prune_images KEEP...
+  [ "$(setting LUMINOUS_MONEY_REGISTRY)" != luminous-money ] || return 0
+  local repos old image count=0
+  # Best effort: an upgrade that's up isn't failed by its tidying.
+  repos="$({ compose config --images 2>/dev/null || true; } | sed -E 's/:[^:/]+$//' |
+    sort -u | tr '\n' ' ')"
+  [ -n "$repos" ] || return 0
+  old="$({ docker images --format '{{.Repository}}:{{.Tag}}' || true; } |
+    awk -v repos="$repos" -v keep="$*" '
+    BEGIN {
+      n = split(repos, r, " "); for (i = 1; i <= n; i++) mine[r[i]] = 1
+      n = split(keep, k, " "); for (i = 1; i <= n; i++) kept[k[i]] = 1
+    }
+    {
+      at = match($0, /:[^:\/]+$/)
+      repo = substr($0, 1, at - 1); tag = substr($0, at + 1)
+      if ((repo in mine) && !(tag in kept) && tag ~ /^[0-9]+\.[0-9]+\.[0-9]+/) print
+    }')"
+  # shellcheck disable=SC2086 # one image a word
+  for image in $old; do docker image rm "$image" >/dev/null 2>&1 && count=$((count + 1)); done
+  if [ "$count" -gt 0 ]; then say "Removed $count images of older releases (kept $*)."; fi
+}
+
 # The running services on an image other than the one compose.yaml and .env name (an upgrade
 # stopped part way), a "SERVICE VERSION" line each.
 behind() {
@@ -565,6 +593,7 @@ cmd_upgrade() {
 come_up() { # come_up TARGET PREVIOUS
   if compose up -d --wait --wait-timeout 300 --remove-orphans; then
     say "Now on $1."
+    prune_images "$1" "$2"
     return
   fi
   warn "It didn't come up healthy. \`luminous-money logs --since 10m\` says why. To go back:"

@@ -4,7 +4,30 @@ Where We Left Off
 _Updated 2026-12-04._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-04, night): bank connections Linked and Unlinked; Empower analyzed
+## Latest (2026-12-04, late night): upgrades remove older releases' images (Emmer's slow boot)
+
+Kael rebooted Emmer and Luminous Money didn't come back: containerd needed more than systemd's 90
+seconds to start under the boot's disk load (Syncthing and media-triage on the encrypted USB
+drive), twice, and Docker failed with it, so everything was down 8 minutes; by then it had come
+up by itself. Emmer had kept 41 releases' images, 263 in all, 91 GB (80 unused): the `upgrade`
+command never removed any. Kael: yes to all three fixes.
+
+- **On Emmer:** `docker image prune -a` (263 images to 13, 84 GB). ~/Setup's `30_software.sh`
+  gives containerd 10 minutes to start (a drop-in; Docker already waits for it), applied with
+  `setup.sh emmer`.
+- **`upgrade` removes older releases' images once it's up** (`prune_images` in
+  scripts/luminous-money; design.md, "Operating it"; deploying.md, "Upgrading"), keeping the one
+  it left, for going back. Only the repositories of the images the stack runs (so not the
+  relay's beside it on Emmer), only version tags, never images built here, and best effort.
+- **Checked:** the function against real Docker with throwaway tags under a made-up registry
+  (it removed the two older versions, kept the current and previous ones, `latest`, the relay's
+  and a look-alike repository; a second run removed nothing); `pnpm test:cli` passed (its
+  upgrades go through it, skipped for images built here).
+
+**Next:** it ships with the next release, with the work below (Kael: no release of its own).
+Emmer's other half is ~/Setup's: Kael runs `30_software.sh` (or `setup.sh emmer`) there.
+
+## Before that (2026-12-04, night): bank connections Linked and Unlinked; Empower analyzed
 
 Kael, after the badge: "group all connections that are linked to accounts into a section at the
 top called 'Linked' that's collapsed by default. The rest should be in an 'Unlinked' section

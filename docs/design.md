@@ -245,6 +245,12 @@ finding it on GitHub to running it, on a laptop or a public server, in one comma
   automatic and forward-only (each service migrates as it starts and refuses a newer database),
   so going back is restoring the pre-upgrade backup with the old version: simpler and safer than
   down-migrations nobody exercises.
+- **An upgrade that's up removes older releases' images,** keeping the one it left (going back
+  needs it, and needs no download). Only the repositories of the images the stack runs, only
+  version tags, and never images built here; a failure to remove one doesn't fail the upgrade.
+  From Emmer (2026-12-04): 41 releases' images, 80 GB, had piled up, and after a reboot
+  containerd needed more than systemd's 90 seconds to start under the boot's disk load, taking
+  Docker down with it for 8 minutes.
 - **Whole-system backups are online and consistent:** a one-off container of the ledger's image
   (it has Python's SQLite) copies every database on the volume with SQLite's backup API while the
   services run, plus the attachments (written once, never changed), plus `.env` (its keys open

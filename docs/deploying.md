@@ -186,7 +186,9 @@ It **backs up first**, downloads the release's `compose.yaml`, pulls its images 
 and only then puts the new `compose.yaml` and `luminous-money` command in place, pins the version,
 restarts, and waits until everything is healthy. Stopped while pulling, nothing has changed: run it
 again. Stopped after pinning, `upgrade` to the same version again finishes it (it notices services
-still running another version, rather than saying it's already on it).
+still running another version, rather than saying it's already on it). Once it's up, it removes
+older releases' images, keeping the one it upgraded from (for going back): they'd otherwise pile up,
+a few hundred MB each.
 
 - **Migrations happen by themselves:** each service brings its own database up to date as it
   starts. They only go forward: a service refuses a database newer than itself.
