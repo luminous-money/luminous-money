@@ -74,6 +74,26 @@ test("an uncategorized item can be confirmed only once it has a category", async
     .toBe("*");
 });
 
+test("the menu's Review shows how many wait, and a confirm counts down", async ({ page }) => {
+  await openQueue(page);
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  const count = page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: /^Review/ })
+    .locator(".nav-count");
+
+  await menu.click();
+  await expect(count).toHaveText("3");
+  await expect(count).toHaveAttribute("aria-label", "3 waiting");
+  await page.keyboard.press("Escape");
+
+  await item(page, "Grocer").getByRole("button", { name: "Confirm" }).click();
+  await expect(queue(page)).toHaveCount(2);
+
+  await menu.click();
+  await expect(count).toHaveText("2");
+});
+
 test("the description is editable in the queue", async ({ page }) => {
   await openQueue(page);
   const description = item(page, "Grocer").getByRole("textbox", { name: "Description" });

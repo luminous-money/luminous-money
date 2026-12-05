@@ -29,22 +29,25 @@ import { Link, useLocation, useSearch } from "wouter";
 import { bookHome, useSelectedBook } from "../lib/books.js";
 import { installedApp } from "../lib/installed.js";
 import { offerFind, openFind } from "./FindBar.js";
-import { useBooks, useLogOut, useMe, useSystemAccess } from "../lib/queries.js";
+import { useBooks, useLogOut, useMe, useReviewCount, useSystemAccess } from "../lib/queries.js";
 
-type Item = { href: string; label: string; icon: LucideIcon };
+/** `count`: how many wait there (review's), shown as a badge when there are any. */
+type Item = { href: string; label: string; icon: LucideIcon; count?: number };
 type Section = { title?: string; end?: boolean; items: Item[] };
 
 /** The app's places, grouped: the everyday ones first and always shown, then the rest in
  * sections that fold away, then the book's people, the books and you. One list for the phone's
  * menu and the wide screen's sidebar. */
-function sections(home: string | undefined, admin: boolean): Section[] {
-  const inBook = (items: [string, string, LucideIcon][]): Item[] =>
-    home ? items.map(([path, label, icon]) => ({ href: `${home}${path}`, label, icon })) : [];
+function sections(home: string | undefined, admin: boolean, review?: number): Section[] {
+  const inBook = (items: [string, string, LucideIcon, number?][]): Item[] =>
+    home
+      ? items.map(([path, label, icon, count]) => ({ href: `${home}${path}`, label, icon, count }))
+      : [];
   return [
     {
       items: inBook([
         ["", "Home", Home],
-        ["/review", "Review", Inbox],
+        ["/review", "Review", Inbox, review],
         ["/transactions", "Transactions", ArrowLeftRight],
         ["/reports", "Reports", BarChart3],
       ]),
@@ -155,6 +158,7 @@ export function Nav({ onNavigate }: { onNavigate?: () => void }) {
   const books = useBooks();
   const book = useSelectedBook(me.data?.id ?? "", books.data ?? []);
   const system = useSystemAccess(!!me.data);
+  const review = useReviewCount(book?.id);
   const logOut = useLogOut();
   const [location] = useLocation();
   const search = useSearch();
@@ -167,12 +171,12 @@ export function Nav({ onNavigate }: { onNavigate?: () => void }) {
       return next;
     });
 
-  const all = sections(home, !!system.data?.admin);
+  const all = sections(home, !!system.data?.admin, review);
   const here = currentOf(
     all.flatMap((s) => s.items),
     origin(location, search)
   );
-  const link = ({ href, label, icon: Icon }: Item) => {
+  const link = ({ href, label, icon: Icon, count }: Item) => {
     return (
       <Link
         key={href}
@@ -183,6 +187,11 @@ export function Nav({ onNavigate }: { onNavigate?: () => void }) {
       >
         <Icon aria-hidden="true" className="nav-icon" />
         {label}
+        {!!count && (
+          <span className="nav-count" aria-label={`${count} waiting`}>
+            {count > 99 ? "99+" : count}
+          </span>
+        )}
       </Link>
     );
   };

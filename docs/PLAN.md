@@ -573,3 +573,5 @@ Smaller improvements picked up between milestones. Those still open are in
       as a server"; Get started as the two ways to run it; the copy since 2026-11-24 (Merge,
       shared receipts, budgets and goals); the outro with both ways; the README's opening, "What
       it does", "Run it" (the desktop app and a server) and layout.
+- [x] **Review's count in the menu** (Kael, 2026-12-04; design.md's "Navigation is grouped and
+      shared"): a red badge on the menu's Review with how many wait there (99+ past 99).

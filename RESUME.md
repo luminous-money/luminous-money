@@ -4,7 +4,33 @@ Where We Left Off
 _Updated 2026-12-04._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-04, later): the site, the video and the README up to date
+## Latest (2026-12-04, evening): Review's count in the menu
+
+Kael: "add a red number badge to the 'Review' menu item with how many items there are to
+review." Then: commit it, but don't release yet (more to come), and don't upgrade Emmer.
+
+- **The badge** (`Nav.tsx`, `.nav-count` in styles.css; design.md, "Navigation is grouped and
+  shared"): red (`--bad`, the card's color for its number so it reads in both themes), at the
+  item's end, none at 0, "99+" past 99; its accessible label "N waiting".
+- **The count** (`useReviewCount` in `lib/queries.ts`): the queue plus the transactions up for
+  a proposed match that aren't in it (`matchedOnly`, shared with `useReviewQueue`), so it's the
+  same number as Review's "N left" and refreshes with it. It doesn't fetch the matched ones.
+- **Review fetches its queue on arrival** (`fresh`, i.e. `refetchOnMount: "always"`): the
+  sidebar's Nav is always mounted, so the queue stays cached, and Review showed it as it was
+  before rules or the AI changed it (`migrate.spec`'s café uncategorized, every time). Before the
+  badge nothing else held it, so Review always fetched. It may show the cached queue for a moment
+  before the fresh one.
+- **Test:** `tests/ui` review.spec.ts, "the menu's Review shows how many wait, and a confirm
+  counts down" (3, then 2).
+- **Checked:** `pnpm test` passed; `pnpm e2e`: API and command passed, the browser 159 of 162,
+  the three the known load flakes (brokerage's "reads again", ledger's "going to a date", m17's
+  Reports by tag), all passing run alone with review.spec. "Going to a date" failed in both full
+  runs with the badge: every page now also asks for the queue and the matches, so watch it.
+- **Not released** (Kael's asking): the next release takes it in.
+
+**Next:** what Kael asks for next, then release (`v1.22.0`); then what was next before (below).
+
+## Before that (2026-12-04, later): the site, the video and the README up to date
 
 Kael: bring the promo video, the GitHub page and the README up to date, noting the two ways to
 deploy (the desktop app for local use, with a phone paired for remote use; or a server). Done

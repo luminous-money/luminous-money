@@ -2845,6 +2845,12 @@ offline; picking up a new version).
 - **Navigation is grouped and shared:** one `Nav` for the phone's drawer and the wide screen's
   sidebar; the everyday places always shown, the rest in sections that fold, the one holding
   the page you're on always open. The drawer is a modal dialog (focus inside, the page inert).
+  **Review carries its count** (Kael, 2026-12-04): a red badge, as many as Review's page says
+  are left (unconfirmed, plus those up for a proposed match), from the same queries, so the two
+  agree and refresh together; none at 0, "99+" past 99. Counted without fetching the matched
+  transactions themselves (`useReviewCount`). Review itself fetches the queue again on arrival
+  (`fresh`), since the badge keeps it cached and rules or the AI may have changed it since. Only
+  the item has it, not the phone's Menu button (not asked for).
 - **Fold away the occasional, but say what's set:** "More" on a transaction and a review card
   holds funds and Exclude from budget, and its summary line names what's set, so folded isn't
   hidden; it opens itself when something there blocks saving. ⋯ holds actions taken now and

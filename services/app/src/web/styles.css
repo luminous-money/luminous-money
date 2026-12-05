@@ -4701,6 +4701,22 @@ button.nav-item:hover:not(:disabled) {
   color: var(--accent);
 }
 
+/* How many wait in review: a red count at the item's end. */
+.nav-count {
+  margin-left: auto;
+  min-width: 1.35rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: var(--bad);
+  /* The card's color reads on red in both themes (white on the light one's, navy on the dark's). */
+  color: var(--card);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.2rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
 .nav-heading {
   margin: 0;
   align-items: center;

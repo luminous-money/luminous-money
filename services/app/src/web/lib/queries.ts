@@ -657,8 +657,20 @@ export function useAccounts(book: string, enabled = true) {
   return useQuery({ queryKey: keys.accounts(book), queryFn: () => api.accounts(book), enabled });
 }
 
-export function useQueue(book: string) {
-  return useQuery({ queryKey: keys.queue(book), queryFn: () => api.staged(book) });
+/** `fresh`: fetched again on every mount, even if cached (the nav's count keeps it cached, so
+ * Review would otherwise show what it was before rules or the AI changed it). */
+type Freshness = { enabled?: boolean; fresh?: boolean };
+const freshness = ({ enabled = true, fresh = false }: Freshness) => ({
+  enabled,
+  refetchOnMount: fresh ? ("always" as const) : true,
+});
+
+export function useQueue(book: string, options: Freshness = {}) {
+  return useQuery({
+    queryKey: keys.queue(book),
+    queryFn: () => api.staged(book),
+    ...freshness(options),
+  });
 }
 
 /** Transfers paired in review (two imports made one), by their transaction. */
@@ -679,8 +691,20 @@ export function useRejectTransfer(book: string) {
 }
 
 /** Import rows whose match is up for review. */
-export function useMatches(book: string) {
-  return useQuery({ queryKey: keys.matches(book), queryFn: () => appApi.matches(book) });
+export function useMatches(book: string, options: Freshness = {}) {
+  return useQuery({
+    queryKey: keys.matches(book),
+    queryFn: () => appApi.matches(book),
+    ...freshness(options),
+  });
+}
+
+/** Transactions in review for a proposed match that aren't unconfirmed (one entered by hand). */
+function matchedOnly(queue: Transaction[] | undefined, matches: ProposedMatch[] | undefined) {
+  const unconfirmed = new Set(queue?.map((t) => t.id));
+  return [...new Set(matches?.map((m) => m.transaction_id!) ?? [])].filter(
+    (id) => id && !unconfirmed.has(id)
+  );
 }
 
 /**
@@ -688,12 +712,9 @@ export function useMatches(book: string) {
  * be confirmed already, like one entered by hand), newest first, each with its matches.
  */
 export function useReviewQueue(book: string) {
-  const queue = useQueue(book);
-  const matches = useMatches(book);
-  const unconfirmed = new Set(queue.data?.map((t) => t.id));
-  const extra = [...new Set(matches.data?.map((m) => m.transaction_id!) ?? [])].filter(
-    (id) => id && !unconfirmed.has(id)
-  );
+  const queue = useQueue(book, { fresh: true });
+  const matches = useMatches(book, { fresh: true });
+  const extra = matchedOnly(queue.data, matches.data);
   const fetched = useQueries({
     queries: extra.map((id) => ({
       queryKey: keys.transaction(book, id),
@@ -712,6 +733,15 @@ export function useReviewQueue(book: string) {
           matches: matches.data!.filter((m) => m.transaction_id === transaction.id),
         }));
   return { items, error: queue.error ?? matches.error };
+}
+
+/** How many transactions review holds (the nav's badge), without fetching the matched ones;
+ * undefined while loading or with no book. */
+export function useReviewCount(book: string | undefined) {
+  const queue = useQueue(book ?? "", { enabled: !!book });
+  const matches = useMatches(book ?? "", { enabled: !!book });
+  if (!queue.data || !matches.data) return undefined;
+  return queue.data.length + matchedOnly(queue.data, matches.data).length;
 }
 
 /** After a match changes, everything showing transactions may have. */
