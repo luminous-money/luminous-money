@@ -4,7 +4,54 @@ Where We Left Off
 _Updated 2026-12-04._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-04, evening): Review's count in the menu
+## Latest (2026-12-04, night): bank connections Linked and Unlinked; Empower analyzed
+
+Kael, after the badge: "group all connections that are linked to accounts into a section at the
+top called 'Linked' that's collapsed by default. The rest should be in an 'Unlinked' section
+below that's expanded by default. When you link a connection, it shouldn't move into the linked
+section until it's fully linked and set up. For any account that's linked in another book, just
+don't show it." Then: analyze the Empower data and say what handling it as a linked account
+would take. Still no release (Kael: more to come), and Emmer not upgraded.
+
+- **The sections** (`BankConnections.tsx`'s `BankGroup`, `details.bank-group` in styles.css;
+  design.md, "Bank feeds: SimpleFIN"): in each connection's card, under its Sync now and
+  problems, Linked (folded) and Unlinked (open), each by bank as before, with its count. One
+  linked in another book is left out, and the share editor doesn't offer it either. One seen
+  unlinked during the visit stays under Unlinked once linked (`seenUnlinked`, a ref, since a
+  new connection's accounts appear only once shared), and is under Linked next time.
+- **Test:** m9.spec, "linked accounts fold away under Linked, …" (and the first m9 test checks
+  a just-linked one stays under Unlinked).
+- **Checked:** `pnpm test` passed. `pnpm e2e`: API and command passed, the browser 159 of 163;
+  the four (hsa's review card, ledger's "going to a date", m1's other layout, m17's Reports by
+  tag) passed run alone, with m9 and brokerage. Four load flakes is more than the usual two or
+  three: the badge's two requests on every page may be part of it.
+- **Empower, analyzed** (read-only: the rows and snapshot already in Emmer's `app.sqlite`, no
+  SimpleFIN requests; nothing written there). PLAN has the item. What its data is:
+  - Each row is one fund's dollars, its description only the fund's name: no action, shares,
+    price or source. A paycheck is 16 rows (8 funds × 2 sources, in a fixed 1:4 split per fund,
+    so the smaller is Roth and the larger traditional, as Kael's own accounts have it).
+    Dividends reinvested come as small off-cycle buys; a quarter's fees as 4 small negatives
+    per fund; tiny credits the day after. Gains never come as rows.
+  - The snapshot lists each fund twice (the two sources; `positions` already adds them), with
+    cost basis 0, and two symbols that aren't tickers (Empower's own units; the snapshot's
+    price is the only one). History: about 3.5 months of rows.
+  - Kael's payroll is entered gross, with the 401(k) splits to two USD accounts
+    (`Assets:Investments:Empower:TRAD-401k`, `ROTH-401k`); each paycheck's total there equals
+    Empower's day of buys, posted 4–6 days later.
+  - Linked today (no reader), every row would come in as cash, for review (16 a paycheck), as
+    well as the shares settling from the snapshot: the money counted twice, opening lots at 0.
+  - What it would take: an Empower reader by the day's shape (the Reader reads one
+    description; this needs the day's rows, grouped by `transacted_at`, since one paycheck's
+    rows posted over two days); funds matched to symbols by name; a paycheck's buys booked as
+    one trade per source against the payroll's 401(k) split (paired like transfers, not new
+    income); fees as sells to an expense, dividends as reinvested buys; two links from one
+    bank account (a source each) or one account with both; opening lots at market value.
+    Kael's answer decides which.
+
+**Next:** Kael's call on Empower (below, and in chat); what Kael asks next, then release
+(`v1.22.0`); then what was next before.
+
+## Before that (2026-12-04, evening): Review's count in the menu
 
 Kael: "add a red number badge to the 'Review' menu item with how many items there are to
 review." Then: commit it, but don't release yet (more to come), and don't upgrade Emmer.
@@ -28,7 +75,7 @@ review." Then: commit it, but don't release yet (more to come), and don't upgrad
   runs with the badge: every page now also asks for the queue and the matches, so watch it.
 - **Not released** (Kael's asking): the next release takes it in.
 
-**Next:** what Kael asks for next, then release (`v1.22.0`); then what was next before (below).
+**Next:** (superseded above.)
 
 ## Before that (2026-12-04, later): the site, the video and the README up to date
 

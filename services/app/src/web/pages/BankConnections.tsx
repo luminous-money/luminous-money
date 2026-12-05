@@ -1,5 +1,5 @@
-import { AlertTriangle, Building2, Plus, RefreshCw } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, Building2, ChevronDown, Plus, RefreshCw } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 
 import { AccountPicker } from "../components/AccountPicker.js";
@@ -185,8 +185,39 @@ function ConnectionCard({
   useEffect(() => {
     if (shown || fresh) card.current?.scrollIntoView({ block: "start" });
   }, [shown, fresh]);
-  // The owner's own lists every account (to share); the book links only what's shared.
-  const shared = connection.accounts.filter((a) => a.shared !== false);
+  // The owner's own lists every account (to share); the book links only what's shared. One
+  // linked in another book is that book's, and isn't shown here at all.
+  const shared = connection.accounts.filter(
+    (a) => a.shared !== false && (!a.link || a.link.book_id === book)
+  );
+  // Linked ones fold away, under Linked; the rest stay open, under Unlinked. One seen unlinked
+  // while you're here stays under Unlinked once linked, where its Belongs to and dividends are
+  // set, until you come back. (Adding to the set is idempotent, so it's safe while rendering.)
+  const seenUnlinked = useRef(new Set<string>());
+  for (const a of shared) if (!a.link) seenUnlinked.current.add(a.account_id);
+  const linked = shared.filter((a) => a.link && !seenUnlinked.current.has(a.account_id));
+  const unlinked = shared.filter((a) => !linked.includes(a));
+  const byInstitution = (accounts: BankAccount[]) =>
+    institutions(accounts).map(([institution, accounts]) => (
+      <section key={institution} className="institution" aria-label={institution || "Accounts"}>
+        <InstitutionHead institution={institution} accounts={accounts} />
+        <ul className="plain-list bank-accounts" aria-label="Bank accounts">
+          {accounts.map((a) => (
+            <li key={a.account_id}>
+              <BankAccountRow
+                book={book}
+                connection={connection}
+                account={a}
+                attempt={attempts.find((x) => x.account_id === a.account_id)}
+                linking={linking === a.account_id}
+                onLink={() => setLinking(linking === a.account_id ? null : a.account_id)}
+                onDone={() => setLinking(null)}
+              />
+            </li>
+          ))}
+        </ul>
+      </section>
+    ));
   return (
     <section ref={card} className="card connection" aria-label={`Connection to ${connection.host}`}>
       <div className="connection-head">
@@ -252,26 +283,16 @@ function ConnectionCard({
         ) : (
           <ShareSummary connection={connection} onChange={() => setSharing(true)} />
         ))}
-      {institutions(shared).map(([institution, accounts]) => (
-        <section key={institution} className="institution" aria-label={institution || "Accounts"}>
-          <InstitutionHead institution={institution} accounts={accounts} />
-          <ul className="plain-list bank-accounts" aria-label="Bank accounts">
-            {accounts.map((a) => (
-              <li key={a.account_id}>
-                <BankAccountRow
-                  book={book}
-                  connection={connection}
-                  account={a}
-                  attempt={attempts.find((x) => x.account_id === a.account_id)}
-                  linking={linking === a.account_id}
-                  onLink={() => setLinking(linking === a.account_id ? null : a.account_id)}
-                  onDone={() => setLinking(null)}
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      {linked.length > 0 && (
+        <BankGroup title="Linked" count={linked.length}>
+          {byInstitution(linked)}
+        </BankGroup>
+      )}
+      {unlinked.length > 0 && (
+        <BankGroup title="Unlinked" count={unlinked.length} open>
+          {byInstitution(unlinked)}
+        </BankGroup>
+      )}
       {connection.mine && (
         <div className="connection-foot">
           <button
@@ -292,6 +313,31 @@ function ConnectionCard({
         </div>
       )}
     </section>
+  );
+}
+
+/** Linked or Unlinked: a connection's accounts by whether they're linked here, folded or open
+ * to start with. */
+function BankGroup({
+  title,
+  count,
+  open = false,
+  children,
+}: {
+  title: string;
+  count: number;
+  open?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <details className="bank-group" open={open}>
+      <summary>
+        <span className="bank-group-title">{title}</span>
+        <span className="muted">{count}</span>
+        <ChevronDown aria-hidden="true" className="bank-group-chevron" />
+      </summary>
+      {children}
+    </details>
   );
 }
 
@@ -344,6 +390,8 @@ function ShareEditor({
   );
   const linkedHere = (a: BankAccount) => a.link?.book_id === book;
   const linked = connection.accounts.filter(linkedHere);
+  // One linked in another book is that book's: not offered here.
+  const offered = connection.accounts.filter((a) => !a.link || linkedHere(a));
   const toggle = (id: string) =>
     setChosen((was) => {
       const next = new Set(was);
@@ -386,7 +434,7 @@ function ShareEditor({
       </label>
       {!all && (
         <ul className="plain-list share-accounts" aria-label="Accounts to share">
-          {connection.accounts.map((a) => (
+          {offered.map((a) => (
             <li key={a.account_id}>
               <label className="check">
                 <input

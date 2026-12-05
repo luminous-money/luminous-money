@@ -81,6 +81,11 @@ test("connect a bank, link a new account, and see what the bank reports", async 
   );
   await linking.getByRole("button", { name: "Link", exact: true }).click();
 
+  // Linked while here, it stays under Unlinked (open) until the page is left.
+  const unlinked = page
+    .locator("details.bank-group")
+    .filter({ has: page.getByText("Unlinked", { exact: true }) });
+  await expect(unlinked).toContainText("Linked to");
   await page.getByRole("link", { name: "Fake Bank Everyday Checking" }).click();
   await expect(page.getByRole("heading", { name: /Fake Bank Everyday Checking/ })).toBeVisible();
   await expect(page.getByText(/^Reported today \d+:\d\d[ap]m: \$1,234\.56$/)).toBeVisible();
@@ -270,4 +275,73 @@ test("a connection shares only the accounts chosen with the book, and can be cha
   await expect(connection).toContainText("Not shared with this book.");
   await expect(connection.getByRole("button", { name: "Link…" })).toHaveCount(0);
   await expect(connection.getByRole("button", { name: "Share…" })).toBeVisible();
+});
+
+test("linked accounts fold away under Linked, the rest are open under Unlinked, and one linked in another book isn't shown", async ({
+  page,
+}) => {
+  const { book } = await setUpUser(page);
+  const { user, setup_token } = await fake("/control/users", "POST");
+  for (const [id, name] of [
+    ["chk", "Everyday Checking"],
+    ["sav", "Rainy Day Savings"],
+    ["card", "Other Book's Card"],
+  ])
+    await fake(`/control/users/${user}/accounts/${id}`, "PUT", {
+      name,
+      institution: "Fake Bank",
+      balance: "100.00",
+    });
+  const json = (body: unknown) => ({
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const connection = (await (
+    await app("/simplefin/connections", json({ setup_token }))
+  ).json()) as {
+    id: string;
+  };
+  const other = (await (
+    await app("/books", json({ name: "Elsewhere", time_zone: "America/Chicago" }))
+  ).json()) as { id: string };
+  for (const [into, account_id, account] of [
+    [book.id, "chk", "Assets:Bank:Checking"],
+    [other.id, "card", "Liabilities:Card"],
+  ]) {
+    await app(`/books/${into}/simplefin/connections/${connection.id}/share`, {
+      ...json({ all: true, accounts: [], updated_at: null }),
+      method: "PUT",
+    });
+    const linked = await app(
+      `/books/${into}/simplefin/links`,
+      json({ connection_id: connection.id, account_id, account, mode: "new" })
+    );
+    expect(linked.status).toBe(201);
+  }
+
+  await page.goto(`/ui/books/${book.id}/connections`);
+  const card = page.getByRole("region", { name: /Connection to/ });
+  const group = (title: string) =>
+    card.locator("details.bank-group").filter({ has: page.getByText(title, { exact: true }) });
+  const linkedGroup = group("Linked");
+  const unlinkedGroup = group("Unlinked");
+  await expect(linkedGroup).not.toHaveAttribute("open");
+  await expect(card.getByText("Linked to")).toBeHidden();
+  await expect(unlinkedGroup).toHaveAttribute("open");
+  await expect(unlinkedGroup.getByRole("button", { name: "Link…" })).toHaveCount(1);
+  await expect(unlinkedGroup).toContainText("Rainy Day Savings");
+  await expect(card).not.toContainText("Other Book's Card");
+  await expect(card).not.toContainText("Linked in");
+
+  await linkedGroup.getByText("Linked", { exact: true }).click();
+  await expect(linkedGroup.getByText("Linked to")).toBeVisible();
+  await expect(linkedGroup).toContainText("Everyday Checking");
+
+  // Sharing doesn't offer it either.
+  await card.getByRole("button", { name: "Change…" }).click();
+  const share = card.getByRole("form", { name: "Shared with this book" });
+  await share.getByRole("radio", { name: "Only these:" }).check();
+  await expect(share.getByRole("checkbox")).toHaveCount(2);
+  await expect(share).not.toContainText("Other Book's Card");
 });

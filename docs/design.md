@@ -1956,6 +1956,12 @@ and `holdings`, and errors either as coded `errlist` or as the older plain `erro
 - **A connection is named "SimpleFIN" and its id's first 8 characters** (Kael, 2026-11-07), not
   its institutions, which ran long with a Bridge holding many; its accounts are listed with a
   rule between each.
+- **A connection's accounts are Linked, folded, then Unlinked, open** (Kael, 2026-12-04): each
+  grouped by bank as before. One linked in another book isn't shown at all, nor offered when
+  sharing: it's that book's. One seen unlinked during a visit stays under Unlinked once linked
+  (its Belongs to and dividends are set there), and moves to Linked the next time the page is
+  opened, so linking never moves a row out from under you. The sections are in each
+  connection's card, under its Sync now and its problems, which are the connection's.
 - **A brokerage's rows are read for what they are** ([the brokerage activity
   plan](milestones/.archived/brokerage-activity/PLAN.md), Kael, 2026-11-07). Its rows over SimpleFIN are
   all cash, each saying in words what it was, so a reader per institution

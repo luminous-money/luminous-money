@@ -4971,6 +4971,42 @@ button.info-button::after {
   justify-content: flex-end;
 }
 
+/* A connection's accounts, Linked (folded to start with) and Unlinked (open). */
+details.bank-group {
+  display: grid;
+  gap: 0.4rem;
+  border-top: 1px solid var(--line);
+}
+
+details.bank-group > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+details.bank-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.bank-group-title {
+  font-weight: 650;
+}
+
+.bank-group-chevron {
+  width: 1rem;
+  height: 1rem;
+  margin-left: auto;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+
+details.bank-group[open] .bank-group-chevron {
+  transform: rotate(180deg);
+}
+
 /* A book's AI key (shared connections): whose it is, and a manager's choices. */
 .key-choice {
   display: grid;

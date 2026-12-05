@@ -149,6 +149,14 @@ Roughly in order; each is elaborated with Kael when it starts.
       the ledger's book cache and its one lock, state held in single processes, and the
       infrastructure (cells recommended over stateless replicas). Its open questions come
       first.
+- [ ] **Empower (a 401(k)) over SimpleFIN** (Kael, 2026-12-04: analyzed, not decided; see
+      RESUME's 2026-12-04 entry): its rows are each one fund's dollars, named only by the
+      fund (no action, shares or source), so no reader by words fits. What it would take: a
+      reader by the day's shape (a paycheck's buys of every fund, two sources each; a
+      quarter's fees as small sells; dividends reinvested as off-cycle buys), funds matched
+      to the snapshot's symbols by name, each paycheck's buys matched to the payroll's
+      401(k) splits (as transfers pair), the two sources as two linked accounts, and opening
+      lots at market value (the snapshot's cost basis is 0).
 - [ ] **M99: Follow-ups** ([the list](milestones/m99-follow-ups/PLAN.md)): open questions, polish,
       calls made without asking still to review, and what done milestones left over. **M18**
       (suggested recurring transactions and matching rules) is parked in its
@@ -575,3 +583,6 @@ Smaller improvements picked up between milestones. Those still open are in
       it does", "Run it" (the desktop app and a server) and layout.
 - [x] **Review's count in the menu** (Kael, 2026-12-04; design.md's "Navigation is grouped and
       shared"): a red badge on the menu's Review with how many wait there (99+ past 99).
+- [x] **Bank connections: Linked and Unlinked** (Kael, 2026-12-04; design.md's "Bank feeds:
+      SimpleFIN"): linked accounts folded under Linked, the rest open under Unlinked; one
+      linked in another book not shown.
