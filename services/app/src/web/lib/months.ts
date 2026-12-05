@@ -13,6 +13,12 @@ export function addMonths(month: string, n: number): string {
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
 }
 
+/** A month's last day, as YYYY-MM-DD. */
+export function lastDay(month: string): string {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
+}
+
 /** A month as it reads: "Nov 2026". */
 export const monthName = (month: string) => formatMonth(`${month}-01`);
 

@@ -226,10 +226,8 @@ test("the breakdown's months are picked as a start and an end, in any year", asy
   await picker.getByRole("button", { name: "All time" }).click();
   await expect(months).toHaveAccessibleName("Months: All time");
   await expect(page).toHaveURL(/from=start/);
-
-  // Level is how deep, at the top only.
-  await breakdown.getByRole("radio", { name: "2" }).click();
-  await expect(breakdown.getByRole("list", { name: "Categories" })).toContainText("Rent");
+  // No Level: drilling in is how deep (Kael, 2026-12-04).
+  await expect(breakdown.getByRole("radio", { name: "2" })).toHaveCount(0);
 });
 
 test("the breakdown lists every transaction under where it is, and keeps its place", async ({
@@ -240,13 +238,14 @@ test("the breakdown lists every transaction under where it is, and keeps its pla
 
   const breakdown = page.getByRole("region", { name: "Breakdown" });
   const all = breakdown.getByRole("list", { name: "Transactions under Expenses" });
-  await expect(all.getByRole("listitem")).toHaveCount(13); // 12, and today's
+  // The breakdown's months: this one and the five before (the sixth back is outside them).
+  await expect(all.getByRole("listitem")).toHaveCount(11); // 10, and today's
   await breakdown
     .getByRole("list", { name: "Categories" })
     .getByRole("button", { name: /Food/ })
     .click();
   const food = breakdown.getByRole("list", { name: "Transactions under Food" });
-  await expect(food.getByRole("listitem")).toHaveCount(7);
+  await expect(food.getByRole("listitem")).toHaveCount(6);
   await expect(food).not.toContainText("Landlord");
   await expect(food.getByRole("listitem").first()).toContainText("Corner Grocer"); // newest first
   await expect(page).toHaveURL(/of=Expenses%3AFood/);
@@ -259,7 +258,7 @@ test("the breakdown lists every transaction under where it is, and keeps its pla
     .getByRole("link", { name: "Reports" })
     .click();
   await expect(breakdown.getByRole("navigation", { name: "Drilled into" })).toContainText("Food");
-  await expect(food.getByRole("listitem")).toHaveCount(7);
+  await expect(food.getByRole("listitem")).toHaveCount(6);
 
   // A leaf opens too: its own transactions, and nothing else's (2026-11-14).
   await breakdown
@@ -272,6 +271,19 @@ test("the breakdown lists every transaction under where it is, and keeps its pla
   const groceries = breakdown.getByRole("list", { name: "Transactions under Groceries" });
   await expect(groceries).toContainText("Corner Grocer");
   await expect(page).toHaveURL(/of=Expenses%3AFood%3AGroceries/);
+});
+
+test("the breakdown's transactions are its months', a past range's too", async ({ page }) => {
+  const { book } = await withHistory(page);
+  const month = monthOf(3);
+  await page.goto(`/ui/books/${book}/reports?from=${month}&through=${month}`);
+  const all = page
+    .getByRole("region", { name: "Breakdown" })
+    .getByRole("list", { name: "Transactions under Expenses" });
+  await expect(all.getByRole("listitem")).toHaveCount(2);
+  await expect(all).toContainText("Landlord");
+  await expect(all).toContainText("Grocer");
+  await expect(all).not.toContainText("Corner Grocer");
 });
 
 test("the breakdown's transactions are their splits under where it is, not their totals", async ({

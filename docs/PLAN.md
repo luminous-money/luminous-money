@@ -149,7 +149,17 @@ Roughly in order; each is elaborated with Kael when it starts.
       the ledger's book cache and its one lock, state held in single processes, and the
       infrastructure (cells recommended over stateless replicas). Its open questions come
       first.
-- [ ] **Empower (a 401(k)) over SimpleFIN** (Kael, 2026-12-04: analyzed, not decided; see
+- [ ] **Cash flow as liquid money in and out** (Kael, 2026-12-04: "I don't trust the cashflow
+      numbers"; analyzed, not decided; RESUME's 2026-12-04 entry has the analysis). It's income
+      less expenses today, which counts what never was cash (gross pay's 401(k) and HSA,
+      reinvested dividends, gains, fees and value changes inside retirement accounts) and misses
+      what leaves cash without being an expense (saving and investing). Proposed: the change in
+      liquid accounts (a per-account setting, defaulted), each flow named by where it came from
+      or went, so the net is the liquid balance's change and can be checked; "Leave out what
+      goals paid for" moves to the breakdown.
+- [ ] **Empower (a 401(k)) over SimpleFIN** (Kael, 2026-12-04: not now: SimpleFIN gives its Roth
+      and traditional sources as one account, and inferring them is unacceptable; its quarterly
+      statement is reconciled by hand instead. Analyzed; see
       RESUME's 2026-12-04 entry): its rows are each one fund's dollars, named only by the
       fund (no action, shares or source), so no reader by words fits. What it would take: a
       reader by the day's shape (a paycheck's buys of every fund, two sources each; a
@@ -586,3 +596,5 @@ Smaller improvements picked up between milestones. Those still open are in
 - [x] **Bank connections: Linked and Unlinked** (Kael, 2026-12-04; design.md's "Bank feeds:
       SimpleFIN"): linked accounts folded under Linked, the rest open under Unlinked; one
       linked in another book not shown.
+- [x] **The breakdown's transactions in its months; no Level** (Kael, 2026-12-04; design.md's
+      "Its controls" and "The breakdown's transactions").

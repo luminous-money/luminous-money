@@ -4,7 +4,48 @@ Where We Left Off
 _Updated 2026-12-04._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-04, late night): upgrades remove older releases' images (Emmer's slow boot)
+## Latest (2026-12-04, latest): the breakdown's transactions in its months; no Level; cash flow analyzed
+
+Kael: "When viewing expense reports for a past date range, the transactions list isn't filtered
+for that date range. Also, let's get rid of the Levels selector in the expense breakdown." And:
+"I don't trust the cashflow numbers ... Cashflow is always and simply how much liquid value
+entered the system against how much liquid value left the system", with escrow and principal as
+cash leaving; consider the corner cases and say what to do. Before this, at Kael's asking,
+Empower's Q3 statement went into the shared book (opening balances on 6/30, the fee to a new
+`Expenses:Financial-Services:Fund-Fees`, the 6/30 and 7/15 contributions against opening
+balances, Q3's dividends and change in value to a new `Income:Retirement:Change-in-Value`), and
+both Empower accounts were reconciled to 9/30. Still no release, Emmer not upgraded by this.
+
+- **The breakdown's transactions** (`Reports.tsx`'s `BreakdownJournal`, `lastDay` in
+  `lib/months.ts`; design.md): the journal from the range's last day, rows before its first
+  day dropped, and no older page once past it.
+- **No Level** (design.md, "Its controls"): the breakdown is always the top level; drilling in
+  is how deep. Its styles are gone.
+- **Tests:** m12 (the list's counts are the default six months now: 11, Food's 6; a past
+  month's list; no Level), `months.test.ts` (`lastDay`).
+- **Checked:** `pnpm test` passed; `pnpm e2e`: API and command passed, the browser 162 of 164,
+  ledger's "going to a date" and m17's tag filter (its note, above the breakdown) the known
+  flakes, both passing twice run alone.
+- **Cash flow, analyzed** (not changed; PLAN has it). Today it's `ledger-graphs-api`'s
+  `cashFlow`: income less expenses, the outflows lens by default. In the shared book, Sept
+  2026's income less expenses (as booked) was about +$11,200 while bank, cards and gift cards
+  grew $1,190. What it counts that never was cash: gross pay's 401(k) and HSA deferrals (and the
+  premiums withheld, as expenses), dividends and gains inside brokerages and retirement
+  accounts, fees and value changes inside them. What it misses: money that leaves cash without
+  being an expense (an IRA, the 529, a brokerage buy, a loan to someone), and money that comes
+  in without being income (a sale, a repayment). The outflows lens already counts escrow and
+  principal as they're paid, as Kael wants. Proposed: cash flow as the change in liquid
+  accounts (a per-account setting, defaulted from type: banks, cash, cards), each flow named by
+  its other side (income, spending, debt and escrow, saved and invested), so its net is the
+  liquid balance's change and can be checked; the lens and "Leave out what goals paid for" stay
+  with the breakdown. Kael decides.
+- **Empower:** Kael decided against linking it (SimpleFIN gives its Roth and traditional sources
+  as one account; inferring them is unacceptable). Its quarterly statement is reconciled by hand.
+
+**Next:** Kael's call on cash flow; what Kael asks next, then release (`v1.22.0`, with the
+upgrade's image pruning below); then what was next before.
+
+## Before that (2026-12-04, late night): upgrades remove older releases' images (Emmer's slow boot)
 
 Kael rebooted Emmer and Luminous Money didn't come back: containerd needed more than systemd's 90
 seconds to start under the boot's disk load (Syncthing and media-triage on the encrypted USB

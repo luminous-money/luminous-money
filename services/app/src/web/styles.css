@@ -2684,35 +2684,6 @@ a.budget-link {
   display: block;
 }
 
-.breakdown-level {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.segmented.levels {
-  flex: 1 1 auto;
-}
-
-.segmented.levels button {
-  flex: 1 1 0;
-  padding: 0.4rem 0;
-}
-
-/* Four short numbers fit a phone side by side: they don't stack as longer options do. */
-@media (max-width: 34rem) {
-  .segmented.levels > button:nth-last-child(n + 3),
-  .segmented.levels > button:nth-last-child(n + 3) ~ button {
-    flex-basis: 0;
-    justify-content: center;
-  }
-
-  .segmented.levels > button:nth-last-child(n + 3) ~ button {
-    border-top: 0;
-    border-left: 1px solid var(--line);
-  }
-}
-
 /* The breakdown's months (MonthRange): a button reading the range, opening a year of them. */
 .month-range-button {
   width: 100%;

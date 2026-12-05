@@ -1,5 +1,4 @@
 import type { Breakdown } from "@luminous-money/ledger-graphs-api";
-import { useState } from "react";
 import { Link, useLocation } from "wouter";
 
 import { UNALLOCATED } from "../../shared/funds.js";
@@ -34,7 +33,7 @@ import {
 } from "../lib/queries.js";
 import { Loading } from "../components/Loading.js";
 import { MonthRange } from "../components/MonthRange.js";
-import { addMonths, monthName, thisMonth, type MonthSpan } from "../lib/months.js";
+import { addMonths, lastDay, monthName, thisMonth, type MonthSpan } from "../lib/months.js";
 
 // The same order as the charts' palette (lib/chartTheme.ts), so a row's dot matches its slice.
 const PALETTE = [
@@ -315,7 +314,6 @@ function BreakdownCard({
 }) {
   const { side, of, chart } = view;
   const tags = reading.tags ?? [];
-  const [depth, setDepth] = useState(1);
   const through = view.through ?? thisMonth();
   const span: MonthSpan = {
     from: view.from ?? (tags.length ? "start" : addMonths(through, -5)),
@@ -327,7 +325,7 @@ function BreakdownCard({
   const setPath = (to: string[]) => onView({ ...view, of: to.at(-1) });
   const report = useBreakdownReport(book, {
     side,
-    depth,
+    depth: 1,
     ...span,
     of,
     ...reading,
@@ -389,48 +387,30 @@ function BreakdownCard({
         </div>
         {byFund ? (
           <p className="small muted">Spending by the fund that paid.</p>
-        ) : path.length === 0 ? (
-          <div className="breakdown-level small">
-            <span className="muted" id="breakdown-level">
-              Level
-            </span>
-            <div className="segmented levels" role="radiogroup" aria-labelledby="breakdown-level">
-              {[1, 2, 3, 4].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  role="radio"
-                  aria-checked={depth === n}
-                  className={depth === n ? "on" : ""}
-                  onClick={() => setDepth(n)}
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
-          </div>
         ) : (
-          <nav className="small breadcrumb" aria-label="Drilled into">
-            <button type="button" className="plain" onClick={() => setPath([])}>
-              {side === "expenses" ? "Expenses" : "Income"}
-            </button>
-            {path.map((account, i) => (
-              <span key={account}>
-                {" › "}
-                {i === path.length - 1 ? (
-                  <span>{account.split(":").at(-1)}</span>
-                ) : (
-                  <button
-                    type="button"
-                    className="plain"
-                    onClick={() => setPath(path.slice(0, i + 1))}
-                  >
-                    {account.split(":").at(-1)}
-                  </button>
-                )}
-              </span>
-            ))}
-          </nav>
+          path.length > 0 && (
+            <nav className="small breadcrumb" aria-label="Drilled into">
+              <button type="button" className="plain" onClick={() => setPath([])}>
+                {side === "expenses" ? "Expenses" : "Income"}
+              </button>
+              {path.map((account, i) => (
+                <span key={account}>
+                  {" › "}
+                  {i === path.length - 1 ? (
+                    <span>{account.split(":").at(-1)}</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="plain"
+                      onClick={() => setPath(path.slice(0, i + 1))}
+                    >
+                      {account.split(":").at(-1)}
+                    </button>
+                  )}
+                </span>
+              ))}
+            </nav>
+          )
         )}
       </div>
       {!d || !listed ? (
@@ -457,16 +437,24 @@ function BreakdownCard({
         </>
       )}
       {d && !byFund && (
-        <BreakdownTransactions book={book} side={side} of={d.of} reading={reading} here={here} />
+        <BreakdownTransactions
+          book={book}
+          side={side}
+          of={d.of}
+          span={span}
+          reading={reading}
+          here={here}
+        />
       )}
     </section>
   );
 }
 
 /**
- * Every split under what's broken down (the root, or the account drilled into), in a small
- * window at the bottom of the card: the book's journal as Transactions lists it (newest first,
- * older pages as it scrolls), each transaction's splits under that account, as the report reads
+ * Every split under what's broken down (the root, or the account drilled into) in its months, in a
+ * small window at the bottom of the card: the book's journal as Transactions lists it (newest
+ * first from the months' last day, older pages as it scrolls, to their first), each
+ * transaction's splits under that account, as the report reads
  * them: with only the tags chosen, and without what's kept out of budgets if it's left out. A
  * split, not the transaction: a receipt's groceries, not the whole receipt (Kael, 2026-11-23).
  * Read as outflows, the journal is lensed as the report is: what's paid into an account that
@@ -477,12 +465,14 @@ function BreakdownTransactions({
   book,
   side,
   of,
+  span,
   reading,
   here,
 }: {
   book: string;
   side: BreakdownOptions["side"];
   of: string;
+  span: MonthSpan;
   reading: ReportReading;
   here: string;
 }) {
@@ -501,6 +491,8 @@ function BreakdownTransactions({
         ...(outflows ? { lens: "outflows" as const } : {}),
       }}
       noGoals={!!reading.noGoals}
+      since={span.from === "start" ? undefined : `${span.from}-01`}
+      until={lastDay(span.through)}
       here={here}
     />
   );
@@ -512,6 +504,8 @@ function BreakdownJournal({
   of,
   filter,
   noGoals = false,
+  since,
+  until,
   here,
 }: {
   book: string;
@@ -520,11 +514,19 @@ function BreakdownJournal({
   filter: JournalFilter;
   /** Leave out the splits goals paid all of. */
   noGoals?: boolean;
+  /** The first day listed (none: from the start), and the last. */
+  since?: string | undefined;
+  until: string;
   here: string;
 }) {
   const [, navigate] = useLocation();
-  const pages = useJournal(book, undefined, filter);
-  const { rows, list, end } = usePaging(pages);
+  const journal = useJournal(book, until, filter);
+  // Newest first: once a page reaches back before the first day, there's nothing older to load.
+  const loaded = journal.data?.pages.flatMap((page) => page.rows) ?? [];
+  const pastStart = !!since && (loaded.at(-1)?.date ?? since) < since;
+  const pages = { ...journal, hasNextPage: journal.hasNextPage && !pastStart };
+  const { rows: all, list, end } = usePaging(pages);
+  const rows = since ? all.filter((row) => row.date >= since) : all;
   const listing = useFunds(book, noGoals).data;
   const goals = new Set((listing?.funds ?? []).filter((f) => f.kind === "goal").map((f) => f.name));
   const goalsPaid = (p: { funds?: { fund: string }[] }) =>

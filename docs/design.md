@@ -997,7 +997,8 @@ same money in through another's, a day or so later. Both would sit in review, un
   its month, with no category picked; at one month, a tap on a category opens it, as the list
   does. Either chart opens a leaf too (its own transactions), as the list already did.
 - **Its controls:** Expenses or Income across; the months beside Pie or Bars (icons, to leave
-  the months room); then Level, 1 to 4 across the card, or, drilled in, the trail back out.
+  the months room); then, drilled in, the trail back out. **No Level** (Kael, 2026-12-04, it
+  was 1 to 4): the top level always, and drilling in is how deep.
   Where it is (`?side=`, `?of=`, `?from=`, `?through=`, `?chart=bars`) is in the address, so
   coming back from one of its transactions finds it where it was; a change of tags goes back to
   the default months.
@@ -1010,8 +1011,10 @@ same money in through another's, a day or so later. Both would sit in review, un
   chosen count. Read as outflows, the journal is lensed as the report is (its `lens=outflows`,
   the ledger's outflows lens over each page): Rent and mortgage shows the mortgage payment's
   share that counts there ("paid into Loans:Mortgage"), and the tax bill escrow paid isn't
-  there again. It isn't limited to the chart's window: it's the list of everything there, as
-  an account's ledger is.
+  there again. **It's the breakdown's months** (Kael, 2026-12-04; until then it was everything,
+  as an account's ledger is, and a past range's list didn't match its chart): the journal from
+  the range's last day (`date`), its rows on or after the first day kept, and no older page
+  asked for once one reaches before it (the journal has no lower bound to ask with).
 - **What's kept out of budgets can be left out** (Kael, 2026-11-14): Reports count it by default
   (`budget: FALSE`, a once-in-decades roof, is still spending), which made a category's average
   look wrong beside its budget. "Leave out what's excluded from budgets" (`?budgeted=only`, with
