@@ -4,7 +4,48 @@ Where We Left Off
 _Updated 2026-12-04._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-04, latest): the breakdown's transactions in its months; no Level; cash flow analyzed
+## Latest (2026-12-05): Amazon's re-dated charges at the read's edge; cash flow designed
+
+Kael: "Amazon will sometimes change the date of a charge, causing it to show up again as an
+unconfirmed duplicate. This just happened with two transactions and I deleted the duplicates",
+suggesting an invoice ID on the transaction. And, on cash flow, Kael's rulings case by case
+(below). Then: commit each change on its own, and release when all of the day's requests are
+done (Emmer not upgraded by hand).
+
+- **The cause** (read-only on Emmer's `shops.sqlite`): both of the day's duplicates, and two
+  earlier (11-14, 11-09), were made the day a sync read back to exactly their date. A charge
+  dated anew keeps its first date's ID with its new date; `redated` skipped kept charges on or
+  before where the read starts, and Amazon lists that day, under the new date's ID.
+- **The fix** (`amazon.redated`, its caller; design.md): a kept charge on or before that day is
+  the listed one only on its very date (same order, amount, card); kept charges are read from
+  `REDATED_DAYS` before. Not an invoice ID: a charge has none of Amazon's, and an order can be
+  charged per shipment. The two duplicates Kael deleted stay in `shops.sqlite` (past the read
+  window now: nothing reads them again).
+- **Tests:** shops' `test_charges.py` (on its date at the read's start; two of one amount
+  there are two). `pnpm test` passed; `pnpm e2e`: 163 of 164, m17's tag-filter note the known
+  flake.
+- **Cash flow, designed with Kael** (not built; PLAN has it). Kael's rulings: paycheck cash in
+  is in; gross pay covering deductions, the deductions, 401(k) and HSA deferrals (gross income
+  still, just not in), an employer match, reinvested dividends (brokerage or retirement), price
+  changes are out of it; dinner, the HSA paying a bill, the 529 paying tuition are out; a lamp
+  on the shared card for one of us (A/R) is out; extra principal, escrow and principal are out;
+  checking to the brokerage, buying a fund, savings back to checking aren't flows; a sale's gain
+  is in, its loss out; a cash dividend left in the brokerage is in (spendable); a tax refund is
+  in, reducing `Expenses:Taxes`; opening balances and `Equity:External` aren't flows. A car or
+  house is spent into: buying is out, selling is in at its full proceeds (so it's counted once).
+  The rules that do all of it: each balance account is Cash (spendable), Saved (yours, set
+  aside: its cash isn't spendable, which is what's special about retirement, the HSA, the 529)
+  or Spent (gone once paid in); income into Cash is in; any expense from Cash or Saved is out
+  (not one paid from gross pay or from Spent); Spent counts at face value both ways; Cash and
+  Saved trade with no flow; equity never flows. Two of Kael's accepted cases change to fit:
+  fees inside the 401(k) are out (as the HSA's spending is), and a loan's money landing in
+  checking is in (it nets against the purchase). Kael to confirm before it's built.
+
+**Next:** the budget period options (Kael's, below the cash flow rulings in chat: what's left
+moves to a fund or rolls over; rolling over, the refill tops up or is the flat amount); then
+the release (`v1.22.0`).
+
+## Before that (2026-12-04, latest): the breakdown's transactions in its months; no Level; cash flow analyzed
 
 Kael: "When viewing expense reports for a past date range, the transactions list isn't filtered
 for that date range. Also, let's get rid of the Levels selector in the expense breakdown." And:
@@ -42,8 +83,7 @@ both Empower accounts were reconciled to 9/30. Still no release, Emmer not upgra
 - **Empower:** Kael decided against linking it (SimpleFIN gives its Roth and traditional sources
   as one account; inferring them is unacceptable). Its quarterly statement is reconciled by hand.
 
-**Next:** Kael's call on cash flow; what Kael asks next, then release (`v1.22.0`, with the
-upgrade's image pruning below); then what was next before.
+**Next:** (superseded above.)
 
 ## Before that (2026-12-04, late night): upgrades remove older releases' images (Emmer's slow boot)
 

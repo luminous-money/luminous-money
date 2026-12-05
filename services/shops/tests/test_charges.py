@@ -51,6 +51,16 @@ def test_one_from_before_what_was_read_isnt_missing() -> None:
     assert redated([row("a", "2026-03-01")], [row("b", "2026-03-02")], SINCE) == {}
 
 
+def test_one_listed_on_its_date_where_the_read_starts_is_the_one_kept() -> None:
+    # Kept under its first date's ID with its new date (dated anew before), and listed on that
+    # date the day the read starts there: the same charge, not a new one (2026-12-04).
+    assert redated([row("a", "2026-03-01")], [row("b", "2026-03-01")], SINCE) == {"b": "a"}
+    assert redated([row("a", "2026-02-28")], [row("b", "2026-02-28")], SINCE) == {"b": "a"}
+    # Two of one amount on that date, both listed, are two.
+    both = [row("a", "2026-03-01"), row("b", "2026-03-01")]
+    assert redated(both, both, SINCE) == {}
+
+
 def test_each_listed_charge_is_at_most_one_kept_the_earliest() -> None:
     kept = [row("a", "2026-03-10"), row("b", "2026-03-11")]
     listed = [row("c", "2026-03-12")]

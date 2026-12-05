@@ -1366,7 +1366,13 @@ plan](milestones/shared-connections/PLAN.md) has his brief and the calls made wi
   the first the same way. Recognized at the source, not in the book: once two transactions
   exist, nothing tells a re-dated charge from an order really charged twice, which is itemized
   per shipment as before (`shops.lines`), one transaction per charge, each matched to its bank
-  row.
+  row. **At the edge of the read** (2026-12-04, two more of Kael's, and two earlier the same
+  way): a charge dated anew keeps its first date's ID with its new date, so the day a sync reads
+  back exactly to that date, Amazon listed it under the new date's ID, and the kept one, not after
+  where the read starts, wasn't looked for. Now one kept on or before that day is the listed one
+  only on its very date (same order, amount and card): nearby isn't enough there, since it may
+  not have been read at all. A charge has no ID of Amazon's to keep instead (Kael asked about an
+  invoice ID): an order can be charged several times, per shipment.
 - **After each sync, it hands the book its charges** (`POST /api/app/v1/books/{book}/orders`,
   as whoever synced; `APP_URL`), each with its lines (`shops.lines`): what `app` takes from any
   shop. A failed hand-over is said in the status and tried again by the next sync. They're all

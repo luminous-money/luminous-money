@@ -646,20 +646,27 @@ def redated(kept: list[dict[str, Any]], rows: list[dict[str, Any]], since: datet
     this read should have listed (dated after `since`) and didn't is the listed one of the same
     order, amount and card nearest it in date, within `REDATED_DAYS`, that no other has taken.
     That one may be kept too, under its new date's ID (read before this was caught): it's the
-    same charge all the same, and the earlier ID stays."""
+    same charge all the same, and the earlier ID stays.
+
+    One kept on or before `since` may not have been read at all, so a listed one nearby isn't it;
+    but one listed on its very date is (2026-12-04: a charge dated anew keeps its first date's ID
+    with its new date, and on the day the window starts at that date, it was listed under the new
+    date's ID, missed, and itemized again). Pass the charges kept from `REDATED_DAYS` before
+    `since`."""
     listed = {r["id"] for r in rows}
     taken: set[str] = set()
     moves: dict[str, str] = {}
     for k in sorted(kept, key=lambda k: (k["date"], k["id"])):
-        if k["id"] in listed or k["date"] <= since.isoformat() or not k["order_number"]:
+        if k["id"] in listed or not k["order_number"]:
             continue
+        near = REDATED_DAYS if k["date"] > since.isoformat() else 0
         day = datetime.date.fromisoformat(k["date"])
         twins = sorted(
             (abs((datetime.date.fromisoformat(r["date"]) - day).days), r["id"])
             for r in rows
             if r["id"] not in taken
             and (r["order_number"], r["amount"], r["last4"]) == (k["order_number"], k["amount"], k["last4"])
-            and abs((datetime.date.fromisoformat(r["date"]) - day).days) <= REDATED_DAYS
+            and abs((datetime.date.fromisoformat(r["date"]) - day).days) <= near
         )
         if twins:
             taken.add(twins[0][1])
@@ -730,7 +737,8 @@ def sync(db: Db, data_dir: str, book: str, step: Callable[[str], None], login: d
     exclude = set(json.loads(connection["exclude_cards"] or "[]"))
     mine = [r for r in rows if belongs(r["last4"], include, exclude)]
     # A charge Amazon has dated anew keeps the ID it was kept under, so the book sees it once.
-    moves = redated(db.kept_charges(book, since.isoformat()), mine, since)
+    kept = db.kept_charges(book, (since - datetime.timedelta(days=REDATED_DAYS)).isoformat())
+    moves = redated(kept, mine, since)
     for r in mine:
         r["id"] = moves.get(r["id"], r["id"])
     new_charges = db.put_charges(book, mine, merged=list(moves))

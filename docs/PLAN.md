@@ -149,14 +149,15 @@ Roughly in order; each is elaborated with Kael when it starts.
       the ledger's book cache and its one lock, state held in single processes, and the
       infrastructure (cells recommended over stateless replicas). Its open questions come
       first.
-- [ ] **Cash flow as liquid money in and out** (Kael, 2026-12-04: "I don't trust the cashflow
-      numbers"; analyzed, not decided; RESUME's 2026-12-04 entry has the analysis). It's income
-      less expenses today, which counts what never was cash (gross pay's 401(k) and HSA,
-      reinvested dividends, gains, fees and value changes inside retirement accounts) and misses
-      what leaves cash without being an expense (saving and investing). Proposed: the change in
-      liquid accounts (a per-account setting, defaulted), each flow named by where it came from
-      or went, so the net is the liquid balance's change and can be checked; "Leave out what
-      goals paid for" moves to the breakdown.
+- [ ] **Cash flow as money in and out** (Kael, 2026-12-04/05: "I don't trust the cashflow
+      numbers"; designed with Kael case by case, not built yet; RESUME's 2026-12-05 entry has the
+      rules). Today it's income less expenses. Proposed: each balance account is **Cash**
+      (spendable: banks, cards, gift cards, a brokerage's cash), **Saved** (yours, set aside:
+      holdings, retirement accounts, HSA, 529) or **Spent** (gone once paid in: debts, escrow,
+      A/R, a house, a car); income into Cash is in, any expense from Cash or Saved is out (not
+      one paid straight from gross pay, nor from Spent), Spent counts at face value both ways,
+      Cash and Saved trade with no flow, equity is never a flow. The lens and "Leave out what
+      goals paid for" go to the breakdown; the graph stays.
 - [ ] **Empower (a 401(k)) over SimpleFIN** (Kael, 2026-12-04: not now: SimpleFIN gives its Roth
       and traditional sources as one account, and inferring them is unacceptable; its quarterly
       statement is reconciled by hand instead. Analyzed; see
@@ -598,3 +599,5 @@ Smaller improvements picked up between milestones. Those still open are in
       linked in another book not shown.
 - [x] **The breakdown's transactions in its months; no Level** (Kael, 2026-12-04; design.md's
       "Its controls" and "The breakdown's transactions").
+- [x] **Amazon: a re-dated charge at the read's edge isn't itemized again** (Kael, 2026-12-05;
+      design.md's "A charge Amazon dates anew is the same charge").
