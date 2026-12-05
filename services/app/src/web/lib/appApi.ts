@@ -38,9 +38,9 @@ import type { PairedTransfer } from "../../shared/transfers.js";
 import type { SystemInfo } from "../../shared/system.js";
 import type { LoanIn, LoanPatch, LoanRead, LoanRebaseIn, LoanView } from "../../shared/loans.js";
 import type { ReconcileDraft, ReconcileView, Reconciled } from "../../shared/reconcile.js";
+import type { CashFlow } from "../../shared/cashflow.js";
 import type {
   Breakdown,
-  CashFlow,
   LargestTransactions,
   NetWorth,
   SpendingThisMonth,
@@ -721,8 +721,10 @@ export const appApi = {
   reports: {
     spending: async (book: string, on: string): Promise<SpendingThisMonth> =>
       json(await apiFetch(`${base(book)}/reports/spending?on=${on}`)),
-    cashFlow: async (book: string, on: string, reading: ReportReading = {}): Promise<CashFlow> =>
-      json(await apiFetch(`${base(book)}/reports/cash-flow?on=${on}${readingQuery(reading)}`)),
+    /** What came into and went out of the cashflow accounts (shared/cashflow.ts): tags only, as
+     * it's no lens's and no fund's. */
+    cashFlow: async (book: string, on: string, tags: string[] = []): Promise<CashFlow> =>
+      json(await apiFetch(`${base(book)}/reports/cash-flow?on=${on}${readingQuery({ tags })}`)),
     breakdown: async (book: string, on: string, options: BreakdownOptions): Promise<Breakdown> =>
       json(
         await apiFetch(

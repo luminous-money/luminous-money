@@ -23,6 +23,18 @@
             "title": "Cards",
             "type": "array"
           },
+          "cashflow": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An asset or liability set as a cashflow account (True) or not (False): its money is spendable, so what enters or leaves the cashflow accounts is Reports' cash flow. Its subtree too, the nearest setting winning; None: as its parent, or, set nowhere, the default (under Assets:Bank, Assets:Cash and Liabilities:Credit-Cards, or with a payment card).",
+            "title": "Cashflow"
+          },
           "close": {
             "anyOf": [
               {
@@ -358,6 +370,18 @@
             "description": "An asset or liability account's payment cards; each card is one account's.",
             "title": "Cards"
           },
+          "cashflow": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An asset or liability: a cashflow account (True: its money is spendable, Reports' cash flow is what comes into and goes out of these) or not (False), it and those under it unless they say otherwise. None: as its parent or the default.",
+            "title": "Cashflow"
+          },
           "description": {
             "anyOf": [
               {
@@ -491,6 +515,18 @@
             },
             "title": "Cards",
             "type": "array"
+          },
+          "cashflow": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An asset or liability set as a cashflow account (True) or not (False): its money is spendable, so what enters or leaves the cashflow accounts is Reports' cash flow. Its subtree too, the nearest setting winning; None: as its parent, or, set nowhere, the default (under Assets:Bank, Assets:Cash and Liabilities:Credit-Cards, or with a payment card).",
+            "title": "Cashflow"
           },
           "close": {
             "anyOf": [
@@ -1461,6 +1497,17 @@
             },
             "title": "Tags",
             "type": "array"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a posting in another commodity than the book's: its units at cost (or price) in the book's currency, as booking weighs it. None otherwise, or when only full booking could say."
           }
         },
         "required": [
@@ -5497,6 +5544,18 @@
             },
             "title": "Cards",
             "type": "array"
+          },
+          "cashflow": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An asset or liability set as a cashflow account (True) or not (False): its money is spendable, so what enters or leaves the cashflow accounts is Reports' cash flow. Its subtree too, the nearest setting winning; None: as its parent, or, set nowhere, the default (under Assets:Bank, Assets:Cash and Liabilities:Credit-Cards, or with a payment card).",
+            "title": "Cashflow"
           },
           "close": {
             "anyOf": [

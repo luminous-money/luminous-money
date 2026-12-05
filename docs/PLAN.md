@@ -149,15 +149,6 @@ Roughly in order; each is elaborated with Kael when it starts.
       the ledger's book cache and its one lock, state held in single processes, and the
       infrastructure (cells recommended over stateless replicas). Its open questions come
       first.
-- [ ] **Cash flow as money in and out** (Kael, 2026-12-04/05: "I don't trust the cashflow
-      numbers"; designed with Kael case by case, not built until Kael says; RESUME's
-      2026-12-05 entries have the rules). Today it's income less expenses. Proposed: accounts
-      are **inside** (checking, savings, cards, gift cards, the taxable brokerage, the HSA's
-      cash) or **outside** (retirement, the HSA's investments, the 529, escrow, A/R, a house, a
-      car, loans but cards): income or spending touching an inside account flows, within an
-      outside one or straight from gross pay it doesn't; inside to outside is out, back is in;
-      outside to outside and inside to inside aren't (but a sale's gain or loss); equity never.
-      The lens and "Leave out what goals paid for" go to the breakdown; the graph stays.
 - [ ] **Empower (a 401(k)) over SimpleFIN** (Kael, 2026-12-04: not now: SimpleFIN gives its Roth
       and traditional sources as one account, and inferring them is unacceptable; its quarterly
       statement is reconciled by hand instead. Analyzed; see
@@ -603,3 +594,6 @@ Smaller improvements picked up between milestones. Those still open are in
       design.md's "A charge Amazon dates anew is the same charge").
 - [x] **A budget's period end: to a fund, or rolled over and topped up or added to** (Kael,
       2026-12-05; design.md's "A period's end, chosen").
+- [x] **Cash flow as money in and out of the cashflow accounts** (Kael, 2026-12-04/05;
+      design.md's "Cash flow is money in and out of the cashflow accounts"): a cashflow account
+      setting on each asset or liability, In and Out, the lens and goals moved to the breakdown.

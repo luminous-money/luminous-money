@@ -83,7 +83,7 @@ describe("reports", () => {
     expect(thisMonth.transactions.map((t) => t.amount)).toEqual([40]);
 
     const flow = await cashFlowReport(ledger, "b", "2026-10-15", 6, ["italy-2025"]);
-    expect(flow.totals.expenses).toBe(0); // the trip was more than 6 months ago
+    expect(flow.totals.out).toBe(0); // the trip was more than 6 months ago
   });
 
   it("count only the splits with the tags, not the rest of their transactions", async () => {
@@ -112,7 +112,7 @@ describe("reports", () => {
     const largest = await largestReport(ledger, "b", "2026-10-15", 8, ["gift"]);
     expect(largest.transactions.map((t) => t.amount)).toEqual([25]);
     const flow = await cashFlowReport(ledger, "b", "2026-10-15", 6, ["gift"]);
-    expect(flow.totals.expenses).toBe(25);
+    expect(flow.totals.out).toBe(25);
   });
 
   it("average the breakdown over the months asked for, with each month's amounts", async () => {
@@ -185,8 +185,9 @@ describe("reports", () => {
     expect(without.slices.map((s) => [s.label, s.amount])).toEqual([["Food", 40]]);
     const largest = await largestReport(ledger, "b", "2026-10-15", 8, [], "outflows", true);
     expect(largest.transactions.map((t) => t.amount)).toEqual([40]);
-    const flow = await cashFlowReport(ledger, "b", "2026-10-15", 6, [], "outflows", true);
-    expect(flow.totals.expenses).toBe(40);
+    // Cash flow is what left the cashflow accounts, whoever's money it was (Kael, 2026-12-05).
+    const flow = await cashFlowReport(ledger, "b", "2026-10-15");
+    expect(flow.totals.out).toBe(9040);
   });
 
   it("break spending down by the fund that paid, muted ones together", async () => {
@@ -216,13 +217,12 @@ describe("reports", () => {
     ).rejects.toThrow(/no accounts under it/);
   });
 
-  it("read spending as outflows unless asked for the expenses as booked; net worth as it is", async () => {
+  it("read spending as outflows; cash flow and net worth as the books are", async () => {
     ledger.lenses = [];
     await cashFlowReport(ledger, "b", "2026-10-15");
-    await cashFlowReport(ledger, "b", "2026-10-15", 6, [], "expenses");
     await spendingReport(ledger, "b", "2026-10-15");
     await netWorthReport(ledger, "b", "2026-10-15");
-    expect(ledger.lenses).toEqual(["outflows", undefined, "outflows", undefined]);
+    expect(ledger.lenses).toEqual([undefined, "outflows", undefined]);
   });
 
   it("measure what budgets and Unallocated paid for against the monthly total", async () => {

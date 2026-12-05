@@ -4,6 +4,7 @@ import { Link, useLocation } from "wouter";
 import { AccountPicker } from "../components/AccountPicker.js";
 import { AccountSettings } from "../components/AccountSettings.js";
 import { OutflowCard } from "../components/Outflow.js";
+import { CashflowCard } from "../components/Cashflow.js";
 import { BelongsToCard } from "../components/BelongsTo.js";
 import { NewAccountField } from "../components/NewAccountField.js";
 import { displayName, shown, TYPE_LABELS } from "../lib/accounts.js";
@@ -119,6 +120,12 @@ export function AccountEditor({ book, account }: { book: string; account: string
         !found.implicit &&
         (found.type === "asset" || found.type === "liability") && (
           <OutflowCard key={found.updated_at} book={book} account={found} />
+        )}
+      {!isRoot &&
+        !found.close &&
+        !found.implicit &&
+        (found.type === "asset" || found.type === "liability") && (
+          <CashflowCard book={book} account={found} accounts={tree.data!} />
         )}
       {found.close && <Unarchive book={book} account={found} />}
       {!isRoot && (!found.close || !found.protected) && (

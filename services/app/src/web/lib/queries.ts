@@ -826,6 +826,19 @@ export const useSetAccount = (book: string, account: string) =>
     )
   );
 
+/** Set an account as a cashflow account or not, or (null) back to its parent's or the default.
+ * Reports change with it, so everything in the book is refreshed. */
+export function useSetCashflow(book: string) {
+  return useMutation({
+    mutationFn: (change: { account: string; updated_at: string; cashflow: boolean | null }) =>
+      api.setAccount(book, change.account, {
+        updated_at: change.updated_at,
+        cashflow: change.cashflow,
+      } as Parameters<typeof api.setAccount>[2]),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.book(book) }),
+  });
+}
+
 /** Count accounts as spending, or stop (Loans step 2): each with the version read. Budgets and
  * reports change with it, so everything in the book is refreshed. */
 export function useCountAsSpending(book: string) {
@@ -1367,10 +1380,10 @@ export const useSpendingReport = (book: string) =>
     queryFn: () => appApi.reports.spending(book, today()),
   });
 
-export const useCashFlowReport = (book: string, reading: ReportReading = {}) =>
+export const useCashFlowReport = (book: string, tags: string[] = []) =>
   useQuery({
-    queryKey: reportKey(book, "cash-flow", reading),
-    queryFn: () => appApi.reports.cashFlow(book, today(), reading),
+    queryKey: reportKey(book, "cash-flow", { tags }),
+    queryFn: () => appApi.reports.cashFlow(book, today(), tags),
   });
 
 export const useBreakdownReport = (book: string, options: BreakdownOptions) =>

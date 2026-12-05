@@ -24,7 +24,7 @@ export const accountTools: Tool[] = [
     domain: "accounts",
     description:
       "Change an account's settings (display name, description, booking, cards, outflow, " +
-      "revaluing): only those given, against its `updated_at`.",
+      "whether it's a cashflow account, revaluing): only those given, against its `updated_at`.",
     input: { book: BOOK, account: ACCOUNT, changes: ledgerSchema("AccountPatch") },
     required: ["book", "account", "changes"],
     run: (ctx, { book, account, changes }) => ctx.ledger.patch(path(book, account), changes),

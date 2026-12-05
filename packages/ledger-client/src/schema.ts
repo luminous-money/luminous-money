@@ -1296,6 +1296,11 @@ export interface components {
        * @description An asset or liability account's payment cards (M16): a receipt's card names it.
        */
       cards?: components["schemas"]["Card"][];
+      /**
+       * Cashflow
+       * @description An asset or liability set as a cashflow account (True) or not (False): its money is spendable, so what enters or leaves the cashflow accounts is Reports' cash flow. Its subtree too, the nearest setting winning; None: as its parent, or, set nowhere, the default (under Assets:Bank, Assets:Cash and Liabilities:Credit-Cards, or with a payment card).
+       */
+      cashflow?: boolean | null;
       /** Close */
       close?: string | null;
       /**
@@ -1424,6 +1429,11 @@ export interface components {
        */
       cards?: components["schemas"]["Card"][] | null;
       /**
+       * Cashflow
+       * @description An asset or liability: a cashflow account (True: its money is spendable, Reports' cash flow is what comes into and goes out of these) or not (False), it and those under it unless they say otherwise. None: as its parent or the default.
+       */
+      cashflow?: boolean | null;
+      /**
        * Description
        * @description What the account is for, one line; None or "": none.
        */
@@ -1484,6 +1494,11 @@ export interface components {
        * @description An asset or liability account's payment cards (M16): a receipt's card names it.
        */
       cards?: components["schemas"]["Card"][];
+      /**
+       * Cashflow
+       * @description An asset or liability set as a cashflow account (True) or not (False): its money is spendable, so what enters or leaves the cashflow accounts is Reports' cash flow. Its subtree too, the nearest setting winning; None: as its parent, or, set nowhere, the default (under Assets:Bank, Assets:Cash and Liabilities:Credit-Cards, or with a payment card).
+       */
+      cashflow?: boolean | null;
       /** Close */
       close?: string | null;
       /**
@@ -1888,6 +1903,8 @@ export interface components {
        * @description Its tags, sorted.
        */
       tags?: string[];
+      /** @description For a posting in another commodity than the book's: its units at cost (or price) in the book's currency, as booking weighs it. None otherwise, or when only full booking could say. */
+      weight?: components["schemas"]["Amount"] | null;
     };
     /**
      * CompactTransaction
@@ -3620,6 +3637,11 @@ export interface components {
        * @description An asset or liability account's payment cards (M16): a receipt's card names it.
        */
       cards?: components["schemas"]["Card"][];
+      /**
+       * Cashflow
+       * @description An asset or liability set as a cashflow account (True) or not (False): its money is spendable, so what enters or leaves the cashflow accounts is Reports' cash flow. Its subtree too, the nearest setting winning; None: as its parent, or, set nowhere, the default (under Assets:Bank, Assets:Cash and Liabilities:Credit-Cards, or with a payment card).
+       */
+      cashflow?: boolean | null;
       /** Close */
       close?: string | null;
       /**

@@ -47,6 +47,15 @@ function confirmed<T extends Pick<TransactionIn, "flag" | "postings">>(t: T): T 
   return t;
 }
 
+/** What a posting in shares weighs: its units at cost, or at price (the fake's booking). */
+function weightOf(p: TransactionIn["postings"][number]) {
+  const units = p.units;
+  const each = p.cost?.number ?? p.price?.number;
+  const currency = p.cost?.currency ?? p.price?.currency;
+  if (!units || !each || !currency || units.currency === currency) return null;
+  return { number: (Number(units.number) * Number(each)).toFixed(2), currency };
+}
+
 export class FakeLedger implements LedgerPort {
   books = new Map<string, Book>();
   accountList: (Account & { as_of?: string })[] = [];
@@ -376,6 +385,8 @@ export class FakeLedger implements LedgerPort {
         postings: t.postings.map((p) => ({
           account: p.account,
           amount: p.units ?? null,
+          // Shares weigh their cost (or price), in its currency, as the ledger says.
+          weight: weightOf(p),
           flag: p.flag ?? null,
           memo: typeof p.meta?.["memo"] === "string" ? (p.meta["memo"] as string) : null,
           tags: [...(p.tags ?? [])].sort(),

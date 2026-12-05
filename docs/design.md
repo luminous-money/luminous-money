@@ -970,6 +970,27 @@ same money in through another's, a day or so later. Both would sit in review, un
   Other, drilling in), this month's
   largest expenses, and net worth (24 month ends backed out from today's balances, holdings at
   each month end's price; what has no price is named, not counted).
+- **Cash flow is money in and out of the cashflow accounts** (Kael, 2026-12-04/05, case by case;
+  `shared/cashflow.ts`), not income less expenses (which counted gross pay's deferrals,
+  dividends and fees inside retirement, and missed money moved out). An asset or liability is a
+  **cashflow account** (its money spendable: checking, savings, cards, the taxable brokerage, an
+  HSA's cash) or not (a 401(k), an HSA's investments, the 529, escrow, what's owed you, a house,
+  a car, loans but cards): set on the account's page (`cashflow:` on its `open`), its subtree
+  too, the nearest setting winning; set nowhere, under `Assets:Bank`, `Assets:Cash` or
+  `Liabilities:Credit-Cards` (the names the app suggests) or with a payment card. A
+  transaction's flow is its change to the cashflow accounts, with its equity (an opening
+  balance, a correction, `Equity:External` aren't flows); shares weigh their cost (the stream's
+  `weight`), so buying them isn't a flow and a sale is its gain or loss, and a reinvested
+  dividend in the brokerage is in. What follows, as Kael ruled it: net pay is in and gross pay's
+  deductions aren't anything; spending from a cashflow account is out, a refund in; money into
+  any other account is out (principal, escrow, the 529, a 401(k), a lamp bought for one of us),
+  back is in (a withdrawal, sale proceeds, a repayment, a personal loan deposited); within
+  another account nothing flows (a 401(k)'s dividends, gains and fees; escrow paying the tax;
+  the 529 paying tuition; a car loan paying the dealer). So a car bought outright is out at
+  once and a financed one as it's paid. With tags, the tagged splits outside the cashflow
+  accounts. No lens and no funds: "Leave out what goals paid for" and Outflows/Expenses are the
+  breakdown's (and the largest's), on its card. The chart is `ledger-graphs-ui`'s with In and
+  Out (its labels are fixed there).
 - **The breakdown as a donut or a bar a month** (Kael, 2026-11-23): the donut is a month's
   average over the breakdown's months ("per month"); the bars are each of those months as it was,
   stacked in the donut's colors with Other on top, and the list under them is the months summed,

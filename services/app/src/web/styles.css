@@ -2658,6 +2658,18 @@ a.budget-link {
 
 /* The breakdown's controls: what's broken down, its months and how it's drawn, then how deep
    (or, drilled in, where). */
+/* How the breakdown reads spending (its lens, and what goals paid for), over its controls. */
+.report-lens {
+  display: grid;
+  gap: 0.4rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.report-lens p {
+  margin: 0;
+}
+
 .breakdown-controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

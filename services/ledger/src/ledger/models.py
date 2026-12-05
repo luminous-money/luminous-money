@@ -213,6 +213,13 @@ class Account(Api):
         description="An asset or liability that counts as spending (Loans): the expense account what's paid into it "
         "counts as; expenses paid out of it don't count again. Its subtree too.",
     )
+    cashflow: bool | None = Field(
+        None,
+        description="An asset or liability set as a cashflow account (True) or not (False): its money is spendable, "
+        "so what enters or leaves the cashflow accounts is Reports' cash flow. Its subtree too, the nearest setting "
+        "winning; None: as its parent, or, set nowhere, the default (under Assets:Bank, Assets:Cash and "
+        "Liabilities:Credit-Cards, or with a payment card).",
+    )
     updated_at: str | None = Field(None, description="Its `open` directive's version; send it back to change settings.")
 
 
@@ -434,6 +441,12 @@ class AccountPatch(Strict):
         description="An asset or liability: count what's paid into it as spending, as this expense account (an open "
         "leaf), and mask the expenses paid out of it (Loans). None or \"\": it doesn't count.",
     )
+    cashflow: bool | None = Field(
+        None,
+        description="An asset or liability: a cashflow account (True: its money is spendable, Reports' cash flow is "
+        "what comes into and goes out of these) or not (False), it and those under it unless they say otherwise. "
+        "None: as its parent or the default.",
+    )
 
 
 class PurgeAffected(Api):
@@ -492,6 +505,11 @@ class CompactPosting(Api):
         default_factory=list,
         description="On an expense or income split (and one the outflows lens adds): who pays or gets it, a fund or "
         "Unallocated, as the stream's lens reads it.",
+    )
+    weight: Amount | None = Field(
+        None,
+        description="For a posting in another commodity than the book's: its units at cost (or price) in the book's "
+        "currency, as booking weighs it. None otherwise, or when only full booking could say.",
     )
     outflow_of: str | None = Field(
         None,

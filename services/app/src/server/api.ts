@@ -571,7 +571,8 @@ export function createApi({
     c.req.query("lens") === "expenses" ? "expenses" : "outflows";
   // What goals paid for counts, unless `goals=without` leaves it out.
   const noGoalsOf = (c: Context) => c.req.query("goals") === "without";
-  /** Income and expenses for each of the last `months` (6) months. */
+  /** What came into and went out of the cashflow accounts in each of the last `months` (6)
+   * months (shared/cashflow.ts). */
   api.get(
     "/books/:book/reports/cash-flow",
     report((c, book, ledger) =>
@@ -580,9 +581,7 @@ export function createApi({
         book,
         reportOn(c, book),
         count(c.req.query("months"), 1, 24, 6),
-        tagsOf(c),
-        lensOf(c),
-        noGoalsOf(c)
+        tagsOf(c)
       )
     )
   );

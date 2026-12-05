@@ -445,11 +445,15 @@ describe("Loans", () => {
     });
     assert.equal(bill.status, 201, await bill.clone().text());
 
+    // The month's spending as the breakdown reads it (its lens); cash flow has none.
+    const month = monthFrom(0).slice(0, 7);
     const spending = async (lens: string) => {
       const report = (await (
-        await app(`/reports/cash-flow?on=${monthFrom(0)}&months=1${lens}`)
-      ).json()) as { totals: { expenses: number } };
-      return report.totals.expenses;
+        await app(
+          `/reports/breakdown?on=${monthFrom(0)}&from=${month}&through=${month}&total=true${lens}`
+        )
+      ).json()) as { total: number };
+      return report.total;
     };
     // As booked: this month's interest and the tax bill.
     const booked = await spending("");
@@ -477,6 +481,11 @@ describe("Loans", () => {
     // This month's only spending is the payment: all of it, and the tax bill isn't counted again.
     assert.ok(Math.abs(outflows - 1839.35) < 0.01, `${outflows} vs ${booked}`);
     assert.ok(booked > 600 && booked < 1600, `${booked}`); // interest and the tax bill
+    // Cash flow: the payment left checking, all of it; escrow paying the tax bill isn't a flow.
+    const flow = (await (await app(`/reports/cash-flow?on=${monthFrom(0)}&months=1`)).json()) as {
+      totals: { out: number };
+    };
+    assert.ok(Math.abs(flow.totals.out - 1839.35) < 0.01, `${flow.totals.out}`);
 
     // Budgets count outflows too: a Housing budget owning Expenses:Housing pays for all of it.
     assert.equal((await ledger("/funds", "POST", { name: "Housing", kind: "budget" })).status, 201);

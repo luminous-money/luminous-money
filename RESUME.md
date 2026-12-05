@@ -4,7 +4,53 @@ Where We Left Off
 _Updated 2026-12-04._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-05, later): a budget's period end, chosen; cash flow's inside and outside
+## Latest (2026-12-05, evening): cash flow as money in and out of the cashflow accounts
+
+**`v1.22.0` is released** (the badge, bank connections, the breakdown's months, Amazon's re-dated
+charges, budgets' period ends, the upgrade's image pruning): CI whole, both desktop builds.
+Emmer takes it with its nightly auto-upgrade (not upgraded by hand).
+
+Then Kael settled cash flow: the inside/outside proposal with three answers (saving into the
+529 or retirement is out; the HSA's cash is a cashflow account, its move to investments out;
+the 529 paying tuition isn't a flow), reinvested dividends in, "In" and "Out", and accounts
+marked as "cashflow accounts" or not, with an (i). Kael: build it, then release.
+
+- **Built** (design.md, "Cash flow is money in and out of the cashflow accounts"):
+  - The ledger: `cashflow:` on an account's `open` (`Account.cashflow`, `AccountPatch.cashflow`:
+    true, false, or null for its parent's or the default; assets and liabilities only), and
+    each compact posting's `weight` in the book's currency for one in shares (the posting
+    table's own column). `pnpm generate` run.
+  - `shared/cashflow.ts`: which accounts are (`cashflowAccounts`: own setting, nearest parent's,
+    else `Assets:Bank`, `Assets:Cash`, `Liabilities:Credit-Cards` or a payment card), a
+    transaction's flow (`flowOf`), and months of it (`cashFlow`). `reports.ts`'s
+    `cashFlowReport` uses it: no lens, no funds (the route takes `months` and `tag` only).
+  - The PWA: the cash flow card says In, Out, Net, with an (i); its chart is the app's own
+    (`components/CashFlowChart.tsx`, `ledger-graphs-ui`'s with In and Out); Outflows/Expenses
+    and "Leave out what goals paid for" are on the Breakdown card (`SpendingAs`); an asset's or
+    liability's page has a "Cashflow account" toggle with an (i) and where its answer comes
+    from (`components/Cashflow.tsx`). MCP: `read_report`'s and the skills' words.
+- **Tests:** ledger `test_cashflow.py` (the setting; a share posting's weight), app
+  `shared/cashflow.test.ts` (Kael's cases, numbered as in chat), `reports.test.ts` (cash flow
+  counts what goals paid; no lens), browser m12 (Out, the toggle and what it does to cash flow).
+- **Tests changed:** the API suite's m12 (In, Out; its `Liabilities:Card` set as a cashflow
+  account in the seed, since it isn't under `Credit-Cards` and has no card), and loans' (it read
+  the outflows lens through cash flow: now through the breakdown, plus cash flow's own check:
+  the whole payment out, escrow's tax bill not). The toggle shows what's chosen while it saves.
+- **Checked:** `pnpm test` passed. `pnpm e2e`'s full run: those two API tests (then fixed) and
+  seven browser tests (the new one, fixed; m1's two CSV imports, whose import took 3.8 s, and
+  the known brokerage, "going to a date" and m17 flakes); rebuilt, the API suite passed whole
+  (123) and those specs together passed (m12, m1, m17, ledger, brokerage: 34).
+- **Kael's books** (not yet: Emmer runs v1.22.0 until this release, so the setting isn't there):
+  the defaults cover `Assets:Bank` and `Liabilities:Credit-Cards`; to set once Emmer runs it,
+  `Assets:Gift-Cards` and `Assets:Investments:Fidelity:Joint-WROS` (the shared book), and
+  `Assets:Investments:Fidelity:TOD-4347` (Personal; its payable to the shared book stays off, so
+  what it's charged counts when it's paid). `Optum-HSA` stays off: it's one account, cash and investments
+  together, so a contribution into it nets to nothing (as in-then-out would); split into cash
+  and investments, its cash would be a cashflow account.
+
+**Next:** release `v1.23.0`; after Emmer's upgrade, set the books' cashflow accounts.
+
+## Before that (2026-12-05, later): a budget's period end, chosen; cash flow's inside and outside
 
 Kael: refill a budget only by the difference from Unallocated, rather than sending what's left
 back and the whole amount in; then, more generally, period-transition options: what's left
@@ -37,8 +83,7 @@ Expenses") or rolls over, and rolling over, the refill tops up or is the flat am
   brokerage doesn't); HSA payroll contributions are in if they land in its cash account; the
   529 paying tuition directly isn't a flow (counted when it went in).
 
-**Next:** release `v1.22.0` (Kael: everything since v1.21.1, Emmer not upgraded by hand); then
-cash flow once Kael is satisfied with the proposal.
+**Next:** (superseded above.)
 
 ## Before that (2026-12-05): Amazon's re-dated charges at the read's edge; cash flow designed
 

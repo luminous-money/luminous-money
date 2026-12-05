@@ -10,7 +10,9 @@
 - **Editing** (`write_edit_account`): display name, description, booking method (FIFO, LIFO,
   HIFO, STRICT to choose lots, NONE for average cost), payment cards, `outflow` (an asset or
   liability whose payments count as spending, as an expense account: a mortgage's principal),
-  revaluing. Against its `updated_at`.
+  `cashflow` (true: a cashflow account, its money spendable, counted by cash flow; false: not;
+  null: as its parent, or by default banks, cash and cards), revaluing. Against its
+  `updated_at`.
 - **Renaming or moving** (`write_rename_account`) carries everything under it, and rules,
   schedules, fund links and bank links follow.
 - **Archiving** closes it (and its subtree) on a date; a balance left goes to `transfer_to`.

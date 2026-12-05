@@ -125,7 +125,7 @@ test("Reports break spending down, and drill into a category", async ({ page }) 
   await expect(categories).toContainText("Groceries");
   await expect(categories).toContainText("$150");
 
-  await expect(page.getByRole("region", { name: "Cash flow" })).toContainText("Expenses");
+  await expect(page.getByRole("region", { name: "Cash flow" })).toContainText("Out");
   await expect(page.getByRole("region", { name: "Largest transactions" })).toContainText(
     "Corner Grocer"
   );
@@ -386,6 +386,34 @@ test("what counts as spending shows on its expense account, and in the breakdown
   await expect(page).toHaveURL(/lens=expenses.*of=Expenses%3AHousing/);
   await expect(housing).toContainText("Landlord");
   await expect(housing).not.toContainText("Lender");
+});
+
+test("cash flow is what left the cashflow accounts, and an account is one or not on its page", async ({
+  page,
+}) => {
+  const { book, account } = await withHistory(page);
+  const flow = page.getByRole("region", { name: "Cash flow" });
+  // Five months of rent and groceries in the window, and today's groceries; the opening
+  // balance isn't a flow.
+  await page.goto(`/ui/books/${book}/reports`);
+  await expect(flow).toContainText(/Out\s*\$5,292/);
+
+  await page.goto(`/ui/books/${book}/accounts/${encodeURIComponent(account)}/edit`);
+  const card = page.getByRole("region", { name: "Cash flow" });
+  const toggle = card.getByRole("checkbox", { name: /Cashflow account/ });
+  await expect(toggle).toBeChecked();
+  await expect(card).toContainText("One by default (a bank, cash or card account).");
+  await toggle.uncheck();
+  await expect(card).toContainText("Set on this account.");
+  await expect(toggle).not.toBeChecked();
+
+  await page.goto(`/ui/books/${book}/reports`);
+  await expect(flow).toContainText(/Out\s*\$0/);
+
+  await page.goto(`/ui/books/${book}/accounts/${encodeURIComponent(account)}/edit`);
+  await card.getByRole("button", { name: /Make it one by default/ }).click();
+  await expect(card).toContainText("One by default (a bank, cash or card account).");
+  await expect(toggle).toBeChecked();
 });
 
 test("Reports can leave out what goals paid for, and break spending down by fund", async ({

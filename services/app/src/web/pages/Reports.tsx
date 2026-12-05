@@ -31,6 +31,7 @@ import {
   useNetWorthReport,
   useTags,
 } from "../lib/queries.js";
+import { Info } from "../components/Info.js";
 import { Loading } from "../components/Loading.js";
 import { MonthRange } from "../components/MonthRange.js";
 import { addMonths, lastDay, monthName, thisMonth, type MonthSpan } from "../lib/months.js";
@@ -50,15 +51,17 @@ const PALETTE = [
 /**
  * Reports: cash flow over 6 months, where the money goes (or comes from) as a donut you can
  * drill into, this month's largest expenses, and net worth over 24 months. Each counts
- * unconfirmed transactions, and what goals paid for unless asked to leave it out
- * (`?goals=without`: a once-in-decades roof from its goal, say, as budgets leave it out).
+ * unconfirmed transactions. Cash flow is what came into and went out of the cashflow accounts
+ * (shared/cashflow.ts): no lens's and no fund's. The breakdown and the largest count what goals
+ * paid for unless asked to leave it out (`?goals=without`: a once-in-decades roof from its
+ * goal, say, as budgets leave it out), a choice that's the breakdown's, beside its lens.
  *
  * Filtered by tags (M17, `?tag=`, repeated): cash flow, the breakdown and the largest count only
  * the splits with every one (a receipt's tagged item, not the rest of it); the breakdown starts on All time and the largest covers all
  * time (a tag is usually a trip or a project, not this month's); net worth, which is balances,
  * is set aside.
  *
- * Spending is read as outflows (Loans step 2: what's paid into a loan or escrow that counts as
+ * The breakdown's spending is read as outflows (Loans step 2: what's paid into a loan or escrow that counts as
  * spending is spending, and what escrow pays for isn't counted again), or as the expense accounts
  * are booked (`?lens=expenses`), the traditional P&L view.
  *
@@ -110,40 +113,6 @@ export function Reports({ book }: { book: string }) {
         <p className="muted">Unconfirmed transactions count.</p>
       </header>
       <div className="stack">
-        <section className="card report-lens" aria-label="Spending as">
-          <div className="segmented" role="radiogroup" aria-label="Spending as">
-            {(
-              [
-                ["outflows", "Outflows"],
-                ["expenses", "Expenses"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={lens === value}
-                className={lens === value ? "on" : ""}
-                onClick={() => go({ lens: value })}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <p className="small muted">
-            {lens === "outflows"
-              ? "Spending as it leaves your hands: a loan's whole payment and escrow count each month (for accounts that count as spending), and what escrow pays isn't counted again."
-              : "Spending as the books have it: only expense accounts, so a loan's principal and escrow aren't spending, and the tax bill is, when it's paid."}
-          </p>
-          <label className="check small">
-            <input
-              type="checkbox"
-              checked={noGoals}
-              onChange={(e) => go({ noGoals: e.target.checked })}
-            />
-            Leave out what goals paid for
-          </label>
-        </section>
         <section className="card report-filter" aria-label="Filter by tag">
           <TagInput
             label="Filter by tag"
@@ -169,12 +138,13 @@ export function Reports({ book }: { book: string }) {
             </p>
           )}
         </section>
-        <CashFlowCard book={book} reading={reading} />
+        <CashFlowCard book={book} tags={tags} />
         <BreakdownCard
           book={book}
           reading={reading}
           view={where}
           onView={(at) => go(at)}
+          onReading={(change) => go(change)}
           here={here}
         />
         <LargestCard book={book} reading={reading} here={here} />
@@ -199,14 +169,77 @@ function Pending({ error, height }: { error: unknown; height: number }) {
   );
 }
 
-function CashFlowCard({ book, reading }: { book: string; reading: ReportReading }) {
-  const report = useCashFlowReport(book, reading);
+/** How the breakdown (and the largest) read spending: as outflows or as booked, and whether
+ * what goals paid for counts. */
+function SpendingAs({
+  lens,
+  noGoals,
+  onChange,
+}: {
+  lens: ReportReading["lens"];
+  noGoals: boolean;
+  onChange: (change: Partial<Pick<Where, "lens" | "noGoals">>) => void;
+}) {
+  return (
+    <div className="report-lens">
+      <div className="segmented" role="radiogroup" aria-label="Spending as">
+        {(
+          [
+            ["outflows", "Outflows"],
+            ["expenses", "Expenses"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={lens === value}
+            className={lens === value ? "on" : ""}
+            onClick={() => onChange({ lens: value })}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="small muted">
+        {lens === "outflows"
+          ? "Spending as it leaves your hands: a loan's whole payment and escrow count each month (for accounts that count as spending), and what escrow pays isn't counted again."
+          : "Spending as the books have it: only expense accounts, so a loan's principal and escrow aren't spending, and the tax bill is, when it's paid."}
+      </p>
+      <label className="check small">
+        <input
+          type="checkbox"
+          checked={noGoals}
+          onChange={(e) => onChange({ noGoals: e.target.checked })}
+        />
+        Leave out what goals paid for
+      </label>
+    </div>
+  );
+}
+
+function CashFlowCard({ book, tags }: { book: string; tags: string[] }) {
+  const report = useCashFlowReport(book, tags);
   const theme = useChartTheme();
   const d = report.data;
   const money = (n: number) => formatAmount(n, d!.currency);
   return (
     <section className="card report" aria-label="Cash flow">
-      <h2 className="section-title">Cash flow</h2>
+      <h2 className="section-title with-info">
+        Cash flow
+        <Info label="About cash flow">
+          <p>
+            What came into and went out of your cashflow accounts: the money you can spend
+            (checking, savings, cards, and any account set so on its page).
+          </p>
+          <p>
+            Pay that lands there is in, spending from them is out, and so is money moved to an
+            account that isn&apos;t one: principal, escrow, a 401(k) or a 529. Moves between them
+            aren&apos;t, nor buying shares (selling counts its gain or loss), nor what happens
+            inside the others (a 401(k)&apos;s dividends, escrow paying the tax bill).
+          </p>
+        </Info>
+      </h2>
       {!d ? (
         <Pending error={report.error} height={300} />
       ) : (
@@ -215,15 +248,15 @@ function CashFlowCard({ book, reading }: { book: string; reading: ReportReading 
           <CashFlowChart data={d} theme={theme} />
           <dl className="report-totals">
             <div>
-              <dt>Income</dt>
-              <dd className="num">{money(d.totals.income)}</dd>
+              <dt>In</dt>
+              <dd className="num">{money(d.totals.in)}</dd>
             </div>
             <div>
-              <dt>Expenses</dt>
-              <dd className="num">{money(d.totals.expenses)}</dd>
+              <dt>Out</dt>
+              <dd className="num">{money(d.totals.out)}</dd>
             </div>
             <div>
-              <dt>Net cash flow</dt>
+              <dt>Net</dt>
               <dd className="num">{money(d.totals.net)}</dd>
             </div>
             <div>
@@ -304,12 +337,15 @@ function BreakdownCard({
   reading,
   view,
   onView,
+  onReading,
   here,
 }: {
   book: string;
   reading: ReportReading;
   view: BreakdownView;
   onView: (view: BreakdownView) => void;
+  /** Its lens and whether what goals paid for counts (the largest reads them too). */
+  onReading: (change: Partial<Pick<Where, "lens" | "noGoals">>) => void;
   here: string;
 }) {
   const { side, of, chart } = view;
@@ -353,6 +389,7 @@ function BreakdownCard({
   return (
     <section className="card report" aria-label="Breakdown">
       <h2 className="section-title">Breakdown</h2>
+      <SpendingAs lens={reading.lens} noGoals={!!reading.noGoals} onChange={onReading} />
       <div className="breakdown-controls">
         <div className="segmented" role="radiogroup" aria-label="Breakdown of">
           {(["expenses", "income", "funds"] as const).map((s) => (

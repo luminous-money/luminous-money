@@ -504,7 +504,7 @@ class Store:
         """Every live transaction dated `date_from` or later (or every one), oldest first, one row
         per posting: the directive's id, date, flag, payee, narration, `opening` and every tag its
         splits have (space-separated), and the posting's account, amount (NULL where only booking
-        could say), mark, flag, memo and tags (`split_tags`). With `tags`, only transactions with a
+        could say), weight, mark, flag, memo and tags (`split_tags`). With `tags`, only transactions with a
         split that has all of them. For resolvers' context and reports: plain SQL, no parsing."""
         where, args = ["d.book_id = ?", "d.deleted = 0", "d.kind = 'transaction'"], [book_id]
         if date_from is not None:
@@ -517,8 +517,8 @@ class Store:
         return self._conn.execute(
             f"""
             SELECT d.id, d.date, d.flag, d.payee, d.narration, d.opening, ({TAGS % "d"}) AS tags, p.idx,
-                   p.account, p.amount, p.amount_currency, p.reconciled, p.flag AS posting_flag, p.memo, p.fund,
-                   ({SPLIT_TAGS % ("p", "p")}) AS split_tags
+                   p.account, p.amount, p.amount_currency, p.weight, p.weight_currency, p.reconciled,
+                   p.flag AS posting_flag, p.memo, p.fund, ({SPLIT_TAGS % ("p", "p")}) AS split_tags
             FROM directive d JOIN posting p ON p.directive_id = d.id
             WHERE {" AND ".join(where)}
             ORDER BY d.date, d.ordinal, p.idx

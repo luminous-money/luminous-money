@@ -8,6 +8,7 @@ const months = ["2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09"
 const TEXT = `option "operating_currency" "USD"
 2026-01-01 open Assets:Bank:Checking USD
 2026-01-01 open Liabilities:Card USD
+  cashflow: TRUE
 2026-01-01 open Expenses:Housing:Rent
 2026-01-01 open Expenses:Food:Groceries
 2026-01-01 open Expenses:Food:Restaurants
@@ -87,13 +88,14 @@ describe("M12: reports", () => {
   it("has cash flow, a breakdown to drill into, the largest, net worth and typical periods", async () => {
     const { report } = await setUp();
 
-    const flow = await report<{ months: { month: string; income: number; expenses: number }[] }>(
+    // In and out of the cashflow accounts: checking by default, the card as it's set.
+    const flow = await report<{ months: { month: string; in: number; out: number }[] }>(
       "cash-flow"
     );
     assert.deepEqual(flow.months[0], {
       month: "2026-05",
-      income: 5000,
-      expenses: 2360,
+      in: 5000,
+      out: 2360,
       net: 2640,
       partial: false,
     });

@@ -10,7 +10,9 @@ export const reportTools: Tool[] = [
     domain: "reports",
     description:
       "A report: `spending` (this month by day, what budgets and Unallocated paid for, against " +
-      "the monthly total), `cash_flow` (income and expenses per month), `breakdown` (the " +
+      "the monthly total), `cash_flow` (money in and out of the cashflow accounts per month: " +
+      "pay landing there, spending from them, money moved to accounts that aren't one like a " +
+      "401(k), a 529, escrow or a loan's principal; not what happens inside those), `breakdown` (the " +
       "largest categories, or spending by the fund that paid), `largest` (the largest " +
       "expenses), `net_worth` (per month end), `typical` (an account's usual week, month, year).",
     input: {
@@ -21,9 +23,9 @@ export const reportTools: Tool[] = [
       tag: strs("cash_flow, breakdown, largest: only splits with every one of these tags."),
       lens: oneOf(
         ["outflows", "expenses"],
-        "Spending as money out (outflows, the default) or as booked (expenses)."
+        "breakdown, largest: spending as money out (outflows, the default) or as booked (expenses)."
       ),
-      no_goals: bool("true: leave out what goals paid for."),
+      no_goals: bool("breakdown, largest: true: leave out what goals paid for."),
       side: oneOf(
         ["expenses", "income", "funds"],
         "breakdown: expenses or income by account, or spending by the fund that paid (default expenses)."

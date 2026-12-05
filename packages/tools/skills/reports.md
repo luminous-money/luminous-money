@@ -4,7 +4,13 @@
 
 - `spending`: this month by day (what budgets and Unallocated paid for), against the monthly
   total and a typical month.
-- `cash_flow`: income and expenses for each of the last `months`.
+- `cash_flow`: money in and out of the **cashflow accounts** (the spendable ones: checking,
+  savings, cards, and any account set as one) for each of the last `months`. Pay landing in
+  them is in, spending from them is out, and so is money moved to an account that isn't one (a
+  401(k), a 529, escrow, a loan's principal); money back from one is in. Moves among them
+  aren't, nor buying shares (a sale counts its gain or loss), nor what happens inside the
+  others (a 401(k)'s dividends, escrow paying the tax bill). `write_edit_account`'s
+  `cashflow` sets an account (and those under it) as one or not.
 - `breakdown`: the largest categories (`side` expenses or income; or `funds`, spending by the
   fund that paid, muted funds as one "Muted" slice), at a `depth` of account
   levels, or the accounts just under `of`, from `from` through `through` (months, YYYY-MM; the
@@ -14,10 +20,10 @@
 - `net_worth`: assets, liabilities and net worth at each month end.
 - `typical`: what an expense or income account's week, month and year usually come to.
 
-**Spending is read as money out** (`lens: "outflows"`, the default): a loan's principal and
-escrow count as the expense accounts they're set to count as. `lens: "expenses"` reads the
-expense accounts as booked. `no_goals: true` leaves out what goals paid for. `tag` keeps
-only splits with every tag given.
+**The breakdown and the largest read spending as money out** (`lens: "outflows"`, the
+default): a loan's principal and escrow count as the expense accounts they're set to count as.
+`lens: "expenses"` reads the expense accounts as booked. `no_goals: true` leaves out what goals
+paid for. `tag` keeps only splits with every tag given (cash flow too).
 
 For anything else (a payee's total this year, spending by tag), `read_query` with BQL, or
 `read_daily_balances` for an account's balance over time.

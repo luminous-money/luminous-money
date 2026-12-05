@@ -6,7 +6,9 @@
  * - **Spent this month:** what budgets and Unallocated paid for (everything but what goals paid
  *   for), through the outflows lens, against the monthly total, and a month simulated from the
  *   last 12.
- * - **Cash flow** (6 months), **breakdowns** (over any range of months, stopping at today: their
+ * - **Cash flow** (6 months; shared/cashflow.ts: what comes into and goes out of the cashflow
+ *   accounts, not income less expenses, so no lens or funds), **breakdowns** (over any range of
+ *   months, stopping at today: their
  *   monthly average, or with tags their sum; each with every month's amounts, for a bar a month),
  *   **largest transactions** (this month), **net worth** (24 month ends), and an account's
  *   **typical periods** (12 months for weeks and months, 5 years for years).
@@ -29,7 +31,6 @@
  */
 import {
   breakdown,
-  cashFlow,
   DEFAULT_ROOTS,
   fromTransactions,
   largestTransactions,
@@ -41,6 +42,7 @@ import {
   type Roots,
 } from "@luminous-money/ledger-graphs-api";
 
+import { cashFlow, cashflowAccounts } from "../shared/cashflow.js";
 import { UNALLOCATED } from "../shared/funds.js";
 import { hasTags } from "../shared/tags.js";
 import type { LedgerPort } from "./ledger.js";
@@ -184,16 +186,24 @@ export async function cashFlowReport(
   book: string,
   on: string,
   months = 6,
-  tags: string[] = [],
-  lens: Lens = "outflows",
-  noGoals = false
+  tags: string[] = []
 ) {
-  const { currency, roots } = await context(ledger, book);
-  const postings = await stream(ledger, book, monthsBefore(on, months - 1), tags, lens, {
-    noGoals,
-    expenses: roots.expenses,
+  const { currency, accounts, roots } = await context(ledger, book);
+  const transactions = await ledger.compact(
+    book,
+    monthsBefore(on, months - 1),
+    tags.length ? tags : undefined
+  );
+  const counted = cashflowAccounts(accounts);
+  return cashFlow({
+    transactions,
+    currency,
+    today: on,
+    months,
+    tags,
+    cashflow: (account) => counted(account).on,
+    isEquity: (account) => account === roots.equity || account.startsWith(`${roots.equity}:`),
   });
-  return cashFlow({ postings, today: on, currency, months, roots });
 }
 
 /** The month (YYYY-MM) `n` months before `month`. */

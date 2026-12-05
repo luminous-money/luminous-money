@@ -420,7 +420,8 @@ class Ledger:
     def set_account(self, book_id: str, name: str, patch: models.AccountPatch) -> models.Account:
         """Change an account's settings (only those given), against its version: how its sales
         pick lots, whether it's a revalued asset (and how often), its display name and
-        description, its payment cards, and what it counts as spending as."""
+        description, its payment cards, what it counts as spending as, and whether it's a cashflow
+        account."""
         changes = patch.model_dump(exclude_unset=True, exclude={"updated_at"})
         accounts = {a.name: a for a in self.accounts(book_id)}
         account = accounts.get(name)
@@ -431,6 +432,8 @@ class Ledger:
             self._check_cards(accounts, name, changes["cards"])
         if changes.get("outflow"):
             self._check_outflow(accounts, account, changes["outflow"])
+        if changes.get("cashflow") is not None and account.type not in ("asset", "liability"):
+            raise engine.ParseFailure([f"only an asset or liability is a cashflow account, not {account.name}"])
         row = next(r for r in self.store.find(book_id, kind="open", limit=None) if engine.opened(r.text) == name)
         directive = engine.reopened(
             row.text,
@@ -440,6 +443,7 @@ class Ledger:
             **({"description": changes["description"]} if "description" in changes else {}),
             **({"cards": changes["cards"]} if "cards" in changes else {}),
             **({"outflow": changes["outflow"]} if "outflow" in changes else {}),
+            **({"cashflow": changes["cashflow"]} if "cashflow" in changes else {}),
         )
         self._put(book_id, engine.parse_one(directive.text, row.id), patch.updated_at)
         return self._account(book_id, name)
@@ -674,10 +678,18 @@ class Ledger:
             amount = (
                 models.Amount(number=r["amount"], currency=r["amount_currency"]) if r["amount"] is not None else None
             )
+            # What a posting in another commodity weighs in the book's currency (its cost, or
+            # price): cash flow nets a purchase of shares against the cash that paid for it.
+            weight = (
+                models.Amount(number=r["weight"], currency=r["weight_currency"])
+                if r["weight"] is not None and r["weight_currency"] != r["amount_currency"]
+                else None
+            )
             out[-1].postings.append(
                 models.CompactPosting(
                     account=r["account"],
                     amount=amount,
+                    weight=weight,
                     reconciled=r["reconciled"],
                     flag=r["posting_flag"],
                     memo=r["memo"],

@@ -56,6 +56,7 @@ SOURCE_KEY = "source"
 RETIRED_OPEN_KEYS = ("divided", "main-part")
 # An asset or liability that counts as spending (Loans step 2): the expense account it counts as.
 OUTFLOW_KEY = "outflow"
+CASHFLOW_KEY = "cashflow"
 # On an asset or liability account's open: the payment cards it's paid with (M16), so a
 # receipt's card names its account: "visa 9499, 0417" (the brand optional). One value, since
 # Beancount metadata has no lists.
@@ -488,6 +489,7 @@ def accounts(header: list[str], texts: list[str], versions: dict[str, str] | Non
                 revalue_every=int(entry.meta[REVALUE_EVERY_KEY]) if REVALUE_EVERY_KEY in entry.meta else None,
                 cards=cards_of(entry.meta),
                 outflow=entry.meta[OUTFLOW_KEY] if isinstance(entry.meta.get(OUTFLOW_KEY), str) else None,
+                cashflow=entry.meta[CASHFLOW_KEY] if isinstance(entry.meta.get(CASHFLOW_KEY), bool) else None,
             )
     for entry in entries:
         if isinstance(entry, data.Close) and entry.account in found:
@@ -562,10 +564,11 @@ def reopened(
     description: object = _KEEP,
     cards: object = _KEEP,
     outflow: object = _KEEP,
+    cashflow: object = _KEEP,
 ) -> Directive:
     """An `open` directive with its booking method and `revalue-every` set (None: removed), and
-    its `display-name` and `description` (None or "": removed), cards and outflow (none: removed)
-    set if given, kept if not. Retired keys go."""
+    its `display-name` and `description` (None or "": removed), cards, outflow and cashflow
+    (none: removed) set if given, kept if not. Retired keys go."""
     entries, errors, _ = parser.parse_string(text)
     if errors or len(entries) != 1 or not isinstance(entries[0], data.Open):
         raise ParseFailure(["not an open directive"])
@@ -589,6 +592,10 @@ def reopened(
         meta.pop(OUTFLOW_KEY, None)
         if outflow:
             meta[OUTFLOW_KEY] = str(outflow)
+    if cashflow is not _KEEP:
+        meta.pop(CASHFLOW_KEY, None)
+        if cashflow is not None:
+            meta[CASHFLOW_KEY] = bool(cashflow)
     return to_directive(entry._replace(meta=meta, booking=data.Booking[booking] if booking else None))
 
 
