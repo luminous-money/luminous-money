@@ -33,8 +33,21 @@ patch").
   three the known flakes ("going to a date", m1's other layout, brokerage's "says whether its
   activity is read"), each passing alone.
 
-**Next:** `v1.23.1`'s release (its failed job rerun): check it passed whole; Emmer takes it
-nightly.
+- **`v1.23.1` is released:** its first release run failed on that m12 flake (nothing
+  published); `gh run rerun --failed` passed whole, both installers attached. Emmer takes it
+  nightly.
+- **An Optum HSA reader** (Kael: only if there's enough real data): **not built.** Optum's
+  SimpleFIN accounts are its cash, its investments, and a third whose balance is the two
+  together (don't link it: it counts both). The investments account sends no rows at all,
+  just a snapshot of one fund, with no cost basis or purchase price; the cash rows are
+  interest, payroll contributions and "BROKERAGE DEBIT" (the cash's move to investments), which
+  are ordinary rows for the pipeline and rules, not brokerage activity. A brokerage link with
+  no reader still follows its holdings (`holdingChanges`), so a reader would have nothing to
+  read. The bare cash account's rows have no descriptions (a placeholder payee); the total's
+  copies of them do.
+
+**Next:** Kael links Optum (cash to the HSA's cash account, investments to its investment
+account); Kael's HSA statement for the opening split and the fund's cost.
 
 ## Before that (2026-12-05, morning): `v1.23.0` released; the books' cashflow accounts set
 
