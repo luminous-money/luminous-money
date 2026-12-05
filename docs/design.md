@@ -2035,7 +2035,14 @@ and `holdings`, and errors either as coded `errlist` or as the older plain `erro
   chosen beside the link. The default is the one useful for taxes: `Income:Dividends` for a
   taxable account, so its year is the 1099-DIV's ordinary dividends, and
   `Income:Retirement:Dividends` for a retirement account (an IRA, a Roth, a 401(k), an HSA, by
-  the bank's or the book's name), whose dividends aren't taxed.
+  the bank's or the book's name), whose dividends aren't taxed. **When that account has
+  sub-accounts** (a book that keeps dividends by brokerage), it can't hold them, and nothing
+  guesses which one should: the link's import refuses, before writing its brokerage rows, with
+  "choose one under Bank connections" (a 422, not the ledger's refusal as a 500), and the
+  dividend comes in at the next sync after the choice (Kael's sync, 2026-12-05).
+- **One link that can't import doesn't stop the others:** a sync imports each of the
+  connection's links, reconciles them all, and only then says the first link's problem, so one
+  brokerage's refusal doesn't keep a new account (or the checking) from coming in.
 - **The snapshot is the truth for shares** (`settle`, after each sync): an estimated trade from
   the last week is booked again with the snapshot's shares when that's within a quarter of its
   estimate; a difference nothing explains is staged as a position change only once it's been

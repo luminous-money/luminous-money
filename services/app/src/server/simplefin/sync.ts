@@ -194,17 +194,24 @@ export async function syncConnection(
     start = end;
   }
   const results: ImportResult[] = [];
+  // A link that can't import doesn't keep the others' from coming in; its problem is told after.
+  const failed: unknown[] = [];
   for (const link of deps.store.links(connection.id)) {
-    const result = await importLink(deps, link);
-    if (result) {
-      results.push(result);
-      deps.staged?.(link.book_id, stagedIds(result.rows));
+    try {
+      const result = await importLink(deps, link);
+      if (result) {
+        results.push(result);
+        deps.staged?.(link.book_id, stagedIds(result.rows));
+      }
+    } catch (error) {
+      failed.push(error);
     }
   }
   // Then reconcile what agrees with the bank (M14), once everything's in.
   for (const link of deps.store.links(connection.id))
     await autoReconcile(deps.db, deps.store, deps.ledgerFor(link.user_id), link);
   deps.synced?.([...new Set(deps.store.links(connection.id).map((l) => l.book_id))]);
+  if (failed.length) throw failed[0];
   return results;
 }
 

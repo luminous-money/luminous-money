@@ -49,6 +49,7 @@ import {
   snapshotDay,
   stagePositionChange,
 } from "./holdings.js";
+import { LinkProblem } from "./link.js";
 import { cashAccountOf, rowsOf, type SimplefinDeps } from "./sync.js";
 
 export const OPENING_BALANCES = "Equity:Opening-Balances";
@@ -362,9 +363,18 @@ export async function importBrokerage(
 
   const batchId = randomUUID().replace(/-/g, "");
   const dividends = dividendsOf(link, snapshot);
-  const accounts = new Set(
-    (await ledger.accounts(book)).filter((a) => !a.implicit).map((a) => a.name)
-  );
+  const chart = await ledger.accounts(book);
+  // An account with sub-accounts can't hold the dividends: which one does is the link's choice.
+  if (
+    mine.some((r) => r.activity.kind === "dividend") &&
+    chart.some((a) => a.name.startsWith(`${dividends}:`))
+  )
+    throw new LinkProblem(
+      422,
+      `${snapshot.name}'s dividends go to ${dividends}, which has sub-accounts and can't hold ` +
+        `them: choose one under Bank connections ("Dividends go to")`
+    );
+  const accounts = new Set(chart.filter((a) => !a.implicit).map((a) => a.name));
   const needed = new Map([
     [dividends, "dividend"],
     [OPENING_BALANCES, "cash-in"],

@@ -449,6 +449,62 @@ describe("a Fidelity brokerage's history, when linked", () => {
 });
 
 describe("a Fidelity brokerage, synced each day", () => {
+  it("asks for a dividends account when the default has sub-accounts, and still brings in the other links", async () => {
+    const { user, connection } = await brokerage(HISTORY, TODAY);
+    await link(connection);
+    // The same connection's checking account, linked too.
+    await control(`/control/users/${user}/accounts/chk`, "PUT", {
+      name: "Everyday Checking",
+      institution: "Fake Bank",
+      balance: "500.00",
+      balance_date: clock,
+    });
+    await request(deps, connection, { balancesOnly: true });
+    await (
+      await plan(deps, {
+        user: "u",
+        connection,
+        accountId: "chk",
+        book: "b",
+        account: "Assets:Checking",
+        mode: "new",
+      })
+    ).apply();
+    // The book's dividends are kept by brokerage now: `Income:Dividends` holds none itself.
+    ledger.addAccount("Income:Dividends:Fidelity", { type: "income" });
+
+    clock = at("2026-10-16") + 7200;
+    await post(user, [
+      { id: "d2", date: "2026-10-16", amount: "4.00", text: `DIVIDEND RECEIVED ${CORE} (Cash)` },
+    ]);
+    await control(`/control/users/${user}/accounts/chk/transactions`, "POST", [
+      {
+        id: "p1",
+        posted: at("2026-10-16"),
+        transacted_at: at("2026-10-16"),
+        amount: "-12.00",
+        description: "Purchase p1",
+        memo: "POS P1",
+        payee: "Shop p1",
+      },
+    ]);
+    const sync = () => syncConnection(deps, deps.store.connection("u", connection.id)!);
+    await expect(sync()).rejects.toThrow(
+      /Joint WROS \(1234\)'s dividends go to Income:Dividends, which has sub-accounts/
+    );
+    // The checking account's purchase came in all the same (its opening, less it); the dividend
+    // waits.
+    expect(units("Assets:Checking", "USD")).toBeCloseTo(488, 6);
+    expect(byText("DIVIDEND RECEIVED")).toHaveLength(1);
+
+    // Chosen beside the link, the dividend comes in.
+    const brk = deps.store.links(connection.id).find((l) => l.account_id === "brk")!;
+    deps.store.setDividends(brk, "Income:Dividends:Fidelity", brk.updated_at);
+    await sync();
+    const [, d2] = byText("DIVIDEND RECEIVED");
+    expect(d2!.postings.map((p) => p.account)).toEqual([CASH, "Income:Dividends:Fidelity"]);
+  });
+
   it("takes a trade's shares from the snapshot, trues up an estimate, and waits before staging what nothing explains", async () => {
     const { user, connection } = await brokerage(HISTORY, TODAY);
     await link(connection);

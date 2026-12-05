@@ -4,7 +4,30 @@ Where We Left Off
 _Updated 2026-12-05._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-05, morning): `v1.23.0` released; the books' cashflow accounts set
+## Latest (2026-12-05, afternoon): a brokerage sync's 500, when the dividends account has sub-accounts
+
+Kael's sync of a bank connection returned a 500 ("If it's a simple fix, just fix it and push a
+patch").
+
+- **The cause** (Emmer's app log): a brokerage link with no dividends account chosen sends
+  dividends to the default, `Income:Dividends`; in a book that keeps dividends by brokerage it
+  has sub-accounts, so the ledger refused the batch (a 422 the route didn't know: a 500), and
+  one link's failure stopped the whole connection's sync, its other links included.
+- **The fix** (design.md, under "Dividends go to one income account per brokerage link"): the
+  import refuses a dividends account with sub-accounts before writing its brokerage rows,
+  saying to choose one under Bank connections (a 422), and `syncConnection` imports every link
+  before telling the first one's problem. Kael's link got its dividends account chosen, so its
+  syncs pass before the release.
+- **Tests:** brokerage.test.ts (asks for the account; the connection's other link still comes
+  in; the dividend after the choice). `pnpm test` passed; `pnpm e2e`: 164 of 166 in the
+  browser, the two the known flakes ("going to a date", m17's tag filter), which passed alone.
+- **Kael's question, 25 accounts on 20 requests a day:** the daily sync is one request for all
+  of a connection's accounts; only linking (each account's history) spends per account. M99
+  has the one weakness: resumed history fetches can crowd out the daily sync for a few days.
+
+**Next:** `v1.23.1`'s release run (tagged): check it passed whole; Emmer takes it nightly.
+
+## Before that (2026-12-05, morning): `v1.23.0` released; the books' cashflow accounts set
 
 **`v1.23.0` is released** (cash flow as money in and out of the cashflow accounts): CI and the
 Release workflow passed whole, the AppImage and the dmg attached. Emmer took it with its nightly
@@ -18,7 +41,7 @@ auto-upgrade (every service on `1.23.0`).
 - **The claude.ai connector** still showed v1.22.0's tool list after the upgrade (no `cashflow`
   in `write_edit_account`): its tool list is cached. Reconnecting it should pick up the new one.
 
-**Next:** what Kael asks next.
+**Next:** (superseded above.)
 
 ## Before that (2026-12-05, evening): cash flow as money in and out of the cashflow accounts
 

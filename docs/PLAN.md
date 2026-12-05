@@ -598,3 +598,6 @@ Smaller improvements picked up between milestones. Those still open are in
       design.md's "Cash flow is money in and out of the cashflow accounts"): a cashflow account
       setting on each asset or liability, In and Out, the lens and goals moved to the
       breakdown; released as `v1.23.0`, and Kael's books' cashflow accounts set.
+- [x] **A brokerage's dividends account with sub-accounts asks for a choice** (Kael's sync,
+      2026-12-05; design.md, beside "Dividends go to one income account per brokerage link"):
+      a 422 saying where to choose, not a 500, and one link's problem doesn't stop the rest.

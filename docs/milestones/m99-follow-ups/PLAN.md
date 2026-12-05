@@ -145,6 +145,12 @@ Mobile usability is [M20](../m20-design-polish/PLAN.md)'s.
   naming their connection, would put a bank's error on its own accounts; today the Bridge's
   plain strings are the whole connection's (Kael, 2026-11-12: no string matching). Its accounts
   are shaped differently, so it wants trying against the real Bridge first.
+- **A request kept for the daily sync** (Kael, 2026-12-05: "25 accounts linked, 20 requests a
+  day?"): the daily sync is one request for all of a connection's accounts, however many, but
+  linking fetches each account's history (a request per 45 days, until 180 quiet), and the
+  daily job resumes those before it syncs. Linking 20 or more at once could take every request
+  for a few days; nothing's lost (the next sync reaches back to 5 days before its newest), but
+  holding one back for the sync would keep it daily.
 - **Undoing a match with a confirmed transaction:** it's final at once (2026-11-12), so a
   wrong one has no "Not a match"; the row could be shown on the transaction's page with one.
 - **Trades from brokerage CSVs:** cash rows import, trade rows don't (M5, "Out of scope").
