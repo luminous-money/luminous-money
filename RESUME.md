@@ -25,7 +25,16 @@ patch").
   of a connection's accounts; only linking (each account's history) spends per account. M99
   has the one weakness: resumed history fetches can crowd out the daily sync for a few days.
 
-**Next:** `v1.23.1`'s release run (tagged): check it passed whole; Emmer takes it nightly.
+- **m12's cash flow toggle test was flaky in CI** (3 of the last 4 CI runs, and `v1.23.1`'s
+  first release run): the toggle showed the choice only once the mutation was pending, which
+  comes a tick after the click, so Playwright's `uncheck` could see it unchanged. It keeps the
+  choice from the click on now (`components/Cashflow.tsx`); after `v1.23.1`, on main for the
+  next release. m12 passed 5 times repeated; `pnpm test` passed; `pnpm e2e`: 163 of 166, the
+  three the known flakes ("going to a date", m1's other layout, brokerage's "says whether its
+  activity is read"), each passing alone.
+
+**Next:** `v1.23.1`'s release (its failed job rerun): check it passed whole; Emmer takes it
+nightly.
 
 ## Before that (2026-12-05, morning): `v1.23.0` released; the books' cashflow accounts set
 

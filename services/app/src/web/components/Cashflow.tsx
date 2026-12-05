@@ -1,4 +1,5 @@
 import type { Account } from "@luminous-money/ledger-client";
+import { useState } from "react";
 
 import { cashflowAccounts } from "../../shared/cashflow.js";
 import { shortName } from "../lib/accounts.js";
@@ -26,13 +27,18 @@ export function CashflowCard({
     accounts.map((a) => (a.name === account.name ? { ...a, cashflow: null } : a))
   )(account.name);
   const own = answer.from === account.name;
-  // Saving, it shows what was chosen (the save waits for the book to be read again, so it
-  // doesn't flick back before the new answer is here).
-  const shown = set.isPending ? (set.variables.cashflow ?? inherited.on) : answer.on;
-  const save = (cashflow: boolean | null) =>
-    set
+  // Saving, it shows what was chosen, from the click on (the mutation's pending state comes a
+  // tick later), until the book's been read again with the new answer.
+  const [chosen, setChosen] = useState<{ cashflow: boolean | null } | null>(null);
+  const saving = chosen !== null;
+  const shown = chosen ? (chosen.cashflow ?? inherited.on) : answer.on;
+  const save = (cashflow: boolean | null) => {
+    setChosen({ cashflow });
+    void set
       .mutateAsync({ account: account.name, updated_at: account.updated_at!, cashflow })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => setChosen(null));
+  };
   const why = (from: string | null) =>
     from ? `as ${shortName(from)} is` : "by default (a bank, cash or card account)";
   return (
@@ -41,8 +47,8 @@ export function CashflowCard({
         <input
           type="checkbox"
           checked={shown}
-          disabled={set.isPending}
-          onChange={(e) => void save(e.target.checked)}
+          disabled={saving}
+          onChange={(e) => save(e.target.checked)}
         />
         <span className="with-info">
           Cashflow account
@@ -64,12 +70,7 @@ export function CashflowCard({
         {own ? (
           <>
             Set on this account.{" "}
-            <button
-              type="button"
-              className="plain"
-              disabled={set.isPending}
-              onClick={() => void save(null)}
-            >
+            <button type="button" className="plain" disabled={saving} onClick={() => save(null)}>
               {inherited.on ? "Make it one" : "Make it not one"} {why(inherited.from)}
             </button>
           </>
