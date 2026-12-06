@@ -4,52 +4,66 @@ Where We Left Off
 _Updated 2026-12-05._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-05, evening): the breakdown's loader; the site's titles; "Cash flow" or "Actual" asked back
+## Latest (2026-12-05, night): the breakdown as Cash flow or Actual; its loader; the site's titles
 
-Kael: changing the breakdown's parameters showed no loader; then rename Outflows/Expenses to
-"Cash flow"/"Actual", with income read by it too (in Cash flow, only cashflow income), and
-release when done.
+Kael: changing the breakdown's parameters showed no loader; rename Outflows/Expenses to "Cash
+flow"/"Actual", income read by it too; the site's titles in Kael's words (and the marketing
+skill to stop the "Your bank, synced" construct); the video after; then release.
 
-- **The loader, built** (design.md, "A change to the breakdown says it's loading"): the chart
-  and its transactions stay on screen while a change of months, lens, side or level loads
-  (their placeholder data), dimmed, untappable and under a spinner: `Updating` in
-  `components/Loading.tsx`, `.updating` in styles.css.
-- **Tests:** browser m12, "the breakdown says it's loading while a change loads" (the next
-  breakdown held back by a route until let go). m12's 13 passed; `pnpm test` passed.
-- **Cash flow / Actual: not built, asked back** (M99's open question 5). Kael's Rec Tech
-  paycheck is one `Income:Kael-Contribution` split paying into checking, both 401(k)s, the
-  HSA's cash and the insurance premiums, so "only cashflow income splits" needs a rule for a
-  split that's partly in: net pay alone, under outflows' expenses (which count the premiums),
-  would put Cash flow's net short by the premiums every paycheck. Proposed: the income less
-  what it put into outside accounts. And whether Cash flow's expenses also leave out what an
-  outside account paid (a 401(k)'s fees, the 529's tuition), as the cash flow card does.
+- **The loader** (design.md, "A change to the breakdown says it's loading"): the chart and its
+  transactions stay on screen while a change of months, lens, side or level loads, dimmed,
+  untappable and under a spinner (`Updating` in `components/Loading.tsx`). Browser m12, "the
+  breakdown says it's loading while a change loads".
+- **Cash flow / Actual, built as one commit** (`c597306`; design.md, "The breakdown as Cash flow
+  or Actual"). Kael, after asking back twice: Cash flow is "a direct breakdown of the cash flow"
+  card, where liquid cash came from and went, totals matching it; Actual plain double-entry.
+  Kael's worry, an HSA contribution reading as Out looks like spending, weighed and taken
+  ("you asked for inflows and outflows… they always have Actual"). **To roll it back:**
+  `git revert c597306` and a new release (Kael asked for it that way: the titles before it,
+  the video and release after).
+  - `flowShares` (shared/cashflow.ts) shares each transaction's flow (the card's own `flowOf`)
+    over the splits outside the cashflow accounts on its side, in proportion, in cents: a
+    paycheck's net pay is its income's (Kael's paycheck is one income split paying checking,
+    both 401(k)s, the HSA and premiums), a receipt's charge its items', a refund In as
+    "… refunds", what counts as spending (Loans) as its expense, money moved "To …"/"From …".
+  - `reports.ts`: `lens: "cashflow" | "actual"` (default cashflow) for the breakdown and the
+    largest; Cash flow's stream is `In:`/`Out:` before each account, given back as the books'
+    names; the top level is a level under each root; `of` any account; spending by fund reads
+    the outflows lens under Cash flow. `reports/breakdown/splits` lists the shares (the
+    window's transactions under Cash flow); Actual's window is the journal as booked.
+  - The PWA: Cash flow | Actual (`?lens=actual`), the sides In and Out under Cash flow, the
+    helper text explaining Cash flow (Kael asked: "a tough concept"): In is pay as it landed
+    plus refunds and money back; Out is spending, a loan's whole payment and money moved to a
+    401(k), an HSA or a 529, "it left your cash, though it isn't an expense".
+  - MCP: `read_report`'s `lens` and the reports skill.
+  - **Checked against Kael's books** (read locally, nothing kept): October's and November's
+    In and Out equal the live card's to the cent. What shows there: October's Out has Housing
+    $19,157.76 (a large payment into an account counting as Housing), In has "Housing refunds"
+    $2,463.72, Out has "To Accounts-Receivable", and one "Jess-Contribution paid back".
+- **Tests:** `shared/cashflow.test.ts` (shares: the paycheck, a receipt with a reward, the
+  mortgage, refunds and withdrawals, a sale's gain, tags, cents), `reports.test.ts` (the
+  breakdown's totals are the card's, labels, drilling, the splits, the largest, Actual); API
+  loans (Cash flow before and after principal and escrow count, Actual); browser m12 (a new
+  test: Out's "To College-529", In's net pay and its window, Actual's gross), loans (the
+  switch). `pnpm test` passed. `pnpm e2e`: API passed; browser 162 of 168 at first: four m12
+  tests on the window's new name ("Transactions under Out"), fixed, and two flakes ("going to a
+  date"; loans' car loan timing out before Reports, passing after). m12 and loans then passed
+  whole, m12 three times over (42), one m12 failure under load once before that, not seen
+  again.
 - **The site's titles** (Kael: "I hate the 'Your bank, synced', 'Receipts, itemized'
   construct"), in Kael's words (`site/src/scenes/index.ts`): "Live sync from your financial
   institutions", "Attach and itemize receipts", "Amazon integration", "In-app AI Assistant"
   (its line opening "A rich, integrated AI assistant that knows your money."; "Ask about your
   money" after it became "Ask it anything", not to say money twice), "Full MCP server", "Rich
-  drill-down reports", "Budgets and Goals", "Easily manage mortgages and loans"; "Made for
-  your phone" and "Bring your own AI" kept. The capitals are Kael's ("AI Assistant", "Goals").
-  The `update-marketing` skill's Voice now says titles say what the feature is, never a noun
-  with a twist after a comma, and its fixed words list the titles; design.md's "The pitch" too.
-  Checked built at 1440 and 390 (the long ones wrap to two lines, nothing overflows). Then,
-  Kael's yes to the three left: "Desktop app with phone pairing" (it was "On your computer,
-  and your phone"), and the tiles "Shared books" and "Tags and HSA tracking".
-- **The page is published** (`gh-pages` "The site, from 7cb3554", checked live), with the
-  old video. **The video waits** (Kael: hold it until the reports question is settled): a
-  recording was started and stopped part way; `site/public/luminous-money.mp4` is back to
-  the published one (same checksum), so a publish now can't take a half-made one. The reel
-  was looked at with the new titles (the longest wraps to three lines, fine).
-- **Not released yet:** waiting on that answer, so the release carries both.
-
-- **Kael's answer on Cash flow/Actual:** Cash flow is a direct breakdown of the cash flow
-  card, where liquid cash came from and went, its totals matching the card's; Actual the plain
-  double-entry income and expenses. That and "the second solution" (income less what went to
-  outside accounts) don't agree on a paycheck's premiums, nor on what isn't income or expense
-  (asked back: M99's question 5).
-
-**Next:** settle that with Kael; build it; re-record the video (and the three titles left, if
-Kael renames them); release (the loader rides along).
+  drill-down reports", "Budgets and Goals", "Easily manage mortgages and loans", then (Kael's
+  yes) "Desktop app with phone pairing" and the tiles "Shared books" and "Tags and HSA
+  tracking"; "Made for your phone", "Bring your own AI" and "Or run it as a server" kept. The
+  capitals are Kael's ("AI Assistant", "Goals"). The `update-marketing` skill's Voice says
+  titles say what the feature is, never a noun with a twist after a comma; its fixed words list
+  them; design.md's "The pitch" too. Checked at 1440 and 390.
+- **Published:** the page with the first titles (`gh-pages` "The site, from 7cb3554"); the
+  video was held (Kael) until Cash flow was settled, then re-recorded with every title, and the
+  page with it (below).
 
 ## Before that (2026-12-05, afternoon): a brokerage sync's 500, when the dividends account has sub-accounts
 

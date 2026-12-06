@@ -605,3 +605,5 @@ Smaller improvements picked up between milestones. Those still open are in
       "A change to the breakdown says it's loading").
 - [x] **The site's titles say what each feature is** (Kael, 2026-12-05; design.md's "The
       pitch"; the `update-marketing` skill's Voice).
+- [x] **The breakdown as Cash flow or Actual** (Kael, 2026-12-05; design.md's "The breakdown as
+      Cash flow or Actual"): the cash flow card's In and Out by category, or the books as booked.
