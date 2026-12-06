@@ -62,8 +62,16 @@ skill to stop the "Your bank, synced" construct); the video after; then release.
   titles say what the feature is, never a noun with a twist after a comma; its fixed words list
   them; design.md's "The pitch" too. Checked at 1440 and 390.
 - **Published:** the page with the first titles (`gh-pages` "The site, from 7cb3554"); the
-  video was held (Kael) until Cash flow was settled, then re-recorded with every title, and the
-  page with it (below).
+  video was held (Kael) until Cash flow was settled, then re-recorded whole with every title
+  (115.9 s; the contact sheet looked over: every title, no blank cards or cut-off copy), the
+  poster again at 99.6 s ("Desktop app with phone pairing", its payoff held), and the page with
+  both ("The site, from 0f4ab38"), checked live (the video's size, the new titles).
+- **`v1.24.0` is released** (Cash flow/Actual, the loader): CI on `0f4ab38` and the Release
+  workflow passed whole, the AppImage and the dmg attached. Emmer takes it nightly. The
+  claude.ai connector may need reconnecting to see `read_report`'s new `lens` values.
+
+**Next:** Kael tries Cash flow on the real books once Emmer has `v1.24.0`; if it reads wrong,
+`git revert c597306` and a patch release bring Outflows/Expenses back.
 
 ## Before that (2026-12-05, afternoon): a brokerage sync's 500, when the dividends account has sub-accounts
 
