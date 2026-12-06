@@ -419,7 +419,7 @@ describe("Loans", () => {
     assert.equal(read.lender, "Fake Lender");
   });
 
-  it("outflows: a loan's principal and escrow count as spending, escrow's tax bill doesn't count again", async () => {
+  it("as cash flow: a loan's principal and escrow count as spending, escrow's tax bill doesn't count again", async () => {
     const { app, ledger } = await setUp();
     const first = monthFrom(-2);
     const made = await app(
@@ -445,19 +445,26 @@ describe("Loans", () => {
     });
     assert.equal(bill.status, 201, await bill.clone().text());
 
-    // The month's spending as the breakdown reads it (its lens); cash flow has none.
+    // The month's spending as the breakdown reads it: as cash flow, or as booked (Actual).
     const month = monthFrom(0).slice(0, 7);
-    const spending = async (lens: string) => {
-      const report = (await (
+    type Slices = { total: number; slices: { account: string; label: string; amount: number }[] };
+    const breakdown = async (lens: string) =>
+      (await (
         await app(
           `/reports/breakdown?on=${monthFrom(0)}&from=${month}&through=${month}&total=true${lens}`
         )
-      ).json()) as { total: number };
-      return report.total;
-    };
+      ).json()) as Slices;
+    const spending = async (lens: string) => (await breakdown(lens)).total;
     // As booked: this month's interest and the tax bill.
-    const booked = await spending("");
-    assert.equal(booked, await spending("&lens=expenses"));
+    const booked = await spending("&lens=actual");
+    // As cash flow, before anything counts as spending: the payment's parts, its principal and
+    // escrow as money moved to them.
+    const moved = await breakdown("");
+    assert.ok(Math.abs(moved.total - 1839.35) < 0.01, `${moved.total}`);
+    assert.ok(
+      moved.slices.some((s) => s.label === "To Loans"),
+      JSON.stringify(moved.slices)
+    );
 
     for (const [account, as_] of [
       [MORTGAGE, "Expenses:Housing:Mortgage-Principal"],
@@ -474,12 +481,15 @@ describe("Loans", () => {
       });
       assert.equal(patched.status, 200, await patched.clone().text());
     }
-    // As outflows: the whole payment (principal, interest and escrow), and the tax bill masked.
-    const outflows = await spending("");
-    const expenses = await spending("&lens=expenses");
-    assert.equal(expenses, booked);
-    // This month's only spending is the payment: all of it, and the tax bill isn't counted again.
-    assert.ok(Math.abs(outflows - 1839.35) < 0.01, `${outflows} vs ${booked}`);
+    // As cash flow: the whole payment (principal, interest and escrow), all of it as Housing
+    // now, and the tax bill escrow paid isn't a flow. As booked, unchanged.
+    const counted = await breakdown("");
+    assert.equal(await spending("&lens=actual"), booked);
+    assert.ok(Math.abs(counted.total - 1839.35) < 0.01, `${counted.total} vs ${booked}`);
+    assert.deepEqual(
+      counted.slices.map((s) => s.account),
+      ["Expenses:Housing"]
+    );
     assert.ok(booked > 600 && booked < 1600, `${booked}`); // interest and the tax bill
     // Cash flow: the payment left checking, all of it; escrow paying the tax bill isn't a flow.
     const flow = (await (await app(`/reports/cash-flow?on=${monthFrom(0)}&months=1`)).json()) as {

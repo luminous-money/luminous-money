@@ -22,13 +22,15 @@ export const reportTools: Tool[] = [
       months: int("cash_flow (1-24, default 6), net_worth (2-120, default 24): how many."),
       tag: strs("cash_flow, breakdown, largest: only splits with every one of these tags."),
       lens: oneOf(
-        ["outflows", "expenses"],
-        "breakdown, largest: spending as money out (outflows, the default) or as booked (expenses)."
+        ["cashflow", "actual"],
+        "breakdown, largest: as cash flow (the default: cash_flow's in and out by category, " +
+          "money moved to other accounts as `To …`) or as booked (actual: plain income and expenses)."
       ),
       no_goals: bool("breakdown, largest: true: leave out what goals paid for."),
       side: oneOf(
         ["expenses", "income", "funds"],
-        "breakdown: expenses or income by account, or spending by the fund that paid (default expenses)."
+        "breakdown: expenses or income by account (as cash flow: out or in), or spending by the " +
+          "fund that paid (default expenses)."
       ),
       of: str("breakdown: the accounts just under this one."),
       depth: int("breakdown: account levels (1-4)."),

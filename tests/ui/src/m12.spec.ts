@@ -210,7 +210,7 @@ test("the breakdown says it's loading while a change loads, keeping what it show
   });
   await breakdown
     .getByRole("radiogroup", { name: "Breakdown of" })
-    .getByRole("radio", { name: "Income" })
+    .getByRole("radio", { name: "In" })
     .click();
   await expect(updating.first()).toBeVisible();
   await expect(categories).toContainText("$900");
@@ -268,7 +268,7 @@ test("the breakdown lists every transaction under where it is, and keeps its pla
   await page.goto(`/ui/books/${book}/reports`);
 
   const breakdown = page.getByRole("region", { name: "Breakdown" });
-  const all = breakdown.getByRole("list", { name: "Transactions under Expenses" });
+  const all = breakdown.getByRole("list", { name: "Transactions under Out" });
   // The breakdown's months: this one and the five before (the sixth back is outside them).
   await expect(all.getByRole("listitem")).toHaveCount(11); // 10, and today's
   await breakdown
@@ -310,7 +310,7 @@ test("the breakdown's transactions are its months', a past range's too", async (
   await page.goto(`/ui/books/${book}/reports?from=${month}&through=${month}`);
   const all = page
     .getByRole("region", { name: "Breakdown" })
-    .getByRole("list", { name: "Transactions under Expenses" });
+    .getByRole("list", { name: "Transactions under Out" });
   await expect(all.getByRole("listitem")).toHaveCount(2);
   await expect(all).toContainText("Landlord");
   await expect(all).toContainText("Grocer");
@@ -349,7 +349,7 @@ test("the breakdown's transactions are their splits under where it is, not their
   await page.goto(`/ui/books/${book}/reports`);
   const all = page
     .getByRole("region", { name: "Breakdown" })
-    .getByRole("list", { name: "Transactions under Expenses" })
+    .getByRole("list", { name: "Transactions under Out" })
     .getByRole("listitem")
     .filter({ hasText: "Megamart" });
   await expect(all).toHaveCount(2);
@@ -398,7 +398,7 @@ test("what counts as spending shows on its expense account, and in the breakdown
   await card.getByRole("link", { name: "See what's paid into it" }).click();
   await expect(page.getByRole("list", { name: "Transactions" })).toContainText("Lender");
 
-  // In the breakdown, read as outflows, the payment is under Housing; as booked, it isn't.
+  // In the breakdown, read as cash flow, the payment is under Housing; as booked, it isn't.
   await page.goto(`/ui/books/${book}/reports?of=Expenses%3AHousing`);
   const housing = page
     .getByRole("region", { name: "Breakdown" })
@@ -406,17 +406,85 @@ test("what counts as spending shows on its expense account, and in the breakdown
   await expect(housing).toContainText("Lender");
   await expect(
     housing.getByRole("button", {
-      name: /Lender.*Mortgage · paid into Loans:Mortgage.*\$1,200\.00/,
+      name: /Lender.*Mortgage.*\$1,200\.00/,
     })
   ).toBeVisible();
   await expect(housing).toContainText("Landlord");
   await page
-    .getByRole("radiogroup", { name: "Spending as" })
-    .getByRole("radio", { name: "Expenses" })
+    .getByRole("radiogroup", { name: "Read as" })
+    .getByRole("radio", { name: "Actual" })
     .click();
-  await expect(page).toHaveURL(/lens=expenses.*of=Expenses%3AHousing/);
+  await expect(page).toHaveURL(/lens=actual.*of=Expenses%3AHousing/);
   await expect(housing).toContainText("Landlord");
   await expect(housing).not.toContainText("Lender");
+});
+
+test("the breakdown is the cash flow's in and out by category, or Actual, as booked", async ({
+  page,
+}) => {
+  const { book, session, account } = await withHistory(page);
+  const path = { book_id: book };
+  for (const name of ["Income:Salary", "Assets:Retirement", "Assets:College-529"])
+    await session.ledger.POST("/api/ledger/v1/books/{book_id}/accounts", {
+      params: { path },
+      body: { name, kind: "leaf" },
+    });
+  const add = (payee: string, postings: [string, string][]) =>
+    session.ledger.POST("/api/ledger/v1/books/{book_id}/transactions", {
+      params: { path },
+      body: {
+        date: today(),
+        flag: "*",
+        payee,
+        narration: "",
+        postings: postings.map(([to, number]) => ({
+          account: to,
+          units: { number, currency: "USD" },
+        })),
+      },
+    });
+  // A paycheck: net pay in, a 401(k) deferral from gross pay; then savings into the 529.
+  await add("Employer", [
+    ["Income:Salary", "-5000.00"],
+    [account, "3700.00"],
+    ["Assets:Retirement", "1300.00"],
+  ]);
+  await add("Savings", [
+    [account, "-400.00"],
+    ["Assets:College-529", "400.00"],
+  ]);
+
+  await page.goto(`/ui/books/${book}/reports?from=${monthOf(0)}&through=${monthOf(0)}&chart=bars`);
+  const breakdown = page.getByRole("region", { name: "Breakdown" });
+  const categories = breakdown.getByRole("list", { name: "Categories" });
+  const sides = breakdown.getByRole("radiogroup", { name: "Breakdown of" });
+  // Out: the groceries, and the 529 as money moved to it; the 401(k) deferral isn't anything.
+  // What Cash flow is, said under the switch.
+  await expect(breakdown).toContainText("it left your cash, though it isn't an expense");
+  await expect(sides.getByRole("radio", { name: "Out" })).toHaveAttribute("aria-checked", "true");
+  await expect(categories).toContainText("To College-529");
+  await expect(breakdown).toContainText("$442 this month so far");
+  // In: the net pay, under its income, and listed as it landed.
+  await sides.getByRole("radio", { name: "In" }).click();
+  await expect(categories).toContainText("Salary");
+  await expect(breakdown).toContainText("$3,700 this month so far");
+  await expect(
+    breakdown
+      .getByRole("list", { name: "Transactions under In" })
+      .getByRole("button", { name: /Employer.*Salary.*\$3,700\.00/ })
+  ).toBeVisible();
+
+  // Actual: the gross pay, as booked.
+  await breakdown
+    .getByRole("radiogroup", { name: "Read as" })
+    .getByRole("radio", { name: "Actual" })
+    .click();
+  await expect(page).toHaveURL(/lens=actual/);
+  await expect(sides.getByRole("radio", { name: "Income" })).toHaveAttribute(
+    "aria-checked",
+    "true"
+  );
+  await expect(breakdown).toContainText("$5,000 this month so far");
 });
 
 test("cash flow is what left the cashflow accounts, and an account is one or not on its page", async ({
@@ -482,9 +550,9 @@ test("Reports can leave out what goals paid for, and break spending down by fund
   await expect(categories).not.toContainText("Housing");
   await expect(categories).toContainText("Food");
   await expect(largest).not.toContainText("Roofer");
-  await expect(
-    breakdown.getByRole("list", { name: "Transactions under Expenses" })
-  ).not.toContainText("Roofer");
+  await expect(breakdown.getByRole("list", { name: "Transactions under Out" })).not.toContainText(
+    "Roofer"
+  );
 
   // By fund: what Roof paid, and what Unallocated did.
   await page.getByLabel("Leave out what goals paid for").uncheck();

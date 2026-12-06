@@ -1,4 +1,5 @@
 import type { Breakdown } from "@luminous-money/ledger-graphs-api";
+import { useState } from "react";
 import { Link, useLocation } from "wouter";
 
 import { UNALLOCATED } from "../../shared/funds.js";
@@ -10,11 +11,10 @@ import {
   CashFlowChart,
   NetWorthChart,
 } from "../components/Charts.js";
-import { countingAs } from "../components/Outflow.js";
 import { MoreBelow, usePaging } from "../components/Paged.js";
 import { TagChips, tagList, TagInput } from "../components/Tags.js";
 import { shortName } from "../lib/accounts.js";
-import type { BreakdownOptions, ReportReading } from "../lib/appApi.js";
+import type { BreakdownOptions, FlowSplit, ReportReading } from "../lib/appApi.js";
 import { useChartTheme } from "../lib/chartTheme.js";
 import type { JournalFilter } from "../lib/ledger.js";
 import { formatMoney, negate } from "../lib/decimal.js";
@@ -22,9 +22,9 @@ import { formatAmount } from "../lib/format.js";
 import { useParam, useParams, withBack } from "../lib/navigation.js";
 import {
   explain,
-  useAccounts,
   useBreakdownReport,
   useCashFlowReport,
+  useFlowSplits,
   useFunds,
   useJournal,
   useLargestReport,
@@ -54,18 +54,21 @@ const PALETTE = [
  * unconfirmed transactions. Cash flow is what came into and went out of the cashflow accounts
  * (shared/cashflow.ts): no lens's and no fund's. The breakdown and the largest count what goals
  * paid for unless asked to leave it out (`?goals=without`: a once-in-decades roof from its
- * goal, say, as budgets leave it out), a choice that's the breakdown's, beside its lens.
+ * goal, say, as budgets leave it out), a choice that's the breakdown's, beside Cash flow or
+ * Actual.
  *
  * Filtered by tags (M17, `?tag=`, repeated): cash flow, the breakdown and the largest count only
  * the splits with every one (a receipt's tagged item, not the rest of it); the breakdown starts on All time and the largest covers all
  * time (a tag is usually a trip or a project, not this month's); net worth, which is balances,
  * is set aside.
  *
- * The breakdown's spending is read as outflows (Loans step 2: what's paid into a loan or escrow that counts as
- * spending is spending, and what escrow pays for isn't counted again), or as the expense accounts
- * are booked (`?lens=expenses`), the traditional P&L view.
+ * The breakdown (and the largest) read the books as cash flow (Kael, 2026-12-05): the cash flow
+ * card's In and Out by category, its totals the card's (server/reports.ts), money moved to other
+ * accounts "To …" or "From …"; or as booked (`?lens=actual`), plain double-entry income and
+ * expenses, to compare it with.
  *
- * The breakdown is of expenses, income, or spending by the fund that paid (`?side=funds`:
+ * The breakdown is of In or Out (Income or Expenses, as booked), or spending by the fund that
+ * paid (`?side=funds`:
  * budgets, goals and Unallocated, muted funds as one "Muted" slice; a slice opens its fund).
  * Where it is (`?side=`, `?of=` the account drilled into, `?from=` and `?through=` its months, and
  * `?chart=bars`) is in the address, so coming back from one of its transactions finds it where it
@@ -76,7 +79,7 @@ export function Reports({ book }: { book: string }) {
   const sideParam = useParam("side");
   const where: Where = {
     tags: useParams("tag").filter(Boolean),
-    lens: useParam("lens") === "expenses" ? "expenses" : "outflows",
+    lens: useParam("lens") === "actual" ? "actual" : "cashflow",
     noGoals: useParam("goals") === "without",
     side: (["income", "funds"] as const).find((side) => side === sideParam) ?? "expenses",
     of: useParam("of") ?? undefined,
@@ -92,7 +95,7 @@ export function Reports({ book }: { book: string }) {
     const at = { ...where, ...change };
     return [
       ...at.tags.map((tag) => `tag=${encodeURIComponent(tag)}`),
-      ...(at.lens === "expenses" ? ["lens=expenses"] : []),
+      ...(at.lens === "actual" ? ["lens=actual"] : []),
       ...(at.noGoals ? ["goals=without"] : []),
       ...(at.side !== "expenses" ? [`side=${at.side}`] : []),
       ...(at.of ? [`of=${encodeURIComponent(at.of)}`] : []),
@@ -129,7 +132,7 @@ export function Reports({ book }: { book: string }) {
               Only splits tagged {tagList(tags)}.{" "}
               <Link
                 href={withBack(
-                  `/books/${book}/transactions?${query({ lens: "outflows", noGoals: false, side: "expenses", of: undefined, from: undefined, through: undefined, chart: "pie" })}`,
+                  `/books/${book}/transactions?${query({ lens: "cashflow", noGoals: false, side: "expenses", of: undefined, from: undefined, through: undefined, chart: "pie" })}`,
                   here
                 )}
               >
@@ -169,9 +172,19 @@ function Pending({ error, height }: { error: unknown; height: number }) {
   );
 }
 
-/** How the breakdown (and the largest) read spending: as outflows or as booked, and whether
+/** What a breakdown side is called: In and Out as cash flow, Income and Expenses as booked. */
+const sideName = (side: "expenses" | "income", lens: ReportReading["lens"]) =>
+  lens === "actual"
+    ? side === "expenses"
+      ? "Expenses"
+      : "Income"
+    : side === "expenses"
+      ? "Out"
+      : "In";
+
+/** How the breakdown (and the largest) read the books: as cash flow or as booked, and whether
  * what goals paid for counts. */
-function SpendingAs({
+function ReadAs({
   lens,
   noGoals,
   onChange,
@@ -182,11 +195,11 @@ function SpendingAs({
 }) {
   return (
     <div className="report-lens">
-      <div className="segmented" role="radiogroup" aria-label="Spending as">
+      <div className="segmented" role="radiogroup" aria-label="Read as">
         {(
           [
-            ["outflows", "Outflows"],
-            ["expenses", "Expenses"],
+            ["cashflow", "Cash flow"],
+            ["actual", "Actual"],
           ] as const
         ).map(([value, label]) => (
           <button
@@ -202,9 +215,18 @@ function SpendingAs({
         ))}
       </div>
       <p className="small muted">
-        {lens === "outflows"
-          ? "Spending as it leaves your hands: a loan's whole payment and escrow count each month (for accounts that count as spending), and what escrow pays isn't counted again."
-          : "Spending as the books have it: only expense accounts, so a loan's principal and escrow aren't spending, and the tax bill is, when it's paid."}
+        {lens === "actual" ? (
+          "Income and expenses as the books have them: gross pay and everything it paid for, a loan's interest but not its principal, and the tax bill when escrow pays it. Money moved between your own accounts isn't here."
+        ) : (
+          <>
+            The cash flow above, split by where it came from and where it went: money in and out of
+            your cashflow accounts (checking, savings, cards). <strong>In</strong> is pay as it
+            landed, after taxes and deductions, plus refunds and money back from your other
+            accounts. <strong>Out</strong> is spending, a loan&apos;s whole payment, and money you
+            moved to other accounts, like a 401(k), an HSA or a 529: it left your cash, though it
+            isn&apos;t an expense. Actual shows income and expenses as booked.
+          </>
+        )}
       </p>
       <label className="check small">
         <input
@@ -389,7 +411,7 @@ function BreakdownCard({
   return (
     <section className="card report" aria-label="Breakdown">
       <h2 className="section-title">Breakdown</h2>
-      <SpendingAs lens={reading.lens} noGoals={!!reading.noGoals} onChange={onReading} />
+      <ReadAs lens={reading.lens} noGoals={!!reading.noGoals} onChange={onReading} />
       <div className="breakdown-controls">
         <div className="segmented" role="radiogroup" aria-label="Breakdown of">
           {(["expenses", "income", "funds"] as const).map((s) => (
@@ -401,7 +423,7 @@ function BreakdownCard({
               className={side === s ? "on" : ""}
               onClick={() => onView({ ...view, side: s, of: undefined })}
             >
-              {s === "expenses" ? "Expenses" : s === "income" ? "Income" : "Funds"}
+              {s === "funds" ? "Funds" : sideName(s, reading.lens)}
             </button>
           ))}
         </div>
@@ -428,7 +450,7 @@ function BreakdownCard({
           path.length > 0 && (
             <nav className="small breadcrumb" aria-label="Drilled into">
               <button type="button" className="plain" onClick={() => setPath([])}>
-                {side === "expenses" ? "Expenses" : "Income"}
+                {sideName(side, reading.lens)}
               </button>
               {path.map((account, i) => (
                 <span key={account}>
@@ -478,16 +500,29 @@ function BreakdownCard({
           )}
         </Updating>
       )}
-      {d && !byFund && (
-        <BreakdownTransactions
-          book={book}
-          side={side}
-          of={d.of}
-          span={span}
-          reading={reading}
-          here={here}
-        />
-      )}
+      {d &&
+        !byFund &&
+        (reading.lens === "actual" ? (
+          <BreakdownJournal
+            book={book}
+            side={side}
+            of={d.of}
+            filter={{ accounts: [d.of], tags: reading.tags ?? [] }}
+            noGoals={!!reading.noGoals}
+            since={span.from === "start" ? undefined : `${span.from}-01`}
+            until={lastDay(span.through)}
+            here={here}
+          />
+        ) : (
+          <FlowTransactions
+            book={book}
+            side={side}
+            of={of}
+            span={span}
+            reading={reading}
+            here={here}
+          />
+        ))}
     </section>
   );
 }
@@ -499,47 +534,8 @@ function BreakdownCard({
  * transaction's splits under that account, as the report reads
  * them: with only the tags chosen, and without what's kept out of budgets if it's left out. A
  * split, not the transaction: a receipt's groceries, not the whole receipt (Kael, 2026-11-23).
- * Read as outflows, the journal is lensed as the report is: what's paid into an account that
- * counts as spending here is a split here (Rent and mortgage shows the mortgage's payments), and
- * what escrow pays for isn't one again. Income reads as earned, positive.
+ * As booked (Actual); under Cash flow, FlowTransactions. Income reads as earned, positive.
  */
-function BreakdownTransactions({
-  book,
-  side,
-  of,
-  span,
-  reading,
-  here,
-}: {
-  book: string;
-  side: BreakdownOptions["side"];
-  of: string;
-  span: MonthSpan;
-  reading: ReportReading;
-  here: string;
-}) {
-  const accounts = useAccounts(book);
-  if (!accounts.data) return null;
-  const outflows = reading.lens !== "expenses";
-  const counted = outflows ? countingAs(accounts.data, of).map((a) => a.name) : [];
-  return (
-    <BreakdownJournal
-      book={book}
-      side={side}
-      of={of}
-      filter={{
-        accounts: [of, ...counted],
-        tags: reading.tags ?? [],
-        ...(outflows ? { lens: "outflows" as const } : {}),
-      }}
-      noGoals={!!reading.noGoals}
-      since={span.from === "start" ? undefined : `${span.from}-01`}
-      until={lastDay(span.through)}
-      here={here}
-    />
-  );
-}
-
 function BreakdownJournal({
   book,
   side,
@@ -616,7 +612,6 @@ function BreakdownJournal({
                         <span className="ledger-account muted">
                           {split.account === of ? name : split.account.slice(of.length + 1)}
                           {split.memo && ` · ${split.memo}`}
-                          {split.outflow_of && ` · paid into ${shortName(split.outflow_of)}`}
                           {row.flag === "!" && " · unconfirmed"}
                         </span>
                       </span>
@@ -640,6 +635,103 @@ function BreakdownJournal({
           </Updating>
         )}
         <MoreBelow pages={pages} end={end} />
+      </div>
+    </section>
+  );
+}
+
+/** How many of a Cash flow breakdown's splits show at first, and each "Show more" adds. */
+const FLOW_PAGE = 100;
+
+/**
+ * Under Cash flow, the breakdown's window lists what it counts: each split's share of its
+ * transaction's flow (server/reports.ts), In's or Out's, under the account drilled into if any,
+ * in its months, newest first. So a paycheck shows its net pay under its income, a mortgage
+ * payment its parts under what they count as, and a 401(k) contribution from checking under the
+ * 401(k).
+ */
+function FlowTransactions({
+  book,
+  side,
+  of,
+  span,
+  reading,
+  here,
+}: {
+  book: string;
+  side: "expenses" | "income";
+  of: string | undefined;
+  span: MonthSpan;
+  reading: ReportReading;
+  here: string;
+}) {
+  const [, navigate] = useLocation();
+  const report = useFlowSplits(book, { side, depth: 1, ...span, of, ...reading });
+  const [shown, setShown] = useState(FLOW_PAGE);
+  const name = of ? of.split(":").at(-1)! : sideName(side, reading.lens);
+  const splits = report.data?.splits ?? [];
+  const label = (split: FlowSplit) =>
+    of
+      ? split.account === of
+        ? name
+        : split.account.slice(of.length + 1)
+      : shortName(split.account);
+  return (
+    <section className="breakdown-transactions" aria-label={`Transactions under ${name}`}>
+      <h3 className="small muted">Transactions under {name}</h3>
+      <div className="breakdown-scroll">
+        {report.error ? (
+          <p className="error small">{explain(report.error)}</p>
+        ) : !report.data ? (
+          <Loading />
+        ) : (
+          <Updating busy={report.isPlaceholderData}>
+            {splits.length === 0 ? (
+              <p className="muted small">None.</p>
+            ) : (
+              <ol className="ledger journal" aria-label={`Transactions under ${name}`}>
+                {splits.slice(0, shown).map((split, i) => (
+                  <li key={`${split.transaction}:${i}`} data-row={split.transaction}>
+                    <button
+                      type="button"
+                      className={`ledger-row${split.unconfirmed ? " unconfirmed" : ""}`}
+                      onClick={() =>
+                        navigate(withBack(`/books/${book}/transactions/${split.transaction}`, here))
+                      }
+                    >
+                      <span className="ledger-date">{split.date}</span>
+                      <span className="ledger-what">
+                        <span className="ledger-payee">
+                          {split.payee ?? split.narration ?? "(no description)"}
+                          <TagChips tags={split.tags} />
+                        </span>
+                        <span className="ledger-account muted">
+                          {label(split)}
+                          {split.memo && ` · ${split.memo}`}
+                          {split.flag === "!" && " · unconfirmed"}
+                        </span>
+                      </span>
+                      <span className="ledger-numbers">
+                        <span className="amount">{formatMoney(split.amount, split.currency)}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {splits.length > shown && (
+              <p className="small">
+                <button
+                  type="button"
+                  className="plain"
+                  onClick={() => setShown((n) => n + FLOW_PAGE)}
+                >
+                  Show more
+                </button>
+              </p>
+            )}
+          </Updating>
+        )}
       </div>
     </section>
   );

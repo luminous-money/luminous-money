@@ -125,8 +125,8 @@ export type BreakdownOptions = {
   of?: string;
 } & ReportReading;
 
-/** How a report reads the books: only the splits with every one of `tags` (M17), spending as
- * outflows or as booked, and with `noGoals`, what goals paid for left out (a once-in-decades
+/** How a report reads the books: only the splits with every one of `tags` (M17), as cash flow
+ * or as booked, and with `noGoals`, what goals paid for left out (a once-in-decades
  * roof from its goal, as budgets leave it out). */
 export type ReportReading = {
   tags?: string[];
@@ -134,13 +134,30 @@ export type ReportReading = {
   noGoals?: boolean;
 };
 
-/** How Reports read spending (Loans step 2): as outflows (the default), or as booked. */
-export type Lens = "outflows" | "expenses";
+/** How Reports' breakdown and largest read the books: as cash flow (the default: the cash flow
+ * card's in and out by category), or as booked. */
+export type Lens = "cashflow" | "actual";
 
-/** `&tag=…` for each tag (M17), and `&lens=expenses` for the books as booked. */
-const readingQuery = ({ tags = [], lens = "outflows", noGoals = false }: ReportReading = {}) =>
+/** A split a Cash flow breakdown counts: its share of its transaction's flow (server/reports.ts). */
+export type FlowSplit = {
+  transaction: string;
+  date: string;
+  flag: string;
+  payee: string | null;
+  narration: string | null;
+  side: "in" | "out";
+  account: string;
+  amount: string;
+  currency: string;
+  memo: string | null;
+  tags: string[];
+  unconfirmed: boolean;
+};
+
+/** `&tag=…` for each tag (M17), and `&lens=actual` for the books as booked. */
+const readingQuery = ({ tags = [], lens = "cashflow", noGoals = false }: ReportReading = {}) =>
   tags.map((tag) => `&tag=${encodeURIComponent(tag)}`).join("") +
-  (lens === "expenses" ? "&lens=expenses" : "") +
+  (lens === "actual" ? "&lens=actual" : "") +
   (noGoals ? "&goals=without" : "");
 
 export type BookSettings = {
@@ -732,6 +749,23 @@ export const appApi = {
             on,
             side: options.side,
             depth: String(options.depth),
+            from: options.from,
+            through: options.through,
+            ...(options.of ? { of: options.of } : {}),
+          })}${readingQuery(options)}`
+        )
+      ),
+    /** The splits a Cash flow breakdown counts, newest first: its transactions window. */
+    flowSplits: async (
+      book: string,
+      on: string,
+      options: BreakdownOptions
+    ): Promise<{ currency: string; splits: FlowSplit[] }> =>
+      json(
+        await apiFetch(
+          `${base(book)}/reports/breakdown/splits?${new URLSearchParams({
+            on,
+            side: options.side,
             from: options.from,
             through: options.through,
             ...(options.of ? { of: options.of } : {}),

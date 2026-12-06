@@ -1393,6 +1393,14 @@ export const useBreakdownReport = (book: string, options: BreakdownOptions) =>
     placeholderData: (previous) => previous, // keep the donut while the next level loads
   });
 
+/** What a Cash flow breakdown counts, split by split (its transactions window). */
+export const useFlowSplits = (book: string, options: BreakdownOptions) =>
+  useQuery({
+    queryKey: reportKey(book, "flow-splits", options),
+    queryFn: () => appApi.reports.flowSplits(book, today(), options),
+    placeholderData: (previous) => previous, // kept, dimmed, while the next loads
+  });
+
 export const useLargestReport = (book: string, reading: ReportReading = {}) =>
   useQuery({
     queryKey: reportKey(book, "largest", reading),

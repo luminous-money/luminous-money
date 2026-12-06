@@ -20,10 +20,17 @@
 - `net_worth`: assets, liabilities and net worth at each month end.
 - `typical`: what an expense or income account's week, month and year usually come to.
 
-**The breakdown and the largest read spending as money out** (`lens: "outflows"`, the
-default): a loan's principal and escrow count as the expense accounts they're set to count as.
-`lens: "expenses"` reads the expense accounts as booked. `no_goals: true` leaves out what goals
-paid for. `tag` keeps only splits with every tag given (cash flow too).
+**The breakdown and the largest read the books as cash flow** (`lens: "cashflow"`, the
+default): `cash_flow`'s in and out by category, so their totals match it. `side: "income"` is
+what came in and `"expenses"` what went out: each transaction's flow shared over the splits it
+came from or went to. So a paycheck counts its net pay as its income (what it paid straight
+into a 401(k) or for premiums isn't anything), a loan's principal and escrow count as the
+expense accounts they're set to count as, and money moved to or from another account is its own
+slice, labeled "To …" or "From …" (`account` is the account itself, `Assets:Investments:529`);
+an expense's money back is "… refunds". `of` can be any of those accounts. The largest is then
+the largest out. `lens: "actual"` reads income and expenses as booked: plain double-entry.
+`no_goals: true` leaves out what goals paid for. `tag` keeps only splits with every tag given
+(cash flow too).
 
 For anything else (a payee's total this year, spending by tag), `read_query` with BQL, or
 `read_daily_balances` for an account's balance over time.

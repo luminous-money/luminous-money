@@ -125,6 +125,72 @@ export function flowOf(
   return 0;
 }
 
+/** A transaction's cash flow as the splits it came from (in) or went to (out), in cents: its
+ * `posting`'s index, and the account it's read as. */
+export type FlowShare = { side: "in" | "out"; posting: number; account: string; cents: number };
+
+/**
+ * A transaction's cash flow (`flowOf`) shared out over the splits it came from or went to, the
+ * Cash flow breakdown's (Kael, 2026-12-05): so its In and Out are the cash flow card's, by
+ * category. The flow goes to the splits outside the cashflow accounts on its side (in: those
+ * money came out of, as income; out: those it went into, as spending or a 401(k)), in proportion
+ * to each, in cents, the last taking what rounding left. So a paycheck's flow, its net pay, is
+ * all its income's, and what gross pay paid straight into a 401(k) or for premiums isn't
+ * anything, as on the card; a receipt's charge is its items', a reward on it netted away. Where
+ * no split outside is on its side (a sale's gain, unbooked), it's the cashflow accounts' it came
+ * out of. `spendingAs` names an account that counts as spending (Loans: a mortgage's principal,
+ * escrow) by the expense it counts as, for what goes into it.
+ */
+export function flowShares(
+  t: FlowTransaction,
+  currency: string,
+  cashflow: (account: string) => boolean,
+  isEquity: (account: string) => boolean,
+  tags: string[] = [],
+  spendingAs: (account: string) => string | undefined = () => undefined
+): FlowShare[] {
+  const flow = flowOf(t, currency, cashflow, isEquity, tags);
+  if (flow === 0) return [];
+  const side = flow > 0 ? "in" : "out";
+  const value = (p: FlowPosting): number | undefined =>
+    p.amount?.currency === currency
+      ? cents(Number(p.amount.number))
+      : p.weight?.currency === currency
+        ? cents(Number(p.weight.number))
+        : undefined;
+  const onSide = (i: number) => {
+    const v = value(t.postings[i]!);
+    return v !== undefined && (side === "in" ? v < 0 : v > 0);
+  };
+  const indexes = t.postings.map((_, i) => i);
+  const outside = indexes.filter((i) => {
+    const p = t.postings[i]!;
+    return (
+      !cashflow(p.account) &&
+      !isEquity(p.account) &&
+      (!tags.length || tags.every((tag) => p.tags?.includes(tag)))
+    );
+  });
+  let from = outside.filter(onSide);
+  if (!from.length) from = indexes.filter((i) => cashflow(t.postings[i]!.account) && onSide(i));
+  if (!from.length) return [];
+  const weights = from.map((i) => Math.abs(value(t.postings[i]!)!));
+  const whole = weights.reduce((n, w) => n + w, 0);
+  const total = Math.abs(flow);
+  let left = total;
+  return from.map((i, k) => {
+    const part = k === from.length - 1 ? left : Math.round((total * weights[k]!) / whole);
+    left -= part;
+    const account = t.postings[i]!.account;
+    return {
+      side,
+      posting: i,
+      account: (side === "out" && spendingAs(account)) || account,
+      cents: part,
+    };
+  });
+}
+
 /** Cash flow over the `months` months through `today`'s (this one so far): each month's in, out
  * and net, and their totals. */
 export function cashFlow({

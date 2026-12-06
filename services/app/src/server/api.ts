@@ -15,6 +15,7 @@ import { assignRow, confirmRow, MatchProblem, proposedMatches } from "./matches.
 import { bulkEdit, bulkEditFrom, BulkProblem } from "./bulk.js";
 import {
   breakdownReport,
+  cashFlowSplits,
   cashFlowReport,
   largestReport,
   netWorthReport,
@@ -566,9 +567,8 @@ export function createApi({
   // Cash flow, breakdowns and the largest take `tag` (repeated): only the splits with every one
   // (M17).
   const tagsOf = (c: Context) => c.req.queries("tag") ?? [];
-  // Spending as outflows (Loans step 2), unless `lens=expenses` asks for the books as booked.
-  const lensOf = (c: Context): Lens =>
-    c.req.query("lens") === "expenses" ? "expenses" : "outflows";
+  // The books as cash flow, unless `lens=actual` asks for them as booked.
+  const lensOf = (c: Context): Lens => (c.req.query("lens") === "actual" ? "actual" : "cashflow");
   // What goals paid for counts, unless `goals=without` leaves it out.
   const noGoalsOf = (c: Context) => c.req.query("goals") === "without";
   /** What came into and went out of the cashflow accounts in each of the last `months` (6)
@@ -590,17 +590,19 @@ export function createApi({
    * `through` (YYYY-MM, this month by default, and stopping at today), each its monthly average
    * or (`total=true`) summed, or the accounts just under `of`; with each month's amounts
    * (`byMonth`). */
+  // A breakdown's months: YYYY-MM, or for `from`, "start".
+  const monthOf = (c: Context, name: "from" | "through") => {
+    const value = c.req.query(name);
+    if (value === undefined || value === "") return undefined;
+    if (name === "from" && value === "start") return value;
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value))
+      throw new ReportProblem(422, `${name} must be a month, YYYY-MM`);
+    return value;
+  };
   api.get(
     "/books/:book/reports/breakdown",
     report((c, book, ledger) => {
-      const month = (name: string) => {
-        const value = c.req.query(name);
-        if (value === undefined || value === "") return undefined;
-        if (name === "from" && value === "start") return value;
-        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value))
-          throw new ReportProblem(422, `${name} must be a month, YYYY-MM`);
-        return value;
-      };
+      const month = (name: "from" | "through") => monthOf(c, name);
       return breakdownReport(ledger, book, reportOn(c, book), {
         side:
           (["income", "funds"] as const).find((side) => side === c.req.query("side")) ?? "expenses",
@@ -616,7 +618,23 @@ export function createApi({
       });
     })
   );
-  /** This month's largest expenses; with tags, the largest of all time. */
+  /** The splits a Cash flow breakdown counts (`side` income for In, else Out), under `of` if
+   * given, in its months (`from`, `through`), newest first: its transactions window. */
+  api.get(
+    "/books/:book/reports/breakdown/splits",
+    report((c, book, ledger) =>
+      cashFlowSplits(ledger, book, reportOn(c, book), {
+        side: c.req.query("side") === "income" ? "income" : "expenses",
+        of: c.req.query("of") || undefined,
+        from: monthOf(c, "from"),
+        through: monthOf(c, "through"),
+        tags: tagsOf(c),
+        noGoals: noGoalsOf(c),
+      })
+    )
+  );
+  /** This month's largest expenses (under Cash flow, the largest out); with tags, the largest of
+   * all time. */
   api.get(
     "/books/:book/reports/largest",
     report((c, book, ledger) =>

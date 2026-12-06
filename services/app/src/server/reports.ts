@@ -17,11 +17,16 @@
  *   groceries beside it. The ledger keeps the transactions with such a split, and their other
  *   splits are left out here. Then the largest covers all time, as a tag usually marks a trip or
  *   project rather than this month's spending.
- * - **Outflows** (Loans step 2): spending is read as outflows by default (the ledger's lens:
- *   what's paid into an asset or liability that counts as spending is spending, and the expenses
- *   it pays for are masked); `lens: "expenses"` reads the expense accounts as booked, the
- *   traditional P&L view. Net worth and an account's typical periods read the books as they are.
- * - **Leaving out what goals paid for** (Budgets and goals): cash flow, breakdowns and the largest
+ * - **Cash flow or Actual** (Kael, 2026-12-05): breakdowns and the largest read the books as
+ *   cash flow by default (`lens: "cashflow"`): the cash flow card's In and Out by category, each
+ *   transaction's flow shared over the splits it came from or went to (shared/cashflow.ts's
+ *   `flowShares`), what goes into an account that counts as spending (Loans) as the expense it
+ *   counts as, money moved to or from other accounts as "To …" or "From …". Its income and
+ *   spending sides are In and Out (`In:` and `Out:` before each account, in the stream).
+ *   `lens: "actual"` reads income and expenses as booked, plain double-entry. Spending by fund
+ *   reads through the ledger's outflows lens under Cash flow, as booked under Actual. Spent this
+ *   month reads outflows as budgets do; net worth and typical periods, the books as they are.
+ * - **Leaving out what goals paid for** (Budgets and goals): breakdowns and the largest
  *   count everything unless `noGoals` asks to leave out the part of each expense a goal paid for
  *   (the stream's `funds` on each split says who paid), as budgets and home's bar do: a roof paid
  *   from Special Home Maintenance is still an expense, but not this month's spending.
@@ -42,7 +47,7 @@ import {
   type Roots,
 } from "@luminous-money/ledger-graphs-api";
 
-import { cashFlow, cashflowAccounts } from "../shared/cashflow.js";
+import { cashFlow, cashflowAccounts, flowShares } from "../shared/cashflow.js";
 import { UNALLOCATED } from "../shared/funds.js";
 import { hasTags } from "../shared/tags.js";
 import type { LedgerPort } from "./ledger.js";
@@ -79,8 +84,8 @@ async function context(ledger: LedgerPort, book: string) {
   return { currency: info.currency, accounts, roots };
 }
 
-/** How spending is read: as outflows (the default), or as the expense accounts are booked. */
-export type Lens = "outflows" | "expenses";
+/** How the breakdown and the largest read the books: as cash flow (the default), or as booked. */
+export type Lens = "cashflow" | "actual";
 
 /** How the stream is read for funds: leaving out what goals paid for, and spending by fund. */
 type FundReading = { noGoals?: boolean; byFund?: boolean };
@@ -109,8 +114,8 @@ const scaled = (p: CompactPosting, part: number) => ({
   amount: { ...p.amount!, number: (Number(p.amount!.number) * part).toFixed(2) },
 });
 
-/** The posting stream from `from` (or all of it), through the outflows lens unless `lens` says
- * otherwise; with `tags`, only the splits with every one of them; with `noGoals`, each expense
+/** The posting stream from `from` (or all of it), through the ledger's outflows lens if asked;
+ * with `tags`, only the splits with every one of them; with `noGoals`, each expense
  * less what goals paid of it; with `byFund`, each expense as one posting per fund that paid
  * (`<expenses>:<fund>`). The lens reads whole transactions first (a split it adds has the tags of
  * the one it comes from, and who paid). */
@@ -119,16 +124,11 @@ const stream = async (
   book: string,
   from: string | undefined,
   tags: string[] = [],
-  lens: Lens | null = null,
+  lens: "outflows" | null = null,
   funds: FundReading & { expenses?: string } = {}
 ): Promise<Posting[]> => {
   const [transactions, kinds] = await Promise.all([
-    ledger.compact(
-      book,
-      from,
-      tags.length ? tags : undefined,
-      lens === "outflows" ? "outflows" : undefined
-    ),
+    ledger.compact(book, from, tags.length ? tags : undefined, lens ?? undefined),
     funds.noGoals || funds.byFund ? fundKinds(ledger, book) : null,
   ]);
   const expenses = funds.expenses ?? DEFAULT_ROOTS.expenses;
@@ -206,6 +206,123 @@ export async function cashFlowReport(
   });
 }
 
+/** Where a cash flow share goes in the stream: `In:` or `Out:` before its account. */
+const FLOW_ROOT = { in: "In", out: "Out" } as const;
+
+/** A cash flow share, with its transaction's who and when, and its split's. */
+export type FlowSplit = {
+  transaction: string;
+  date: string;
+  flag: string;
+  payee: string | null;
+  narration: string | null;
+  side: "in" | "out";
+  account: string;
+  amount: string;
+  currency: string;
+  memo: string | null;
+  tags: string[];
+  /** Its own split isn't confirmed yet. */
+  unconfirmed: boolean;
+};
+
+/** Each transaction's cash flow from `from` (or all of it) as the splits it came from or went to
+ * (shared/cashflow.ts's `flowShares`), newest last; with `noGoals`, what goes to an expense less
+ * what goals paid of it. */
+async function flowSplits(
+  ledger: LedgerPort,
+  book: string,
+  from: string | undefined,
+  tags: string[] = [],
+  noGoals = false
+): Promise<{ splits: FlowSplit[]; currency: string; roots: Roots }> {
+  const [{ currency, accounts, roots }, transactions, kinds] = await Promise.all([
+    context(ledger, book),
+    ledger.compact(book, from, tags.length ? tags : undefined),
+    noGoals ? fundKinds(ledger, book) : null,
+  ]);
+  const counted = cashflowAccounts(accounts);
+  const isEquity = (account: string) =>
+    account === roots.equity || account.startsWith(`${roots.equity}:`);
+  const isExpense = (account: string) =>
+    account === roots.expenses || account.startsWith(`${roots.expenses}:`);
+  // An asset or liability that counts as spending (Loans), or under one, as the expense.
+  const targets = new Map(
+    accounts
+      .filter((a) => a.outflow && (a.type === "asset" || a.type === "liability"))
+      .map((a) => [a.name, a.outflow!])
+  );
+  const spendingAs = (account: string) => {
+    const parts = account.split(":");
+    for (let n = parts.length; n > 0; n--) {
+      const found = targets.get(parts.slice(0, n).join(":"));
+      if (found) return found;
+    }
+    return undefined;
+  };
+  const splits: FlowSplit[] = [];
+  for (const t of transactions) {
+    for (const share of flowShares(
+      t,
+      currency,
+      (account) => counted(account).on,
+      isEquity,
+      tags,
+      spendingAs
+    )) {
+      const p = t.postings[share.posting]!;
+      let cents = share.cents;
+      if (kinds && share.side === "out" && isExpense(share.account)) {
+        const kept = payers(p)
+          .filter((s) => !kinds.goals.has(s.fund))
+          .reduce((n, s) => n + s.part, 0);
+        cents = Math.round(cents * kept);
+      }
+      if (!cents) continue;
+      splits.push({
+        transaction: t.id,
+        date: t.date,
+        flag: t.flag,
+        payee: t.payee ?? null,
+        narration: t.narration ?? null,
+        side: share.side,
+        account: share.account,
+        amount: (cents / 100).toFixed(2),
+        currency,
+        memo: p.memo ?? null,
+        tags: p.tags ?? [],
+        unconfirmed: t.flag === "!" || p.flag === "!",
+      });
+    }
+  }
+  return { splits, currency, roots };
+}
+
+/** Cash flow shares as the stream the graphs read: each under `In:` or `Out:`, positive. */
+const flowStream = (splits: FlowSplit[]): Posting[] =>
+  splits.map((s) => ({
+    transaction: s.transaction,
+    date: s.date,
+    flag: s.flag,
+    payee: s.payee,
+    narration: s.narration,
+    account: `${FLOW_ROOT[s.side]}:${s.account}`,
+    amount: s.amount,
+    currency: s.currency,
+  }));
+
+const under = (account: string, root: string) => account === root || account.startsWith(`${root}:`);
+
+/** A Cash flow slice's label: an income's or an expense's own, money moved from or to any other
+ * account "From …" or "To …", and an expense's money back "… refunds". */
+function flowLabel(side: "in" | "out", account: string, label: string, roots: Roots) {
+  const own = side === "in" ? roots.income : roots.expenses;
+  if (under(account, own)) return label;
+  if (side === "in" && under(account, roots.expenses)) return `${label} refunds`;
+  if (side === "out" && under(account, roots.income)) return `${label} paid back`;
+  return `${side === "in" ? "From" : "To"} ${label}`;
+}
+
 /** The month (YYYY-MM) `n` months before `month`. */
 const monthBefore = (month: string, n: number) => monthsBefore(`${month}-01`, n).slice(0, 7);
 
@@ -232,15 +349,25 @@ export async function breakdownReport(
     noGoals?: boolean;
   }
 ) {
-  const { tags = [], lens = "outflows", noGoals = false, total = false, ...rest } = options;
+  const { tags = [], lens = "cashflow", noGoals = false, total = false, ...rest } = options;
   // Months ahead are asked for as they are, and the window stops at today.
   const through = rest.through ?? on.slice(0, 7);
   const from = rest.from === "start" ? undefined : (rest.from ?? monthBefore(through, 5));
   if (from && from > through)
     throw new ReportProblem(422, `from (${from}) is after through (${through})`);
-  const { currency, roots } = await context(ledger, book);
   const byFund = rest.side === "funds";
-  const postings = await stream(ledger, book, from && `${from}-01`, tags, lens, {
+  if (lens === "cashflow" && !byFund)
+    return cashFlowBreakdown(ledger, book, on, {
+      ...rest,
+      side: rest.side as "expenses" | "income",
+      from,
+      through,
+      total,
+      tags,
+      noGoals,
+    });
+  const { currency, roots } = await context(ledger, book);
+  const postings = await stream(ledger, book, from && `${from}-01`, tags, readsOutflows(lens), {
     noGoals,
     byFund,
     expenses: roots.expenses,
@@ -264,30 +391,147 @@ export async function breakdownReport(
   });
 }
 
+/** Spending by fund reads through the ledger's outflows lens under Cash flow, as booked under
+ * Actual. */
+const readsOutflows = (lens: Lens) => (lens === "cashflow" ? "outflows" : null);
+
+/** The Cash flow breakdown: In (`side: "income"`) or Out by category, the cash flow card's,
+ * the top level being each root's accounts (`Out:Expenses:Food`, `Out:Assets:Investments`), or
+ * `depth` levels under them, and
+ * `of` any account. Its accounts are given back as they are in the books, with `of` "In" or
+ * "Out" at the top. */
+async function cashFlowBreakdown(
+  ledger: LedgerPort,
+  book: string,
+  on: string,
+  options: {
+    side: "expenses" | "income";
+    of?: string;
+    depth?: number;
+    slices?: number;
+    from?: string | undefined;
+    through: string;
+    total: boolean;
+    tags: string[];
+    noGoals: boolean;
+  }
+) {
+  const side = options.side === "income" ? "in" : "out";
+  const root = FLOW_ROOT[side];
+  const { splits, currency, roots } = await flowSplits(
+    ledger,
+    book,
+    options.from && `${options.from}-01`,
+    options.tags,
+    options.noGoals
+  );
+  const base = options.of ? `${root}:${options.of}` : root;
+  const found = breakdown({
+    postings: flowStream(splits),
+    today: on,
+    currency,
+    roots,
+    root: base,
+    // A level under each root at the top: its own accounts.
+    depth: (options.depth ?? 1) + 1,
+    ...(options.slices ? { slices: options.slices } : {}),
+    ...(options.from ? { from: options.from } : {}),
+    through: options.through,
+    average: !options.total,
+  });
+  const real = (account: string) => (account === root ? root : account.slice(root.length + 1));
+  return {
+    ...found,
+    of: real(found.of),
+    slices: found.slices.map((slice) => ({
+      ...slice,
+      account: real(slice.account),
+      label: flowLabel(side, real(slice.account), slice.label, roots),
+    })),
+    other: found.other && { ...found.other, accounts: found.other.accounts.map(real) },
+  };
+}
+
+/** The splits a Cash flow breakdown counts (its In or Out, under `of` if given) in its months,
+ * newest first: what its transactions window lists. */
+export async function cashFlowSplits(
+  ledger: LedgerPort,
+  book: string,
+  on: string,
+  options: {
+    side: "expenses" | "income";
+    of?: string;
+    from?: string;
+    through?: string;
+    tags?: string[];
+    noGoals?: boolean;
+  }
+) {
+  const through = options.through ?? on.slice(0, 7);
+  const from = options.from === "start" ? undefined : (options.from ?? monthBefore(through, 5));
+  const side = options.side === "income" ? "in" : "out";
+  const { splits, currency } = await flowSplits(
+    ledger,
+    book,
+    from && `${from}-01`,
+    options.tags ?? [],
+    options.noGoals ?? false
+  );
+  const last = `${through}-31`;
+  return {
+    currency,
+    splits: splits
+      .filter(
+        (s) =>
+          s.side === side &&
+          s.date <= on &&
+          s.date <= last &&
+          (!from || s.date >= `${from}-01`) &&
+          (!options.of || under(s.account, options.of))
+      )
+      .sort((a, b) => b.date.localeCompare(a.date) || b.transaction.localeCompare(a.transaction)),
+  };
+}
+
 /** This month's largest expenses; with `tags`, the largest of all time, counting the splits with
- * every one of them. */
+ * every one of them. Under Cash flow, the largest Out (a 401(k) from checking too). */
 export async function largestReport(
   ledger: LedgerPort,
   book: string,
   on: string,
   limit = 8,
   tags: string[] = [],
-  lens: Lens = "outflows",
+  lens: Lens = "cashflow",
   noGoals = false
 ) {
   const tagged = tags.length > 0;
+  const since = tagged ? undefined : monthsBefore(on, 0);
+  if (lens === "cashflow") {
+    const { splits, currency, roots } = await flowSplits(ledger, book, since, tags, noGoals);
+    const postings = flowStream(splits.filter((s) => s.side === "out"));
+    const from = tagged ? (postings[0]?.date ?? on) : undefined;
+    const found = largestTransactions({
+      postings,
+      today: on,
+      currency,
+      roots,
+      root: FLOW_ROOT.out,
+      limit,
+      from,
+    });
+    return {
+      ...found,
+      transactions: found.transactions.map((t) => ({
+        ...t,
+        account: t.account.slice(FLOW_ROOT.out.length + 1),
+      })),
+    };
+  }
   const { currency, roots } = await context(ledger, book);
-  const postings = await stream(
-    ledger,
-    book,
-    tagged ? undefined : monthsBefore(on, 0),
-    tags,
-    lens,
-    {
-      noGoals,
-      expenses: roots.expenses,
-    }
-  );
+  const postings = await stream(ledger, book, since, tags, null, {
+    noGoals,
+    expenses: roots.expenses,
+  });
   const from = tagged ? (postings[0]?.date ?? on) : undefined;
   return largestTransactions({ postings, today: on, currency, roots, limit, from });
 }

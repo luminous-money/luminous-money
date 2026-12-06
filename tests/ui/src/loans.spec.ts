@@ -256,14 +256,14 @@ ${monthFrom(-1)} * "Dealer"
     })
   ).toBeVisible();
 
-  // Reports: outflows by default, expenses on the switch (kept in the address).
+  // Reports: cash flow by default, as booked on the switch (kept in the address).
   await page.goto(`/ui/books/${book}/reports`);
-  const lens = page.getByRole("radiogroup", { name: "Spending as" });
-  await expect(lens.getByRole("radio", { name: "Outflows" })).toHaveAttribute(
+  const lens = page.getByRole("radiogroup", { name: "Read as" });
+  await expect(lens.getByRole("radio", { name: "Cash flow" })).toHaveAttribute(
     "aria-checked",
     "true"
   );
-  await lens.getByRole("radio", { name: "Expenses" }).click();
-  await expect(page).toHaveURL(/lens=expenses/);
-  await expect(page.getByText("Spending as the books have it")).toBeVisible();
+  await lens.getByRole("radio", { name: "Actual" }).click();
+  await expect(page).toHaveURL(/lens=actual/);
+  await expect(page.getByText("Income and expenses as the books have them")).toBeVisible();
 });

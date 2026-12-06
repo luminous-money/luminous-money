@@ -4,6 +4,7 @@ import type { BudgetStatus } from "./ledger.js";
 import {
   breakdownReport,
   cashFlowReport,
+  cashFlowSplits,
   largestReport,
   netWorthReport,
   spendingReport,
@@ -217,6 +218,110 @@ describe("reports", () => {
     ).rejects.toThrow(/no accounts under it/);
   });
 
+  it("break cash flow down as the card counts it, and Actual as booked", async () => {
+    ledger.addAccount("Income", { type: "income", kind: "node" });
+    ledger.addAccount("Income:Salary", { type: "income" });
+    ledger.addAccount("Expenses:Insurance", { type: "expense" });
+    ledger.addAccount("Assets:Retirement");
+    ledger.addAccount("Assets:College-529");
+    ledger.addAccount("Assets:Escrow", { outflow: "Expenses:Home" });
+    const add = (date: string, payee: string, postings: [string, string][]) =>
+      ledger.addTransaction({
+        date,
+        flag: "*",
+        payee,
+        narration: "",
+        links: [],
+        meta: {},
+        postings: postings.map(([account, number]) => ({ account, units: usd(number) })),
+      });
+    // A paycheck: net pay to the bank; a 401(k) deferral and premiums straight from gross pay.
+    add("2026-10-01", "Employer", [
+      ["Income:Salary", "-5000.00"],
+      [BANK, "3700.00"],
+      ["Assets:Retirement", "800.00"],
+      ["Expenses:Insurance", "500.00"],
+    ]);
+    add("2026-10-02", "Grocer", [
+      [BANK, "-120.00"],
+      ["Expenses:Food", "120.00"],
+    ]);
+    add("2026-10-03", "Savings", [
+      [BANK, "-400.00"],
+      ["Assets:College-529", "400.00"],
+    ]);
+    add("2026-10-04", "Lender", [
+      [BANK, "-300.00"],
+      ["Assets:Escrow", "300.00"],
+    ]);
+    add("2026-10-05", "Grocer", [
+      [BANK, "20.00"],
+      ["Expenses:Food", "-20.00"],
+    ]);
+    add("2026-10-06", "County", [
+      ["Assets:Escrow", "-1200.00"],
+      ["Expenses:Home", "1200.00"],
+    ]);
+    const month = { from: "2026-10", through: "2026-10", total: true } as const;
+
+    const flow = await cashFlowReport(ledger, "b", "2026-10-15", 1);
+    const out = await breakdownReport(ledger, "b", "2026-10-15", { side: "expenses", ...month });
+    const into = await breakdownReport(ledger, "b", "2026-10-15", { side: "income", ...month });
+    expect(out.total).toBe(flow.totals.out);
+    expect(into.total).toBe(flow.totals.in);
+    expect(out.of).toBe("Out");
+    expect(out.slices.map((s) => [s.account, s.label, s.amount])).toEqual([
+      ["Assets:College-529", "To College-529", 400],
+      ["Expenses:Home", "Home", 300], // escrow, as what it counts as; not the tax it paid
+      ["Expenses:Food", "Food", 120],
+    ]);
+    expect(into.slices.map((s) => [s.label, s.amount])).toEqual([
+      ["Salary", 3700],
+      ["Food refunds", 20],
+    ]);
+    const drilled = await breakdownReport(ledger, "b", "2026-10-15", {
+      side: "expenses",
+      of: "Assets:College-529",
+      ...month,
+    });
+    expect(drilled.of).toBe("Assets:College-529");
+    expect(drilled.total).toBe(400);
+
+    const splits = await cashFlowSplits(ledger, "b", "2026-10-15", {
+      side: "income",
+      from: "2026-10",
+      through: "2026-10",
+    });
+    expect(splits.splits.map((s) => [s.date, s.payee, s.account, s.amount])).toEqual([
+      ["2026-10-05", "Grocer", "Expenses:Food", "20.00"],
+      ["2026-10-01", "Employer", "Income:Salary", "3700.00"],
+    ]);
+    const largest = await largestReport(ledger, "b", "2026-10-15");
+    expect(largest.transactions.map((t) => [t.payee, t.account, t.amount])).toEqual([
+      ["Savings", "Assets:College-529", 400],
+      ["Lender", "Expenses:Home", 300],
+      ["Grocer", "Expenses:Food", 120],
+    ]);
+
+    // Actual: the books as booked.
+    const booked = await breakdownReport(ledger, "b", "2026-10-15", {
+      side: "expenses",
+      lens: "actual",
+      ...month,
+    });
+    expect(booked.slices.map((s) => [s.label, s.amount])).toEqual([
+      ["Home", 1200],
+      ["Insurance", 500],
+      ["Food", 100],
+    ]);
+    const earned = await breakdownReport(ledger, "b", "2026-10-15", {
+      side: "income",
+      lens: "actual",
+      ...month,
+    });
+    expect(earned.total).toBe(5000);
+  });
+
   it("read spending as outflows; cash flow and net worth as the books are", async () => {
     ledger.lenses = [];
     await cashFlowReport(ledger, "b", "2026-10-15");
@@ -245,7 +350,7 @@ describe("reports", () => {
     });
   });
 
-  it("break down the last six months, and refuse drilling outside the side asked for", async () => {
+  it("break down the last six months, and as booked refuse drilling outside the side asked for", async () => {
     spend("2026-04-30", "Expenses:Food", "500.00"); // before them
     spend("2026-09-03", "Expenses:Food", "120.00");
     const report = await breakdownReport(ledger, "b", "2026-10-15", { side: "expenses" });
@@ -253,7 +358,11 @@ describe("reports", () => {
     // 120 over May to September and half of October.
     expect(report.total).toBeCloseTo(120 / (5 + 15 / 31));
     await expect(
-      breakdownReport(ledger, "b", "2026-10-15", { side: "income", of: "Expenses:Food" })
+      breakdownReport(ledger, "b", "2026-10-15", {
+        side: "income",
+        of: "Expenses:Food",
+        lens: "actual",
+      })
     ).rejects.toThrow(/isn't under Income/);
   });
 

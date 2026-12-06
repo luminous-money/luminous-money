@@ -988,9 +988,36 @@ same money in through another's, a day or so later. Both would sit in review, un
   another account nothing flows (a 401(k)'s dividends, gains and fees; escrow paying the tax;
   the 529 paying tuition; a car loan paying the dealer). So a car bought outright is out at
   once and a financed one as it's paid. With tags, the tagged splits outside the cashflow
-  accounts. No lens and no funds: "Leave out what goals paid for" and Outflows/Expenses are the
+  accounts. No lens and no funds: "Leave out what goals paid for" and Cash flow/Actual are the
   breakdown's (and the largest's), on its card. The chart is `ledger-graphs-ui`'s with In and
   Out (its labels are fixed there).
+- **The breakdown as Cash flow or Actual** (Kael, 2026-12-05; it was Outflows/Expenses). **Cash
+  flow** (the default) is the card above by category, so its In and Out add up to the card's:
+  "where your liquid cash came from and went". **Actual** (`?lens=actual`) is the books as
+  booked, plain double-entry income and expenses, the backstop to compare it with. Kael weighed
+  that an HSA contribution reading as Out may look like spending, and took it: you asked for
+  inflows and outflows, and that is one; Actual is there for income and expenses.
+  - **Each transaction's flow** (the card's own `flowOf`, so they can't disagree) is shared over
+    the splits outside the cashflow accounts on its side, in proportion, in cents
+    (`flowShares`, shared/cashflow.ts): in, those money came out of; out, those it went into. So
+    a paycheck's flow is its net pay, all its income's, and what gross pay paid straight for (a
+    401(k), the HSA, premiums) isn't anything, as on the card (Kael's paycheck is one income
+    split paying all of those). A receipt's charge is its items', a reward on it netted away. A
+    refund is In, as "… refunds". With no split outside on its side (a sale's gain, unbooked),
+    it's the cashflow account it came out of. A rule for the part of an income split that's
+    "cashflow" (net pay plus premiums) was weighed and dropped: its premiums would count on both
+    sides, so In and Out wouldn't be the card's.
+  - **What counts as spending** (Loans) is named as its expense: a mortgage's principal and
+    escrow, paid from checking, are Housing. Everything else outside is its own slice: money
+    moved to the 529, a 401(k) from checking, an HSA, "To …"; back from one, "From …". The top
+    level is a level under each root (`Expenses:Food`, `Assets:Investments`), drilling into any.
+  - **In and Out:** the sides read In and Out under Cash flow (Income and Expenses under Actual),
+    as they hold more than income and expenses. In the stream the graphs read, each share is
+    under `In:` or `Out:` before its account; the report gives the accounts back as they are.
+  - **Its transactions** are the shares themselves (`reports/breakdown/splits`), so the window
+    agrees with the chart: a paycheck shows its net pay. The largest is the largest Out.
+    Spending by fund still reads through the outflows lens, and "Leave out what goals paid for"
+    takes the goals' part of a share that goes to an expense.
 - **The breakdown as a donut or a bar a month** (Kael, 2026-11-23): the donut is a month's
   average over the breakdown's months ("per month"); the bars are each of those months as it was,
   stacked in the donut's colors with Other on top, and the list under them is the months summed,
@@ -1044,7 +1071,7 @@ same money in through another's, a day or so later. Both would sit in review, un
 - **What's kept out of budgets can be left out** (Kael, 2026-11-14): Reports count it by default
   (`budget: FALSE`, a once-in-decades roof, is still spending), which made a category's average
   look wrong beside its budget. "Leave out what's excluded from budgets" (`?budgeted=only`, with
-  the Outflows/Expenses switch) drops those transactions from cash flow, the breakdown and its
+  the lens switch) drops those transactions from cash flow, the breakdown and its
   transactions (the journal's `budgeted` filter) and the largest, as budgets do. Net worth is
   balances, so it isn't affected. Reports' filters travel together as one `ReportReading`
   (tags, lens, budgeted) rather than one more argument each.
@@ -1974,6 +2001,8 @@ month's spending in daily life.
   "Spent this month" and Reports' spending all count outflows from one implementation.
 - **The traditional view stays:** Reports switches to **Expenses** (`?lens=expenses`), the
   expense accounts as booked; net worth and an account's Typically always read the books.
+  (Since 2026-12-05 Reports' breakdown is Cash flow or Actual, which reads what counts as
+  spending as its expense too; budgets and home still read the lens.)
 - **Set** in an account's editor (Counts as spending), on a loan's page (As spending), or by New
   loan (checked by default).
 - **An opening is never spending** (Kael, 2026-11-14). A transaction with `opening: TRUE` states a

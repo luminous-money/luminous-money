@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cashFlow, cashflowAccounts, flowOf, type FlowPosting } from "./cashflow.js";
+import { cashFlow, cashflowAccounts, flowOf, flowShares, type FlowPosting } from "./cashflow.js";
 
 /** Kael's cases (2026-12-04/05), each a transaction and what cash flow makes of it. */
 const accounts = [
@@ -223,5 +223,110 @@ describe("cash flow over months", () => {
       { month: "2026-10", in: 0, out: 400, net: -400, partial: true },
     ]);
     expect(found.totals).toEqual({ in: 3000, out: 1400, net: 1600, average_net: 800 });
+  });
+});
+
+describe("a transaction's cash flow, by the splits it came from or went to", () => {
+  const shares = (postings: FlowPosting[], tags: string[] = []) =>
+    flowShares(
+      { date: "2026-10-01", postings },
+      "USD",
+      (a) => counted(a).on,
+      (a) => a.startsWith("Equity"),
+      tags,
+      (a) => (a.startsWith("Liabilities:Loans:Mortgage") ? "Expenses:Housing:Principal" : undefined)
+    ).map((s) => [s.side, s.account, s.cents / 100]);
+
+  it("a paycheck's net pay is its income's; what gross pay paid straight for isn't anything", () => {
+    expect(
+      shares([
+        p("Income:Salary", "-6648.49"),
+        p("Assets:Bank:Checking", "4743.81"),
+        p("Assets:Retirement:401k", "858.34"),
+        p("Assets:HSA:Investments", "300.00"),
+        p("Expenses:Insurance", "746.34"),
+      ])
+    ).toEqual([["in", "Income:Salary", 4743.81]]);
+  });
+
+  it("a receipt's charge is its items', in proportion, a reward on it netted away", () => {
+    expect(
+      shares([
+        p("Liabilities:Credit-Cards:Visa", "-95.00"),
+        p("Expenses:Groceries", "80.00"),
+        p("Expenses:Taxes", "20.00"),
+        p("Income:Rewards", "-5.00"),
+      ])
+    ).toEqual([
+      ["out", "Expenses:Groceries", 76],
+      ["out", "Expenses:Taxes", 19],
+    ]);
+  });
+
+  it("a mortgage payment's principal is what it counts as; escrow and moves out are To them", () => {
+    expect(
+      shares([
+        p("Assets:Bank:Checking", "-1839.35"),
+        p("Liabilities:Loans:Mortgage", "451.85"),
+        p("Expenses:Housing:Interest", "937.50"),
+        p("Assets:Escrow", "450.00"),
+      ])
+    ).toEqual([
+      ["out", "Expenses:Housing:Principal", 451.85],
+      ["out", "Expenses:Housing:Interest", 937.5],
+      ["out", "Assets:Escrow", 450],
+    ]);
+    expect(
+      shares([p("Assets:Bank:Checking", "-400.00"), p("Assets:College-529", "400.00")])
+    ).toEqual([["out", "Assets:College-529", 400]]);
+  });
+
+  it("money back is in: a refund, a withdrawal; nothing inside or between, nor equity", () => {
+    expect(shares([p("Assets:Bank:Checking", "30.00"), p("Expenses:Food", "-30.00")])).toEqual([
+      ["in", "Expenses:Food", 30],
+    ]);
+    expect(
+      shares([p("Assets:College-529", "-500.00"), p("Assets:Bank:Checking", "500.00")])
+    ).toEqual([["in", "Assets:College-529", 500]]);
+    expect(shares([p("Assets:College-529", "-9000.00"), p("Expenses:Tuition", "9000.00")])).toEqual(
+      []
+    );
+    expect(
+      shares([p("Assets:Bank:Checking", "-200.00"), p("Liabilities:Credit-Cards:Visa", "200.00")])
+    ).toEqual([]);
+    expect(shares([p("Assets:Bank:Checking", "1000.00"), p("Equity:Opening", "-1000.00")])).toEqual(
+      []
+    );
+  });
+
+  it("a sale's unbooked gain is the account it came out of; tags count only the tagged", () => {
+    const sold = {
+      account: "Assets:Brokerage:FSELX",
+      amount: { number: "-60", currency: "FSELX" },
+      weight: usd("-6000.00"),
+    };
+    expect(shares([sold, p("Assets:Brokerage", "8000.00")])).toEqual([
+      ["in", "Assets:Brokerage:FSELX", 2000],
+    ]);
+    expect(
+      shares(
+        [
+          p("Assets:Bank:Checking", "-75.00"),
+          p("Expenses:Food", "50.00"),
+          p("Expenses:Home", "25.00", { tags: ["gift"] }),
+        ],
+        ["gift"]
+      )
+    ).toEqual([["out", "Expenses:Home", 25]]);
+  });
+
+  it("shares in cents add up to the flow, the last taking what rounding left", () => {
+    const found = shares([
+      p("Assets:Bank:Checking", "-10.00"),
+      p("Expenses:A", "3.33"),
+      p("Expenses:B", "3.33"),
+      p("Expenses:C", "3.34"),
+    ]);
+    expect(found.reduce((n, [, , amount]) => n + (amount as number), 0)).toBeCloseTo(10, 10);
   });
 });
