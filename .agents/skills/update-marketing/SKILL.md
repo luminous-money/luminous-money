@@ -148,7 +148,8 @@ asks. When he does, change **every** place listed, then record it in design.md's
 - **The scenes' titles** (Kael, 2026-12-05): "Made for your phone", "Live sync from your
   financial institutions", "Attach and itemize receipts", "Amazon integration", "Bring your own
   AI", "In-app AI Assistant", "Full MCP server", "Rich drill-down reports", "Budgets and Goals",
-  "Easily manage mortgages and loans", with their capitals as Kael wrote them. Lu's line opens
+  "Easily manage mortgages and loans", "Desktop app with phone pairing", "Or run it as a
+  server"; the tiles' "Shared books" and "Tags and HSA tracking". The capitals are as Kael wrote them. Lu's line opens
   with Kael's "A rich, integrated AI assistant that knows your money."
 - **The eyebrow:** "Free and open source · self-hosted". **The footer:** "Early, and in daily
   use. GPL-2.0-or-later." **The outro card:** "Run it yourself, today." over

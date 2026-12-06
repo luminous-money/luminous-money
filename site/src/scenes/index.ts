@@ -126,7 +126,7 @@ export const SCENES: Scene[] = [
   },
   {
     id: 'desktop',
-    title: 'On your computer, and your phone',
+    title: 'Desktop app with phone pairing',
     line: 'The desktop app runs your books on your own computer, no server needed. Pair your phone and they go with you, sealed end to end.',
     points: [
       "For Linux and Apple silicon Macs: download, open, make your account",

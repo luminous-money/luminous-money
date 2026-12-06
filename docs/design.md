@@ -2407,7 +2407,7 @@ on GitHub Pages: https://luminous-money.github.io/luminous-money/. All of it is 
   the phone on the compact one, Claude's look kept neutral (no logo of theirs), our blue only on
   our tools; its figures are the reports scene's October.
 - **Two ways to run it, told as two scenes** (Kael, 2026-12-04: "note the two different methods
-  of deployment"): "On your computer, and your phone" (the desktop app's Settings pairing a phone
+  of deployment"): "Desktop app with phone pairing" (the desktop app's Settings pairing a phone
   through the relay) and "Or run it as a server" (the installer), last before Get started, which
   is two cards side by side (the desktop app's download; the server's command) over the steps
   both share. The video's outro keeps "Run it yourself, today." over both ways. The desktop scene
@@ -2425,7 +2425,8 @@ on GitHub Pages: https://luminous-money.github.io/luminous-money/. All of it is 
   the 'Your bank, synced', 'Receipts, itemized' construct"): a verb phrase or the feature named
   plainly ("Live sync from your financial institutions", "Attach and itemize receipts", "Amazon
   integration", "In-app AI Assistant", "Full MCP server", "Rich drill-down reports", "Budgets
-  and Goals"), never a noun with a twist after a comma; Lu's line opens "A rich, integrated AI
+  and Goals", and Kael's yes to "Desktop app with phone pairing" and the tiles "Shared books"
+  and "Tags and HSA tracking"), never a noun with a twist after a comma; Lu's line opens "A rich, integrated AI
   assistant that knows your money." The skill's Voice says so. The reel's intro card and the page's `<title>` and
   `og:description` follow the same words, though the published video changes only when it's
   recorded again. **So does every headline elsewhere** (Kael, 2026-11-24): the login page's

@@ -182,12 +182,12 @@ function CodeBlock({ code }: { code: string }) {
 
 const MORE: [string, string][] = [
   ['Real double-entry', 'Beancount is the engine. Every book exports to a Beancount file, and a new book can start from one.'],
-  ['Many books, shared', 'Any number of books, each shareable to view, edit or manage. One bank connection serves the household book and a personal one.'],
+  ['Shared books', 'Any number of books, each shareable to view, edit or manage. One bank connection serves the household book and a personal one.'],
   ['Rules and history', 'Your rules, then what each payee went to before, then the AI: categorized split by split.'],
   ['Investments', 'Holdings with lots, cost basis and gains, prices every morning, and revalued assets like a house.'],
   ['Scheduled transactions', "Recurring bills staged as they come due, and merged with the bank's row whichever comes first."],
   ['Reconciliation', "Agree an account with its statement; bank-fed accounts reconcile themselves."],
-  ['Tags, and HSA spending', "Tag a receipt's one item, and reports count only what's tagged. HSA and FSA purchases tag themselves, and say when they need a receipt."],
+  ['Tags and HSA tracking', "Tag a receipt's one item, and reports count only what's tagged. HSA and FSA purchases tag themselves, and say when they need a receipt."],
   ['Migrate in', "From GnuCash with its history, or a chart of accounts from a CSV, with rules learned on the way."],
 ]
 

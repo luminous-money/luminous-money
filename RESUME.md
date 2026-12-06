@@ -32,9 +32,9 @@ release when done.
   your phone" and "Bring your own AI" kept. The capitals are Kael's ("AI Assistant", "Goals").
   The `update-marketing` skill's Voice now says titles say what the feature is, never a noun
   with a twist after a comma, and its fixed words list the titles; design.md's "The pitch" too.
-  Checked built at 1440 and 390 (the long ones wrap to two lines, nothing overflows). Not
-  renamed, not in Kael's list: "On your computer, and your phone", and the tiles "Many books,
-  shared" and "Tags, and HSA spending" (asked).
+  Checked built at 1440 and 390 (the long ones wrap to two lines, nothing overflows). Then,
+  Kael's yes to the three left: "Desktop app with phone pairing" (it was "On your computer,
+  and your phone"), and the tiles "Shared books" and "Tags and HSA tracking".
 - **The page is published** (`gh-pages` "The site, from 7cb3554", checked live), with the
   old video. **The video waits** (Kael: hold it until the reports question is settled): a
   recording was started and stopped part way; `site/public/luminous-money.mp4` is back to
