@@ -190,6 +190,37 @@ test("the breakdown covers a range of months, as a donut of the average or a bar
   await expect(breakdown.getByRole("img", { name: /\$42 this month/ })).toBeVisible();
 });
 
+test("the breakdown says it's loading while a change loads, keeping what it shows", async ({
+  page,
+}) => {
+  const { book } = await withHistory(page);
+  await page.goto(`/ui/books/${book}/reports?from=${monthOf(3)}&through=${monthOf(1)}`);
+  const breakdown = page.getByRole("region", { name: "Breakdown" });
+  const categories = breakdown.getByRole("list", { name: "Categories" });
+  await expect(categories).toContainText("$900");
+  const updating = breakdown.getByRole("status", { name: "Updating…" });
+  await expect(updating).toHaveCount(0);
+
+  // The next breakdown held back until let go: the last one stays, dimmed, under a spinner.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/reports/breakdown?*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await breakdown
+    .getByRole("radiogroup", { name: "Breakdown of" })
+    .getByRole("radio", { name: "Income" })
+    .click();
+  await expect(updating.first()).toBeVisible();
+  await expect(categories).toContainText("$900");
+  await expect(breakdown.locator(".updating.busy").first()).toHaveAttribute("aria-busy", "true");
+
+  release();
+  await expect(updating).toHaveCount(0);
+  await expect(breakdown).toContainText("Nothing");
+});
+
 test("the breakdown's months are picked as a start and an end, in any year", async ({ page }) => {
   const { book } = await withHistory(page);
   await page.goto(`/ui/books/${book}/reports`);

@@ -4,7 +4,30 @@ Where We Left Off
 _Updated 2026-12-05._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-05, afternoon): a brokerage sync's 500, when the dividends account has sub-accounts
+## Latest (2026-12-05, evening): the breakdown's loader; "Cash flow" or "Actual" asked back
+
+Kael: changing the breakdown's parameters showed no loader; then rename Outflows/Expenses to
+"Cash flow"/"Actual", with income read by it too (in Cash flow, only cashflow income), and
+release when done.
+
+- **The loader, built** (design.md, "A change to the breakdown says it's loading"): the chart
+  and its transactions stay on screen while a change of months, lens, side or level loads
+  (their placeholder data), dimmed, untappable and under a spinner: `Updating` in
+  `components/Loading.tsx`, `.updating` in styles.css.
+- **Tests:** browser m12, "the breakdown says it's loading while a change loads" (the next
+  breakdown held back by a route until let go). m12's 13 passed; `pnpm test` passed.
+- **Cash flow / Actual: not built, asked back** (M99's open question 5). Kael's Rec Tech
+  paycheck is one `Income:Kael-Contribution` split paying into checking, both 401(k)s, the
+  HSA's cash and the insurance premiums, so "only cashflow income splits" needs a rule for a
+  split that's partly in: net pay alone, under outflows' expenses (which count the premiums),
+  would put Cash flow's net short by the premiums every paycheck. Proposed: the income less
+  what it put into outside accounts. And whether Cash flow's expenses also leave out what an
+  outside account paid (a 401(k)'s fees, the 529's tuition), as the cash flow card does.
+- **Not released yet:** waiting on that answer, so the release carries both.
+
+**Next:** Kael's answer on Cash flow/Actual; build it; release (the loader rides along).
+
+## Before that (2026-12-05, afternoon): a brokerage sync's 500, when the dividends account has sub-accounts
 
 Kael's sync of a bank connection returned a 500 ("If it's a simple fix, just fix it and push a
 patch").

@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 /** What's still on its way: a spinner and a word, said to screen readers too. It fades in after
  * a moment, so what loads quickly never flashes it. `page`: a whole page's, centered in the
  * room it will take. */
@@ -7,5 +9,21 @@ export function Loading({ label = "Loading…", page = false }: { label?: string
       <span className="spinner" aria-hidden="true" />
       {label}
     </p>
+  );
+}
+
+/** What's shown while what replaces it loads (a chart kept on screen while its next months or
+ * level come): `busy`, it dims, can't be tapped, and has the spinner over it, after the same
+ * moment as Loading's. */
+export function Updating({ busy, children }: { busy: boolean; children: ReactNode }) {
+  return (
+    <div className={`updating${busy ? " busy" : ""}`} aria-busy={busy}>
+      {children}
+      {busy && (
+        <span className="updating-spinner" role="status" aria-label="Updating…">
+          <span className="spinner" aria-hidden="true" />
+        </span>
+      )}
+    </div>
   );
 }

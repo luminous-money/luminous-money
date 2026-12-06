@@ -1036,6 +1036,11 @@ same money in through another's, a day or so later. Both would sit in review, un
   as an account's ledger is, and a past range's list didn't match its chart): the journal from
   the range's last day (`date`), its rows on or after the first day kept, and no older page
   asked for once one reaches before it (the journal has no lower bound to ask with).
+- **A change to the breakdown says it's loading** (Kael, 2026-12-05: "there's no loader"): its
+  months, lens, side or level keep the chart and its transactions on screen while the next
+  arrive (the queries' placeholder data), dimmed, untappable and under a spinner
+  (`components/Loading.tsx`'s `Updating`), after the same quarter-second as every loader, so a
+  quick change doesn't flash it.
 - **What's kept out of budgets can be left out** (Kael, 2026-11-14): Reports count it by default
   (`budget: FALSE`, a once-in-decades roof, is still spending), which made a category's average
   look wrong beside its budget. "Leave out what's excluded from budgets" (`?budgeted=only`, with

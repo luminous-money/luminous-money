@@ -601,3 +601,5 @@ Smaller improvements picked up between milestones. Those still open are in
 - [x] **A brokerage's dividends account with sub-accounts asks for a choice** (Kael's sync,
       2026-12-05; design.md, beside "Dividends go to one income account per brokerage link"):
       a 422 saying where to choose, not a 500, and one link's problem doesn't stop the rest.
+- [x] **The breakdown says it's loading while a change loads** (Kael, 2026-12-05; design.md's
+      "A change to the breakdown says it's loading").

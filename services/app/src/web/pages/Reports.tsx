@@ -32,7 +32,7 @@ import {
   useTags,
 } from "../lib/queries.js";
 import { Info } from "../components/Info.js";
-import { Loading } from "../components/Loading.js";
+import { Loading, Updating } from "../components/Loading.js";
 import { MonthRange } from "../components/MonthRange.js";
 import { addMonths, lastDay, monthName, thisMonth, type MonthSpan } from "../lib/months.js";
 
@@ -452,26 +452,31 @@ function BreakdownCard({
       </div>
       {!d || !listed ? (
         <Pending error={report.error} height={420} />
-      ) : d.slices.length === 0 ? (
-        <p className="muted">Nothing {nothing}.</p>
-      ) : chart === "bars" ? (
-        <>
-          <p className="small muted">
-            <strong className="num">{formatAmount(listed.total, d.currency)}</strong> {over}
-          </p>
-          <BreakdownBarsChart
-            data={d}
-            theme={theme}
-            onSelect={drill}
-            {...(narrow ? { onMonth: narrow } : {})}
-          />
-          <BreakdownList data={listed} onSelect={drill} />
-        </>
       ) : (
-        <>
-          <BreakdownChart data={d} caption={caption} theme={theme} onSelect={drill} />
-          <BreakdownList data={listed} onSelect={drill} />
-        </>
+        // Kept on screen while a change of months, lens or level loads, and saying so.
+        <Updating busy={report.isPlaceholderData}>
+          {d.slices.length === 0 ? (
+            <p className="muted">Nothing {nothing}.</p>
+          ) : chart === "bars" ? (
+            <>
+              <p className="small muted">
+                <strong className="num">{formatAmount(listed.total, d.currency)}</strong> {over}
+              </p>
+              <BreakdownBarsChart
+                data={d}
+                theme={theme}
+                onSelect={drill}
+                {...(narrow ? { onMonth: narrow } : {})}
+              />
+              <BreakdownList data={listed} onSelect={drill} />
+            </>
+          ) : (
+            <>
+              <BreakdownChart data={d} caption={caption} theme={theme} onSelect={drill} />
+              <BreakdownList data={listed} onSelect={drill} />
+            </>
+          )}
+        </Updating>
       )}
       {d && !byFund && (
         <BreakdownTransactions
@@ -587,44 +592,52 @@ function BreakdownJournal({
           <p className="error small">{explain(pages.error)}</p>
         ) : !pages.data ? (
           <Loading />
-        ) : splits.length === 0 && !pages.hasNextPage ? (
-          <p className="muted small">None.</p>
         ) : (
-          <ol className="ledger journal" aria-label={`Transactions under ${name}`} ref={list}>
-            {splits.map(({ row, split, key }) => (
-              <li key={key} data-row={row.id}>
-                <button
-                  type="button"
-                  className={`ledger-row${row.flag === "!" || split.flag === "!" ? " unconfirmed" : ""}`}
-                  onClick={() => navigate(withBack(`/books/${book}/transactions/${row.id}`, here))}
-                >
-                  <span className="ledger-date">{row.date}</span>
-                  <span className="ledger-what">
-                    <span className="ledger-payee">
-                      {row.payee ?? row.narration ?? "(no description)"}
-                      <TagChips tags={split.tags ?? []} />
-                    </span>
-                    <span className="ledger-account muted">
-                      {split.account === of ? name : split.account.slice(of.length + 1)}
-                      {split.memo && ` · ${split.memo}`}
-                      {split.outflow_of && ` · paid into ${shortName(split.outflow_of)}`}
-                      {row.flag === "!" && " · unconfirmed"}
-                    </span>
-                  </span>
-                  <span className="ledger-numbers">
-                    <span className="amount">
-                      {split.amount
-                        ? formatMoney(
-                            side === "income" ? negate(split.amount.number) : split.amount.number,
-                            split.amount.currency
-                          )
-                        : "?"}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ol>
+          <Updating busy={pages.isPlaceholderData}>
+            {splits.length === 0 && !pages.hasNextPage ? (
+              <p className="muted small">None.</p>
+            ) : (
+              <ol className="ledger journal" aria-label={`Transactions under ${name}`} ref={list}>
+                {splits.map(({ row, split, key }) => (
+                  <li key={key} data-row={row.id}>
+                    <button
+                      type="button"
+                      className={`ledger-row${row.flag === "!" || split.flag === "!" ? " unconfirmed" : ""}`}
+                      onClick={() =>
+                        navigate(withBack(`/books/${book}/transactions/${row.id}`, here))
+                      }
+                    >
+                      <span className="ledger-date">{row.date}</span>
+                      <span className="ledger-what">
+                        <span className="ledger-payee">
+                          {row.payee ?? row.narration ?? "(no description)"}
+                          <TagChips tags={split.tags ?? []} />
+                        </span>
+                        <span className="ledger-account muted">
+                          {split.account === of ? name : split.account.slice(of.length + 1)}
+                          {split.memo && ` · ${split.memo}`}
+                          {split.outflow_of && ` · paid into ${shortName(split.outflow_of)}`}
+                          {row.flag === "!" && " · unconfirmed"}
+                        </span>
+                      </span>
+                      <span className="ledger-numbers">
+                        <span className="amount">
+                          {split.amount
+                            ? formatMoney(
+                                side === "income"
+                                  ? negate(split.amount.number)
+                                  : split.amount.number,
+                                split.amount.currency
+                              )
+                            : "?"}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Updating>
         )}
         <MoreBelow pages={pages} end={end} />
       </div>
