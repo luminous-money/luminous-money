@@ -35,12 +35,21 @@ release when done.
   Checked built at 1440 and 390 (the long ones wrap to two lines, nothing overflows). Not
   renamed, not in Kael's list: "On your computer, and your phone", and the tiles "Many books,
   shared" and "Tags, and HSA spending" (asked).
-- **Published:** the page first (the old video), then the video re-recorded with the new
-  titles (below, when done).
+- **The page is published** (`gh-pages` "The site, from 7cb3554", checked live), with the
+  old video. **The video waits** (Kael: hold it until the reports question is settled): a
+  recording was started and stopped part way; `site/public/luminous-money.mp4` is back to
+  the published one (same checksum), so a publish now can't take a half-made one. The reel
+  was looked at with the new titles (the longest wraps to three lines, fine).
 - **Not released yet:** waiting on that answer, so the release carries both.
 
-**Next:** Kael's answer on Cash flow/Actual (and the three titles left); build it; release (the
-loader rides along).
+- **Kael's answer on Cash flow/Actual:** Cash flow is a direct breakdown of the cash flow
+  card, where liquid cash came from and went, its totals matching the card's; Actual the plain
+  double-entry income and expenses. That and "the second solution" (income less what went to
+  outside accounts) don't agree on a paycheck's premiums, nor on what isn't income or expense
+  (asked back: M99's question 5).
+
+**Next:** settle that with Kael; build it; re-record the video (and the three titles left, if
+Kael renames them); release (the loader rides along).
 
 ## Before that (2026-12-05, afternoon): a brokerage sync's 500, when the dividends account has sub-accounts
 

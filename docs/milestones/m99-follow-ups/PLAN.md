@@ -41,7 +41,12 @@ M99: Follow-ups
    Asked back before building: a paycheck is one income split paying into checking, the
    401(k)s, the HSA and the insurance premiums together, so what part of it counts; and
    whether Cash flow's expenses should likewise leave out what an outside account paid (a
-   401(k)'s fees, the 529's tuition), or stay as outflows read them today.
+   401(k)'s fees, the 529's tuition), or stay as outflows read them today. **Kael's answer**
+   (2026-12-05): Cash flow is a direct breakdown of the cash flow card (where liquid cash came
+   from and went, its totals the card's); Actual is plain double-entry. Still open: matching the
+   card means a paycheck's premiums count on neither side (the card's In is net pay), the
+   card's moves to and from outside accounts (the 529, a 401(k) from checking, a loan
+   deposited) need slices of their own, and a refund is In.
 
 6. **Budgets and goals, for later** ([its plan](../.archived/budgets-and-goals/PLAN.md#open-questions)):
    goals' target dates; income filling goals by itself (percentages); dividends following the
