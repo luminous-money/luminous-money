@@ -27,7 +27,7 @@ export const SCENES: Scene[] = [
   },
   {
     id: 'simplefin',
-    title: 'Your bank, synced',
+    title: 'Live sync from your financial institutions',
     line: 'Bring your own SimpleFIN connection and banks, cards and brokerages sync every morning. Or import CSVs and skip it.',
     points: [
       "Banks, cards and brokerages through SimpleFIN Bridge",
@@ -38,7 +38,7 @@ export const SCENES: Scene[] = [
   },
   {
     id: 'receipts',
-    title: 'Receipts, itemized',
+    title: 'Attach and itemize receipts',
     line: "Snap a receipt and each item becomes its own split, matched to the bank's charge for it.",
     points: [
       "Photographed, uploaded or shared from Android; the AI reads it",
@@ -49,7 +49,7 @@ export const SCENES: Scene[] = [
   },
   {
     id: 'amazon',
-    title: 'Amazon, item by item',
+    title: 'Amazon integration',
     line: 'Amazon orders are read for you, and each charge is itemized: no more one-line mystery purchases.',
     points: [
       "The server signs in for you, its credentials sealed",
@@ -71,8 +71,8 @@ export const SCENES: Scene[] = [
   },
   {
     id: 'lu',
-    title: 'Lu, right in the app',
-    line: "A circle in the corner opens Lu beside whatever you're looking at. Ask about your money, or have it do the work: it acts as you, and says so.",
+    title: 'In-app AI Assistant',
+    line: 'A rich, integrated AI assistant that knows your money. Ask it anything, or have it do the work: it acts as you, and says so.',
     points: [
       "Sees the page you're on and what you've selected",
       "Answers with the app's own lists and budget bars",
@@ -82,7 +82,7 @@ export const SCENES: Scene[] = [
   },
   {
     id: 'claude',
-    title: 'Your books, in Claude',
+    title: 'Full MCP server',
     line: 'Connect Claude and ask about your money in plain words, or have it categorize, tag and enter for you. It works as you, once you allow it.',
     points: [
       "Claude on the web, its apps and Claude Code",
@@ -93,7 +93,7 @@ export const SCENES: Scene[] = [
   },
   {
     id: 'reports',
-    title: 'Follow the money down',
+    title: 'Rich drill-down reports',
     line: "Cash flow, spending against budget, net worth. Open any line to see what it's made of, all the way to the transactions.",
     points: [
       "This month's spending against the budget, with a projection",
@@ -104,7 +104,7 @@ export const SCENES: Scene[] = [
   },
   {
     id: 'funds',
-    title: 'Budgets, and money with a job',
+    title: 'Budgets and Goals',
     line: "Budgets refill every month for what you spend. Goals hold what you're saving for, and say how close each one is.",
     points: [
       "Budgets refilled each month; what's left rolls over or goes to a goal",
@@ -115,7 +115,7 @@ export const SCENES: Scene[] = [
   },
   {
     id: 'loans',
-    title: 'Managing loans, made easy',
+    title: 'Easily manage mortgages and loans',
     line: "A mortgage or a car loan, from its amortization table: what's owed, the next payment's parts, and what paying extra saves.",
     points: [
       "Declared from the lender's amortization table",

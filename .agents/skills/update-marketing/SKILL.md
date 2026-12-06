@@ -145,7 +145,11 @@ asks. When he does, change **every** place listed, then record it in design.md's
   (headline only); the login page's hero; the app's `index.html` description and `og:` tags;
   the manifest's description (`vite.config.ts`); the README's opening; and the repository's
   description (both sentences, headline first).
-- **The loans scene's title:** "Managing loans, made easy".
+- **The scenes' titles** (Kael, 2026-12-05): "Made for your phone", "Live sync from your
+  financial institutions", "Attach and itemize receipts", "Amazon integration", "Bring your own
+  AI", "In-app AI Assistant", "Full MCP server", "Rich drill-down reports", "Budgets and Goals",
+  "Easily manage mortgages and loans", with their capitals as Kael wrote them. Lu's line opens
+  with Kael's "A rich, integrated AI assistant that knows your money."
 - **The eyebrow:** "Free and open source · self-hosted". **The footer:** "Early, and in daily
   use. GPL-2.0-or-later." **The outro card:** "Run it yourself, today." over
   the two ways to run it (the desktop app; `bash luminous-money install` on a server) and the
@@ -161,9 +165,15 @@ asks. When he does, change **every** place listed, then record it in design.md's
 Plain, concrete and calm, the way the README and RESUME are written: say what it does for
 you, with no hype.
 
-- **Titles** are short, often a noun and a twist after a comma: "Your bank, synced",
-  "Receipts, itemized", "Amazon, item by item", "Your books, in Claude", "Run it anywhere".
-  Sentence case, with no period.
+- **Titles say what the feature is, outright** (Kael, 2026-12-05). Use a verb phrase for what
+  you do with it ("Attach and itemize receipts", "Easily manage mortgages and loans", "Bring
+  your own AI"), or the feature named plainly, with a word for its reach if it needs one ("Live
+  sync from your financial institutions", "Amazon integration", "Full MCP server", "Rich
+  drill-down reports", "Budgets and Goals"). **Never a noun with a twist after a comma**
+  ("Your bank, synced", "Receipts, itemized", "Amazon, item by item", "Your books, in Claude",
+  "Budgets, and money with a job"): Kael hates that construct. Don't use cute phrasing either
+  ("Follow the money down"). A visitor skimming the titles alone should know the feature list.
+  Mostly sentence case, with no period.
 - **Lines** are one or two sentences in the second person, about what happens rather than the
   technology. An optional part comes with its way out: "Or import CSVs and skip it.", "Or leave
   it out: everything else works without it."
@@ -172,6 +182,7 @@ you, with no hype.
   invoice attached".
 - **Punctuation:** colons and commas, never em dashes. No exclamation marks, and no "seamless",
   "powerful", "effortless", "AI-powered" or anything else a visitor would skip past. No emoji.
+  "Rich" and "Full" are Kael's, in titles where they say how much is there; don't spread them.
 - **Name real things by their names:** SimpleFIN Bridge, Anthropic, Claude, Beancount,
   GnuCash, Amazon, Docker. Don't claim what the product doesn't do. If a claim is doubtful,
   read the code or the RESUME.

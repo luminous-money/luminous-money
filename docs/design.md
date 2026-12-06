@@ -2401,7 +2401,7 @@ on GitHub Pages: https://luminous-money.github.io/luminous-money/. All of it is 
   published (`site/scripts/since-published.sh`, from the `gh-pages` commits' "The site, from
   <commit>"), how to regenerate and publish, the voice, and the words below that don't change.
   The page and the video are published separately, so each has its own baseline.
-- **The MCP server is its own scene** ("Your books, in Claude", 2026-11-24), not a point under
+- **The MCP server is its own scene** ("Full MCP server", 2026-11-24), not a point under
   Bring your own AI: that one is the app's AI on your API key, this one is Claude (your own
   subscription) working in the books as you. It's claude.ai in a browser on the wide design and
   the phone on the compact one, Claude's look kept neutral (no logo of theirs), our blue only on
@@ -2413,14 +2413,20 @@ on GitHub Pages: https://luminous-money.github.io/luminous-money/. All of it is 
   both share. The video's outro keeps "Run it yourself, today." over both ways. The desktop scene
   shows the phone on the relay's own page tapping Scan the code (a real way to pair), rather than
   a camera, so the phone is on screen from its first frame.
-- **Lu is its own scene** ("Lu, right in the app"), beside "Your books, in Claude": Lu is the app's
+- **Lu is its own scene** ("In-app AI Assistant"), beside "Full MCP server": Lu is the app's
   own assistant on the page you're on, Claude is your own subscription from outside. Lu opens
   over the page's right side, as the app does on a window under 64rem.
 - **The pitch, in Kael's words (2026-11-16):** "Household accounting for modern life." (the
   second line keeps the white-to-cyan glow), then "Double-entry accounting to manage your
   assets, expenses, goals, budgets and loans on mobile or desktop. Open source and
   self-hostable." (Kael added "Double-entry accounting to", 2026-11-24.) The loans scene is
-  "Managing loans, made easy". The reel's intro card and the page's `<title>` and
+  "Easily manage mortgages and loans" (Kael, 2026-12-05; it was "Managing loans, made easy").
+  **The scenes' titles say what the feature is** (Kael, 2026-12-05, every one renamed: "I hate
+  the 'Your bank, synced', 'Receipts, itemized' construct"): a verb phrase or the feature named
+  plainly ("Live sync from your financial institutions", "Attach and itemize receipts", "Amazon
+  integration", "In-app AI Assistant", "Full MCP server", "Rich drill-down reports", "Budgets
+  and Goals"), never a noun with a twist after a comma; Lu's line opens "A rich, integrated AI
+  assistant that knows your money." The skill's Voice says so. The reel's intro card and the page's `<title>` and
   `og:description` follow the same words, though the published video changes only when it's
   recorded again. **So does every headline elsewhere** (Kael, 2026-11-24): the login page's
   hero, the app's description (`index.html`, the manifest) and its link previews (`og:` tags,

@@ -4,7 +4,7 @@ Where We Left Off
 _Updated 2026-12-05._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-05, evening): the breakdown's loader; "Cash flow" or "Actual" asked back
+## Latest (2026-12-05, evening): the breakdown's loader; the site's titles; "Cash flow" or "Actual" asked back
 
 Kael: changing the breakdown's parameters showed no loader; then rename Outflows/Expenses to
 "Cash flow"/"Actual", with income read by it too (in Cash flow, only cashflow income), and
@@ -23,9 +23,24 @@ release when done.
   would put Cash flow's net short by the premiums every paycheck. Proposed: the income less
   what it put into outside accounts. And whether Cash flow's expenses also leave out what an
   outside account paid (a 401(k)'s fees, the 529's tuition), as the cash flow card does.
+- **The site's titles** (Kael: "I hate the 'Your bank, synced', 'Receipts, itemized'
+  construct"), in Kael's words (`site/src/scenes/index.ts`): "Live sync from your financial
+  institutions", "Attach and itemize receipts", "Amazon integration", "In-app AI Assistant"
+  (its line opening "A rich, integrated AI assistant that knows your money."; "Ask about your
+  money" after it became "Ask it anything", not to say money twice), "Full MCP server", "Rich
+  drill-down reports", "Budgets and Goals", "Easily manage mortgages and loans"; "Made for
+  your phone" and "Bring your own AI" kept. The capitals are Kael's ("AI Assistant", "Goals").
+  The `update-marketing` skill's Voice now says titles say what the feature is, never a noun
+  with a twist after a comma, and its fixed words list the titles; design.md's "The pitch" too.
+  Checked built at 1440 and 390 (the long ones wrap to two lines, nothing overflows). Not
+  renamed, not in Kael's list: "On your computer, and your phone", and the tiles "Many books,
+  shared" and "Tags, and HSA spending" (asked).
+- **Published:** the page first (the old video), then the video re-recorded with the new
+  titles (below, when done).
 - **Not released yet:** waiting on that answer, so the release carries both.
 
-**Next:** Kael's answer on Cash flow/Actual; build it; release (the loader rides along).
+**Next:** Kael's answer on Cash flow/Actual (and the three titles left); build it; release (the
+loader rides along).
 
 ## Before that (2026-12-05, afternoon): a brokerage sync's 500, when the dividends account has sub-accounts
 

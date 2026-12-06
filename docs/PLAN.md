@@ -603,3 +603,5 @@ Smaller improvements picked up between milestones. Those still open are in
       a 422 saying where to choose, not a 500, and one link's problem doesn't stop the rest.
 - [x] **The breakdown says it's loading while a change loads** (Kael, 2026-12-05; design.md's
       "A change to the breakdown says it's loading").
+- [x] **The site's titles say what each feature is** (Kael, 2026-12-05; design.md's "The
+      pitch"; the `update-marketing` skill's Voice).
