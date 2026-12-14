@@ -1,10 +1,57 @@
 Where We Left Off
 ==================================================================================================
 
-_Updated 2026-12-05._ Keep this current: every finalized change set updates it (see
+_Updated 2026-12-14._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-05, night): the breakdown as Cash flow or Actual; its loader; the site's titles
+## Latest (2026-12-14): goals aren't covered; overspending one is told
+
+Kael, looking at Special Home Maintenance and Repair on the live books: the goal holds FSELX
+(and NVDA), not dollars; $1,434 of basement work from Shared Checking, named to it, took it to
+−$1,434 in dollars, and Unallocated covered that, so the goal looked untouched and the spending
+landed in Unallocated. His calls (design.md, "Goals aren't covered; a goal worth less than
+nothing is overspent"): by kind, not a setting; the dollar shortfall quiet; only the goal worth
+less than nothing is loud, as a notification per transaction (even when already below zero),
+never the review queue and never from prices moving (a goal in shares could flap across zero);
+red on the fund's page and home's starred goals (both already red when a value is negative).
+The $14,077.60 Exteriors charge (2026-10-13, before the goal was created 2026-11-03) stays
+covered: "spending from this goal from before we started tracking it… saved up for it first".
+
+- **The ledger** (`fundbook.py`): `covered(book, fund, day)` (a budget, or a goal before its
+  declaration's date) decides covers; the Timeline records `overspends` (a day a goal owning no
+  accounts ends below zero in something it holds, with what only took from it that day:
+  spending, a move out, not a sale inside it, each with what the goal held right after it).
+  `funds.overspent` values them at that day's prices and keeps each that left the goal worth
+  less than nothing while it still was at the day's end (the first browser run flagged a
+  same-day earlier spend that left it at $5,000: judging only the day's end was wrong); `GET /funds/overspent?since=` (`Overspent`:
+  the fund, the day, the transaction or move, what it took, the value). The client regenerated.
+- **The app:** an `overspent` notification ("Repairs is overspent", "Roofer took $5,500.00 from
+  it and left it at −$500.00 on Nov 24…"), dismissable, 45 days as covers, muted goals' left out;
+  Notifications' Move money in… (from Unallocated, the amount that brings it to zero), See the
+  goal, and open what spent it. A goal's negative cash row on its page isn't red any more (a
+  share's still is).
+- **MCP:** `read_overspent`; the funds and review skills say covers are budgets' and what
+  overspending is.
+- **On Kael's books, nothing to write:** covers are worked out on reading, so once Emmer has
+  the release the $1,434 cover is gone and the goal reads $1,434 less (about $7,380 at the 12/13
+  prices); the 10/13 cover stays. No overspend there (it's worth ~$8,700 less $1,434 on 11/19).
+- **Tests:** `test_goal_overspending.py` (Kael's case: quiet below zero in dollars, before
+  creation covered, budgets still covered, each spend overspending it said, prices alone never,
+  a move in the same day takes it back, a move out, HTTP); the notification's in
+  `notifications.test.ts`; browser funds-b, "a goal in shares spends its dollars quietly;
+  overspent, it's red and told in Notifications". Existing tests' goals are created today with
+  spending dated before, so their covers stand (as spent before creation; two comments say so).
+  `pnpm test` passed. `pnpm e2e`: API passed, browser 168 of 169, the one failing the known
+  "going to a date" flake (its book has no funds), passing alone with all of funds-b.
+
+- **Covers stay computed** (Kael asked whether to store them as deletable transactions; design.md,
+  "Covers stay worked out, never written"): no, overrides (moves) are the control; a "leave it
+  below zero" budget setting is the way if ever wanted. Kael: no specific case, content.
+
+**Next:** `v1.25.0` (this change); Kael checks Special Home Maintenance and Repair once Emmer has
+it.
+
+## Before that (2026-12-05, night): the breakdown as Cash flow or Actual; its loader; the site's titles
 
 Kael: changing the breakdown's parameters showed no loader; rename Outflows/Expenses to "Cash
 flow"/"Actual", income read by it too; the site's titles in Kael's words (and the marketing
