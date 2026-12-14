@@ -2,7 +2,8 @@
  * Shares in goals (Funds B, kept by Budgets and goals). Move money with two amounts (one typed in
  * dollars) and the holdings it leaves; a review card's From fund and To fund on a trade; a sale
  * that needs a fund, from the bell through Notifications to review (the only fund that could
- * have sold, suggested); and an IRA joining Retirement, previewed in the account editor.
+ * have sold, suggested); an IRA joining Retirement, previewed in the account editor; and a goal
+ * held in shares spending dollars (quiet), then overspent (red, and told in Notifications).
  */
 import { expect, type Page } from "@playwright/test";
 
@@ -181,4 +182,62 @@ test("an IRA joins Retirement from its editor, said before it's saved", async ({
   await page.goto(`/ui/books/${book}/funds/Retirement`);
   await expect(page.getByRole("region", { name: "Accounts" })).toContainText(IRA);
   await expect(page.getByRole("table", { name: "Holdings" })).toContainText("20 FXAIX");
+});
+
+test("a goal in shares spends its dollars quietly; overspent, it's red and told in Notifications", async ({
+  page,
+}) => {
+  const { session, book, move } = await sharesBook(page, ["Repairs"]);
+  const path = { book_id: book };
+  await move("Repairs", "20", "VTI"); // $6,000 at $300
+  await session.ledger.POST("/api/ledger/v1/books/{book_id}/accounts", {
+    params: { path },
+    body: { name: "Expenses:Home:Repairs", kind: "leaf" },
+  });
+  // The ledger's day (UTC): after the goal was made, so it isn't covered as saved for first.
+  const today = new Date().toISOString().slice(0, 10);
+  const spend = (number: string, payee: string) =>
+    session.ledger.POST("/api/ledger/v1/books/{book_id}/transactions", {
+      params: { path },
+      body: {
+        date: today,
+        flag: "*",
+        payee,
+        narration: "",
+        postings: [
+          { account: CASH, units: amount(`-${number}`) },
+          { account: "Expenses:Home:Repairs", fund: "Repairs" },
+        ],
+      },
+    });
+
+  await spend("1000.00", "Plumber");
+  await page.goto(`/ui/books/${book}/funds/Repairs`);
+  const balance = page.getByRole("region", { name: "Balance" });
+  await expect(balance.locator(".balance")).toHaveText("$5,000.00");
+  await expect(balance.locator(".balance")).not.toHaveClass(/negative/);
+  const cash = page
+    .getByRole("table", { name: "Holdings" })
+    .getByRole("cell", { name: "Cash −$1,000.00" });
+  await expect(cash).toBeVisible();
+  await expect(cash).not.toHaveClass(/negative/);
+  await page.goto(`/ui/books/${book}/notifications`);
+  await expect(page.getByText("Nothing needs you right now.")).toBeVisible();
+
+  await spend("5500.00", "Roofer");
+  await page.goto(`/ui/books/${book}/funds/Repairs`);
+  await expect(balance.locator(".balance")).toHaveText("−$500.00");
+  await expect(balance.locator(".balance")).toHaveClass(/negative/);
+  await page.goto(`/ui/books/${book}/notifications`);
+  // Only the Roofer: the Plumber's spend, the same day, left it at $5,000.
+  const notice = page.getByRole("listitem").filter({ hasText: "Repairs is overspent" });
+  await expect(notice).toHaveCount(1);
+  await expect(notice).toContainText("Roofer took $5,500.00 from it and left it at −$500.00");
+  await notice.getByRole("button", { name: "Move money in…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Move money" });
+  await expect(dialog.getByRole("combobox", { name: "From" })).toHaveValue("Unallocated");
+  await expect(dialog.getByRole("combobox", { name: "To" })).toHaveValue("Repairs");
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Nothing needs you right now.")).toBeVisible();
 });

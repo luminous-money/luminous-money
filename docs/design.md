@@ -1708,9 +1708,10 @@ below as the record of what came before. Kael's calls, with their reasons:
   real record: the lenses only label a draw as spent or moved, so fund balances are the same
   under Outflows and Expenses.
 - **Refills, covers and leftovers are computed too:** a budget takes its amount from Unallocated
-  on each period's first day; spending past zero is covered by Unallocated that day (you're told,
-  and a move from another fund takes its place); what's left at a period's end stays or goes
-  (Unallocated by default). Only Unallocated goes below zero, so the paycheck brings it back.
+  on each period's first day; spending past zero in a budget is covered by Unallocated that day
+  (you're told, and a move from another fund takes its place); what's left at a period's end
+  stays or goes (Unallocated by default). Unallocated goes below zero, and the paycheck brings it
+  back; a goal's dollars can too (below, "Goals aren't covered").
   **A period's end, chosen** (Kael, 2026-12-05): what's left goes to a fund (Unallocated by
   default: the auto-save, into a goal, is choosing one) or rolls over; rolling over, each
   period's refill is the whole amount, or only what **tops it up** to the amount (nothing when
@@ -1723,6 +1724,36 @@ below as the record of what came before. Kael's calls, with their reasons:
 - **The monthly total stays Fava's `custom "budget"` on `Expenses`**, and **Other** is it less
   the budgets, measured as what Unallocated paid for. Home's bar is everything but what goals
   paid for, against it.
+- **Goals aren't covered; a goal worth less than nothing is overspent** (Kael, 2026-12-14).
+  A goal saved in shares paying for a repair from checking went below zero in dollars, and
+  Unallocated covered it: the goal looked untouched and the spending landed in the slush fund,
+  where nobody looks. That's right for a budget (Groceries over is Unallocated's to absorb) and
+  wrong for a goal, whose balance is what's left of savings. "Never overspend a fund" held, but
+  covering didn't prevent overspending: it moved it out of sight. So, by kind (no per-fund
+  setting): only budgets are covered. A goal's dollars go below zero while what else it holds is
+  worth more, and its value is what it holds less that; that's frequent and benign, so it's
+  quiet (the cash row on its page isn't red). **Overspending** is a transaction or move leaving
+  a goal (owning no accounts) worth less than nothing at that day's prices, while it still is at
+  the day's end: each overspent it, even when it was below zero already (a spend earlier that day
+  that left it above zero didn't), and each is a notification (dismissable, 45 days, muted goals' not), with Move money in… (from Unallocated,
+  for what brings it back to zero). Kael ruled out the review queue and anything said as prices
+  move: a goal whose shares fall can flap across zero, so prices alone never notify; its value
+  is red on its page, the Goals page and home while it's below zero. A move in that day brings
+  it back, as a move replaces a cover. Only what purely took from it counts (spending, a move
+  out; not a sale inside it). **What a goal spent before it was created is still covered**
+  (Kael: a roof paid before he started tracking repairs was saved for first, which is what
+  Unallocated's cover says); what it spends after isn't (his $1,434 of basement work, which no
+  longer comes out of Unallocated).
+- **Covers stay worked out, never written** (Kael asked, 2026-12-14, whether they should be
+  transactions to delete, for more control; content with this). A cover depends on the day's
+  spending, refills, moves, the budget's amount and belonging, all of which change after the fact
+  (late bank feeds, confirming, re-dating, recategorizing, a rule re-applied), so a stored one
+  would go stale and need rewriting on every edit, and a deleted one would need a meaning (never
+  cover that day, whatever it comes to?). Refills and leftovers are the same kind of entry. The
+  control is overrides, which are records: a move that day takes a cover's place (Take it from…),
+  and deleting the move brings the cover back. The cost: a rule changed, as here, changes past
+  covers on upgrade. If a budget should ever run below zero instead, that's a policy beside its
+  period's end ("cover from Unallocated / leave it below zero"), not deletable covers.
 - **What goals pay for is off the bar and the budgets, and only that:** `budget: FALSE` goes.
   A roof paid from its goal is still an expense everywhere else; Reports' "Leave out what goals
   paid for" leaves it out there too.

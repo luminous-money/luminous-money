@@ -1,4 +1,5 @@
-/** Funds: budgets and goals, moves between them, accounts belonging to them, and covers. */
+/** Funds: budgets and goals, moves between them, accounts belonging to them, covers and
+ * overspending. */
 import { BOOK, UPDATED_AT, bool, date, ledgerSchema, str } from "../schemas.js";
 import { seg, without, type Tool } from "../tool.js";
 
@@ -32,12 +33,25 @@ export const fundTools: Tool[] = [
     name: "read_covers",
     domain: "funds",
     description:
-      "What Unallocated put into funds that spending took below zero, oldest first. A move from " +
-      "another fund on that day takes a cover's place.",
+      "What Unallocated put into budgets that spending took below zero (and goals, for what " +
+      "they spent before they were created), oldest first. A move from another fund on that " +
+      "day takes a cover's place.",
     input: { book: BOOK, since: date("Only those on or after this day.") },
     required: ["book"],
     run: (ctx, { book, since }) =>
       ctx.ledger.get(`${funds(book)}/covers`, { since: since as string | undefined }),
+  },
+  {
+    name: "read_overspent",
+    domain: "funds",
+    description:
+      "What left a goal worth less than nothing, while it still was at that day's end (at that " +
+      "day's prices), oldest first: each transaction or move out, with what it took and what it " +
+      "left the goal worth. A move in that day brings it back.",
+    input: { book: BOOK, since: date("Only those on or after this day.") },
+    required: ["book"],
+    run: (ctx, { book, since }) =>
+      ctx.ledger.get(`${funds(book)}/overspent`, { since: since as string | undefined }),
   },
   {
     name: "read_short_transactions",

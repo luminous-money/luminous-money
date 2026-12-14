@@ -206,7 +206,15 @@ export function FundPage({ book, name }: { book: string; name: string }) {
                 <tbody>
                   {fund.holdings.map((h) => (
                     <tr key={h.amount.currency}>
-                      <td className={isNegative(h.amount.number) ? "negative" : undefined}>
+                      {/* A goal's cash below zero while its shares are worth more is quiet
+                          (2026-12-14): only a share below zero, or the balance, is red. */}
+                      <td
+                        className={
+                          isNegative(h.amount.number) && !isMoney(h.amount.currency)
+                            ? "negative"
+                            : undefined
+                        }
+                      >
                         {isMoney(h.amount.currency) && h.amount.currency === fund.value.currency
                           ? `Cash ${money(h.amount)}`
                           : money(h.amount)}
@@ -518,7 +526,8 @@ function FundSettings({
             Muted{" "}
             <span className="muted small">
               It works, but is kept out of the way: at the foot of its page, last in pickers, no
-              notifications when it&apos;s covered, one &ldquo;Muted&rdquo; slice in Reports.
+              notifications when it&apos;s covered or overspent, one &ldquo;Muted&rdquo; slice in
+              Reports.
             </span>
           </span>
         </label>

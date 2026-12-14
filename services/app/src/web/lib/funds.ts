@@ -107,7 +107,8 @@ export function holdingsOf(listing: Listing): Holdings {
 /**
  * Funds this transaction would take below zero in a share: each fund's holding of each share it
  * takes from, less what the transaction did as saved, plus what it does now. Money is left out:
- * a fund below zero in money is covered by Unallocated.
+ * a budget below zero in money is covered by Unallocated, and a goal's money may go below zero
+ * (overspending it is only when it's worth less than nothing, and isn't refused).
  */
 export function shortOf(
   now: ReturnType<typeof effects>,

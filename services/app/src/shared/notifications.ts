@@ -7,16 +7,18 @@
  * wants, say) can be dismissed, by each person for themselves: the accounts it's about say so on
  * their pages, and Bank connections on its connection, until it's fixed. So can a new bank
  * account on a connection shared with all its accounts, until it's linked. And so can a cover
- * (Budgets and goals): Unallocated topping up a fund spending took below zero, which goes once a
- * move from another fund takes its place.
+ * (Budgets and goals): Unallocated topping up a budget spending took below zero, which goes once a
+ * move from another fund takes its place; and an overspend (2026-12-14): a transaction or move
+ * that left a goal worth less than nothing (at that day's prices) while it still was at the day's
+ * end, which goes once a move in that day brings it back. Prices alone never make one.
  */
 export type Notification = {
   /** Stable while it lasts: the kind and what it's about. */
   id: string;
   /** A sale needing a fund (Funds B), a shop's login needing a person (Amazon orders), a bank
    * feed's problem, a new bank account to link (shared connections), or a cover (Budgets and
-   * goals). */
-  kind: "needs-fund" | "shop-login" | "bank-feed" | "bank-account" | "cover";
+   * goals), or an overspent goal. */
+  kind: "needs-fund" | "shop-login" | "bank-feed" | "bank-account" | "cover" | "overspent";
   /** When it was added (ISO 8601): the queue's order. */
   added: string;
   /** Whether it can be dismissed; if not, it goes once it's fixed. */
@@ -36,4 +38,7 @@ export type Notification = {
   /** A cover's fund and what Unallocated put in (on `date`): Take it from… moves it from
    * another fund. */
   cover?: { fund: string; amount: { number: string; currency: string } };
+  /** An overspent goal, and what brings it back to zero (on `date`): Move money in… moves it
+   * from another fund. */
+  overspent?: { fund: string; short: { number: string; currency: string } };
 };

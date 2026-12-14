@@ -1665,7 +1665,7 @@
         "type": "object"
       },
       "Cover": {
-        "description": "Unallocated putting into a fund what spending took it below zero by, at that day's end.",
+        "description": "Unallocated putting into a budget what spending took it below zero by, at that day's end\n(or into a goal, for what it spent before it was created).",
         "properties": {
           "amount": {
             "$ref": "#/components/schemas/Amount"
@@ -3857,6 +3857,98 @@
           "units"
         ],
         "title": "OpeningHolding",
+        "type": "object"
+      },
+      "Overspent": {
+        "description": "Something that left a goal worth less than nothing, while it still was at that day's end\n(at that day's prices): a transaction, or a move out of it. A goal's dollars going below zero\nwhile it holds more in shares isn't overspending; nor is its value falling with prices.",
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "fund": {
+            "title": "Fund",
+            "type": "string"
+          },
+          "move_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Or the move out of it.",
+            "title": "Move Id"
+          },
+          "narration": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Narration"
+          },
+          "payee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee"
+          },
+          "takes": {
+            "description": "What it took from the goal.",
+            "items": {
+              "$ref": "#/components/schemas/Amount"
+            },
+            "title": "Takes",
+            "type": "array"
+          },
+          "to_fund": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where a move took it.",
+            "title": "To Fund"
+          },
+          "transaction_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The transaction that took from it.",
+            "title": "Transaction Id"
+          },
+          "value": {
+            "$ref": "#/components/schemas/Amount",
+            "description": "What it left the goal worth, below zero."
+          }
+        },
+        "required": [
+          "fund",
+          "date",
+          "takes",
+          "value"
+        ],
+        "title": "Overspent",
         "type": "object"
       },
       "PooledAccount": {
@@ -8635,7 +8727,7 @@
     },
     "/api/ledger/v1/books/{book_id}/funds/covers": {
       "get": {
-        "description": "What Unallocated put into funds that spending took below zero, oldest first: what\nNotifications says, so a move from another fund can take its place.",
+        "description": "What Unallocated put into budgets that spending took below zero (and goals, for what\nthey spent before they were created), oldest first: what Notifications says, so a move\nfrom another fund can take its place.",
         "operationId": "fund_covers_api_ledger_v1_books__book_id__funds_covers_get",
         "parameters": [
           {
@@ -8694,6 +8786,69 @@
           }
         },
         "summary": "Fund Covers"
+      }
+    },
+    "/api/ledger/v1/books/{book_id}/funds/overspent": {
+      "get": {
+        "description": "What left a goal worth less than nothing, while it still was at that day's end (at\nthat day's prices), oldest first: each transaction or move out. What Notifications says.",
+        "operationId": "fund_overspent_api_ledger_v1_books__book_id__funds_overspent_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "book_id",
+            "required": true,
+            "schema": {
+              "title": "Book Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only those on or after this day.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only those on or after this day.",
+              "title": "Since"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Overspent"
+                  },
+                  "title": "Response Fund Overspent Api Ledger V1 Books  Book Id  Funds Overspent Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fund Overspent"
       }
     },
     "/api/ledger/v1/books/{book_id}/funds/short": {

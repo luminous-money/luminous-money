@@ -2,7 +2,8 @@
  * Notifications (Funds B): what needs attention in the book, in the order it was added, oldest
  * first. Each says what happened, when, and what to do, and opens what needs fixing. Some can be
  * dismissed (a bank feed's problem, which its accounts' pages and Bank connections go on saying;
- * Unallocated covering a fund, which Take it from… replaces with a move from another fund);
+ * Unallocated covering a budget, which Take it from… replaces with a move from another fund; a
+ * goal overspent, which Move money in… brings back);
  * others go once what's wrong is fixed (a sale that needs a fund, a shop's login).
  */
 import type { Notification } from "../../shared/notifications.js";
@@ -32,7 +33,7 @@ export function NotificationsPage({ book }: { book: string }) {
   const [replacing, setReplacing] = useState<Notification | null>(null);
   const listing = useFunds(
     book,
-    items.some((n) => n.kind === "cover")
+    items.some((n) => n.kind === "cover" || n.kind === "overspent")
   ).data;
   return (
     <main>
@@ -69,6 +70,31 @@ export function NotificationsPage({ book }: { book: string }) {
                   >
                     See {n.cover.fund}
                   </Link>
+                </p>
+              ) : n.kind === "overspent" && n.overspent ? (
+                <p className="small">
+                  <button type="button" disabled={!listing} onClick={() => setReplacing(n)}>
+                    Move money in…
+                  </button>{" "}
+                  <Link
+                    href={withBack(
+                      `/books/${book}/funds/${encodeURIComponent(n.overspent.fund)}`,
+                      here
+                    )}
+                  >
+                    See {n.overspent.fund}
+                  </Link>
+                  {n.transaction_id && (
+                    <>
+                      {" "}
+                      <span className="muted">or</span>{" "}
+                      <Link
+                        href={withBack(`/books/${book}/transactions/${n.transaction_id}`, here)}
+                      >
+                        open what spent it
+                      </Link>
+                    </>
+                  )}
                 </p>
               ) : n.kind === "bank-feed" ? (
                 <BankFeedLinks book={book} here={here} notification={n} />
@@ -124,6 +150,19 @@ export function NotificationsPage({ book }: { book: string }) {
             amount: replacing.cover.amount,
             date: replacing.date,
             note: `In place of Unallocated's cover`,
+          }}
+          onClose={() => setReplacing(null)}
+        />
+      )}
+      {replacing?.overspent && (
+        <MoveMoneyDialog
+          book={book}
+          start={{
+            // From Unallocated unless another fund is picked: the dialog's own default.
+            to: replacing.overspent.fund,
+            amount: replacing.overspent.short,
+            date: replacing.date,
+            note: `${replacing.overspent.fund} was overspent`,
           }}
           onClose={() => setReplacing(null)}
         />

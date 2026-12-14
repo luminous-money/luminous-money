@@ -1140,11 +1140,28 @@ class ShortTransaction(Api):
 
 
 class Cover(Api):
-    """Unallocated putting into a fund what spending took it below zero by, at that day's end."""
+    """Unallocated putting into a budget what spending took it below zero by, at that day's end
+    (or into a goal, for what it spent before it was created)."""
 
     fund: str
     date: datetime.date
     amount: Amount
+
+
+class Overspent(Api):
+    """Something that left a goal worth less than nothing, while it still was at that day's end
+    (at that day's prices): a transaction, or a move out of it. A goal's dollars going below zero
+    while it holds more in shares isn't overspending; nor is its value falling with prices."""
+
+    fund: str
+    date: datetime.date
+    transaction_id: str | None = Field(None, description="The transaction that took from it.")
+    move_id: str | None = Field(None, description="Or the move out of it.")
+    payee: str | None = None
+    narration: str | None = None
+    to_fund: str | None = Field(None, description="Where a move took it.")
+    takes: list[Amount] = Field(description="What it took from the goal.")
+    value: Amount = Field(description="What it left the goal worth, below zero.")
 
 
 class FundMovePatch(Strict):

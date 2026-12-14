@@ -766,10 +766,32 @@ export interface paths {
     };
     /**
      * Fund Covers
-     * @description What Unallocated put into funds that spending took below zero, oldest first: what
-     *     Notifications says, so a move from another fund can take its place.
+     * @description What Unallocated put into budgets that spending took below zero (and goals, for what
+     *     they spent before they were created), oldest first: what Notifications says, so a move
+     *     from another fund can take its place.
      */
     get: operations["fund_covers_api_ledger_v1_books__book_id__funds_covers_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/ledger/v1/books/{book_id}/funds/overspent": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Fund Overspent
+     * @description What left a goal worth less than nothing, while it still was at that day's end (at
+     *     that day's prices), oldest first: each transaction or move out. What Notifications says.
+     */
+    get: operations["fund_overspent_api_ledger_v1_books__book_id__funds_overspent_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1967,7 +1989,8 @@ export interface components {
     };
     /**
      * Cover
-     * @description Unallocated putting into a fund what spending took it below zero by, at that day's end.
+     * @description Unallocated putting into a budget what spending took it below zero by, at that day's end
+     *     (or into a goal, for what it spent before it was created).
      */
     Cover: {
       amount: components["schemas"]["Amount"];
@@ -2906,6 +2929,47 @@ export interface components {
       cost?: string | null;
       /** Units */
       units: string;
+    };
+    /**
+     * Overspent
+     * @description Something that left a goal worth less than nothing, while it still was at that day's end
+     *     (at that day's prices): a transaction, or a move out of it. A goal's dollars going below zero
+     *     while it holds more in shares isn't overspending; nor is its value falling with prices.
+     */
+    Overspent: {
+      /**
+       * Date
+       * Format: date
+       */
+      date: string;
+      /** Fund */
+      fund: string;
+      /**
+       * Move Id
+       * @description Or the move out of it.
+       */
+      move_id?: string | null;
+      /** Narration */
+      narration?: string | null;
+      /** Payee */
+      payee?: string | null;
+      /**
+       * Takes
+       * @description What it took from the goal.
+       */
+      takes: components["schemas"]["Amount"][];
+      /**
+       * To Fund
+       * @description Where a move took it.
+       */
+      to_fund?: string | null;
+      /**
+       * Transaction Id
+       * @description The transaction that took from it.
+       */
+      transaction_id?: string | null;
+      /** @description What it left the goal worth, below zero. */
+      value: components["schemas"]["Amount"];
     };
     /**
      * PooledAccount
@@ -5598,6 +5662,40 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Cover"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  fund_overspent_api_ledger_v1_books__book_id__funds_overspent_get: {
+    parameters: {
+      query?: {
+        /** @description Only those on or after this day. */
+        since?: string | null;
+      };
+      header?: never;
+      path: {
+        book_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Overspent"][];
         };
       };
       /** @description Validation Error */

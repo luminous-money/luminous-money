@@ -17,6 +17,7 @@ import { splitHas, tagsOf } from "../shared/tags.js";
 import {
   LedgerError,
   type Cover,
+  type Overspent,
   type FundAccount,
   type FundAccountIn,
   type FundIn,
@@ -430,6 +431,8 @@ export class FakeLedger implements LedgerPort {
   links: (FundLink & { id?: string })[] = [];
   /** What `/funds/covers` answers: set by tests. */
   coverList: Cover[] = [];
+  /** What `/funds/overspent` answers: set by tests. */
+  overspentList: Overspent[] = [];
 
   async funds(_book: string): Promise<Funds> {
     const zero = { number: "0.00", currency: "USD" };
@@ -467,6 +470,10 @@ export class FakeLedger implements LedgerPort {
 
   async covers(_book: string, since?: string): Promise<Cover[]> {
     return this.coverList.filter((c) => !since || c.date >= since);
+  }
+
+  async overspent(_book: string, since?: string): Promise<Overspent[]> {
+    return this.overspentList.filter((o) => !since || o.date >= since);
   }
 
   async createFund(_book: string, fund: FundIn): Promise<Fund> {

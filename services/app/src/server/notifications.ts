@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 
 import { formatMoney } from "../shared/decimal.js";
-import type { Cover, LedgerPort, ShortTransaction } from "./ledger.js";
+import type { Cover, LedgerPort, Overspent, ShortTransaction } from "./ledger.js";
 import { concerns, explainError, isNotice } from "./simplefin/client.js";
 import { errorsIn, type SimplefinStore } from "./simplefin/store.js";
 import type { Notification } from "../shared/notifications.js";
@@ -32,8 +32,8 @@ export function needsFund(t: ShortTransaction): Notification {
   };
 }
 
-/** How long a cover stays in the queue (Budgets and goals' call 2): older ones are in the
- * fund's history only. */
+/** How long a cover (or an overspend) stays in the queue (Budgets and goals' call 2): older ones
+ * are in the fund's history only. */
 export const COVER_DAYS = 45;
 
 const dayWords = (date: string) =>
@@ -59,8 +59,33 @@ export function covered(c: Cover): Notification {
   };
 }
 
-/** The book's queue, oldest first: what came in short of a share, and covers of the last
- * `COVER_DAYS` days but those of muted funds. */
+/** Something that left a goal worth less than nothing, as the queue words it: one for each,
+ * though the goal was below zero already. A move in that day brings it back (Move money in…), and
+ * it goes. */
+export function overspent(o: Overspent): Notification {
+  const takes = o.takes.map((a) => formatMoney(a.number, a.currency)).join(" and ");
+  const left = formatMoney(o.value.number, o.value.currency);
+  const what = o.move_id
+    ? `Moving ${takes} to ${o.to_fund ?? "another fund"}`
+    : `${o.payee || o.narration || "A transaction"} took ${takes} from it and`;
+  return {
+    id: `overspent:${o.fund}:${o.transaction_id ?? o.move_id}`,
+    kind: "overspent",
+    added: `${o.date}T23:59:59Z`,
+    dismissable: true,
+    title: `${o.fund} is overspent`,
+    detail: `${what} left it at ${left} on ${dayWords(o.date)}. Move money in from another fund, or dismiss this to leave it.`,
+    ...(o.transaction_id ? { transaction_id: o.transaction_id } : {}),
+    date: o.date,
+    overspent: {
+      fund: o.fund,
+      short: { number: o.value.number.replace(/^-/, ""), currency: o.value.currency },
+    },
+  };
+}
+
+/** The book's queue, oldest first: what came in short of a share, and covers and overspends of
+ * the last `COVER_DAYS` days but those of muted funds. */
 export async function notifications(
   ledger: LedgerPort,
   book: string,
@@ -69,13 +94,18 @@ export async function notifications(
   const since = new Date(Date.parse(`${today}T00:00:00Z`) - COVER_DAYS * 864e5)
     .toISOString()
     .slice(0, 10);
-  const [short, covers, listing] = await Promise.all([
+  const [short, covers, overspends, listing] = await Promise.all([
     ledger.shortTransactions(book),
     ledger.covers(book, since),
+    ledger.overspent(book, since),
     ledger.funds(book),
   ]);
   const muted = new Set(listing.funds.filter((f) => f.muted).map((f) => f.name));
-  const found = [...short.map(needsFund), ...covers.filter((c) => !muted.has(c.fund)).map(covered)];
+  const found = [
+    ...short.map(needsFund),
+    ...covers.filter((c) => !muted.has(c.fund)).map(covered),
+    ...overspends.filter((o) => !muted.has(o.fund)).map(overspent),
+  ];
   return found.sort((a, b) => a.added.localeCompare(b.added));
 }
 

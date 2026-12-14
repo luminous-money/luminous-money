@@ -32,8 +32,9 @@ in review until it's confirmed (`*`). Review is where it gets its category and i
   changing one, the answer says how many staged transactions it covers: offer
   `write_apply_rule`.
 - **Notifications** (`read_notifications`): what needs attention, like a sale no fund was named
-  for, Unallocated covering a fund spending took below zero (a move from another fund replaces
-  it), or a bank connection to sign in to again.
+  for, Unallocated covering a budget spending took below zero (a move from another fund replaces
+  it), a goal overspent (worth less than nothing after something took from it; a move in brings
+  it back), or a bank connection to sign in to again.
 
 Don't confirm what the user hasn't seen unless they asked you to; when unsure of a category,
 say what you'd choose and why.

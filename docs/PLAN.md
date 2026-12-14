@@ -607,3 +607,8 @@ Smaller improvements picked up between milestones. Those still open are in
       pitch"; the `update-marketing` skill's Voice).
 - [x] **The breakdown as Cash flow or Actual** (Kael, 2026-12-05; design.md's "The breakdown as
       Cash flow or Actual"): the cash flow card's In and Out by category, or the books as booked.
+- [x] **Goals aren't covered; overspending one is told** (Kael, 2026-12-14; design.md's "Goals
+      aren't covered; a goal worth less than nothing is overspent"): only budgets are covered by
+      Unallocated (and goals for what they spent before they were created); a goal's dollars go
+      below zero quietly while its shares are worth more; a transaction or move leaving it worth
+      less than nothing that day is a notification, with Move money in….

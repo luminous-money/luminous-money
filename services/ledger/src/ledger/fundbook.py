@@ -15,8 +15,14 @@ say where money is; funds say what it's for, and an account can **belong to** a 
 - **Over time** (`Timeline`): every transaction's effects and every move; an account joining or
   leaving a fund brings its balance in or takes it out that day; a budget takes its amount from
   Unallocated on each period's first day, and at a period's end what's left stays or goes
-  (Unallocated by default); a fund owning no account that's below zero in the operating currency
-  at a day's end is covered by Unallocated.
+  (Unallocated by default); a budget owning no account that's below zero in the operating
+  currency at a day's end is covered by Unallocated. A goal isn't (Kael, 2026-12-14): its dollars
+  can go below zero while what else it holds is worth more, and what it spent shows on it, not on
+  Unallocated; only what it spent before it was created is covered (saved for first). A day a goal
+  owning no account ends below zero in what it holds, what took from it that day is a candidate
+  for having **overspent** it (`Timeline.overspends`, with what the goal held right after each;
+  the reader values both at that day's prices: one that left it worth less than nothing, while it
+  still was at the day's end, overspent it).
 - **Unallocated** is never a fund: it's what isn't in one.
 """
 
@@ -572,10 +578,30 @@ class Entry:
     balance: Decimal = Decimal(0)
 
 
+@dataclass
+class Overspend:
+    """A day a goal (owning no account) ended below zero in something it holds, after something
+    took from it: what it held at the day's end, and each transaction or move that only took from
+    it that day, with what it held right after that."""
+
+    date: datetime.date
+    fund: str
+    held: dict[str, Decimal]
+    by: list[tuple[Txn | tuple[str, engine.FundMove, str], dict[str, Decimal]]]
+
+
+def covered(book: Book, fund: str, day: datetime.date) -> bool:
+    """Whether Unallocated covers `fund` going below zero on `day`: a budget, or a goal before it
+    was created (what it spent before it was tracked was saved for first)."""
+    decl = book.decl(fund)
+    return decl is not None and (decl.kind == engine.KIND_BUDGET or day < decl.date)
+
+
 class Timeline:
-    """Every fund over time, up to `until`: the entries in order, each fund's balance, covers. With
-    `later`, transactions, moves and links dated after `until` count too, as balances count them,
-    though nothing is worked out (refills, leftovers, covers) past it."""
+    """Every fund over time, up to `until`: the entries in order, each fund's balance, covers,
+    overspends. With `later`, transactions, moves and links dated after `until` count too, as
+    balances count them, though nothing is worked out (refills, leftovers, covers, overspends) past
+    it."""
 
     def __init__(self, book: Book, txns: list[Txn], until: datetime.date, *, later: bool = False):
         self.book = book
@@ -585,6 +611,7 @@ class Timeline:
         self.effects: dict[str, list[Effect]] = {}
         self.shares: dict[str, list[Share]] = {}
         self.names: dict[str, str] = {}
+        self.overspends: list[Overspend] = []
         op = book.operating
         account_held: dict[tuple[str, str], Decimal] = defaultdict(Decimal)
 
@@ -645,6 +672,15 @@ class Timeline:
                     add(fund, op, refill, "refill", day, other=UNALLOCATED)
                     add(UNALLOCATED, op, -refill, "refill", day, other=fund)
             touched: set[str] = set()
+            # What only took from a goal today (spending, a move out; not a sale within it), by goal,
+            # with what the goal held right after it.
+            took: dict[str, list[tuple[Txn | tuple, dict[str, Decimal]]]] = defaultdict(list)
+
+            def taken(fund: str, item: Txn | tuple) -> None:
+                decl = book.decl(fund)
+                if fund != UNALLOCATED and not (decl and decl.kind == engine.KIND_BUDGET):
+                    took[fund].append((item, self.held(fund)))
+
             for _, item in sorted(by_date.get(day, ()), key=lambda e: e[0]):
                 if isinstance(item, Txn):
                     found, shares = flows(item, book)
@@ -653,6 +689,12 @@ class Timeline:
                     for e in found:
                         add(e.fund, e.currency, e.number, "transaction", day, reads=e.reads, txn=item)
                         touched.add(e.fund)
+                    mine: dict[str, list[Decimal]] = defaultdict(list)
+                    for (fund, _), n in net(found).items():
+                        mine[fund].append(n)
+                    for fund, numbers in mine.items():
+                        if all(n < 0 for n in numbers):
+                            taken(fund, item)
                     for s in item.splits:
                         if s.on_balance_sheet and s.units is not None and s.currency:
                             account_held[(s.account, s.currency)] += s.units
@@ -661,16 +703,24 @@ class Timeline:
                     add(book.name(m.from_fund), m.currency, -m.number, "move", day, move=item, other=book.name(m.to_fund))
                     add(book.name(m.to_fund), m.currency, m.number, "move", day, move=item, other=book.name(m.from_fund))
                     touched.update({book.name(m.from_fund), book.name(m.to_fund)})
-            for fund in sorted(touched) if day <= until else ():
+                    taken(book.name(m.from_fund), item)
+            for fund in sorted(touched | set(took)) if day <= until else ():
                 if fund == UNALLOCATED:
                     continue
                 decl = book.decl(fund)
                 if decl and decl.archived and decl.archived <= day:
                     continue
-                short = self.balances[(fund.casefold(), op)]
-                if short < 0 and not book.owns_accounts(fund, day):
-                    add(fund, op, -short, "cover", day, other=UNALLOCATED)
-                    add(UNALLOCATED, op, short, "cover", day, other=fund)
+                if book.owns_accounts(fund, day):
+                    continue
+                if covered(book, fund, day):
+                    short = self.balances[(fund.casefold(), op)]
+                    if short < 0:
+                        add(fund, op, -short, "cover", day, other=UNALLOCATED)
+                        add(UNALLOCATED, op, short, "cover", day, other=fund)
+                elif took.get(fund):
+                    held = self.held(fund)
+                    if any(n < 0 for n in held.values()):
+                        self.overspends.append(Overspend(day, fund, held, took[fund]))
 
     def _boundaries(self) -> dict[datetime.date, list[tuple[str, engine.FundBudget, engine.FundBudget | None]]]:
         """For each budget, each period's first day up to `until`: (fund, the version in force,

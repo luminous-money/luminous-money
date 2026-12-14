@@ -124,7 +124,8 @@ def test_a_splits_fund_says_who_pays_and_lives_in_the_books(ledger, book):
     [t] = add(ledger, book, spend("40.00", "  emergency "))
     assert [p.fund for p in ledger.transaction(book, t).postings] == [None, "Emergency"]
     assert '    fund: "Emergency"' in ledger.export(book)
-    # Emergency paid it, and Unallocated covered it that day (it held nothing).
+    # Emergency paid it, and Unallocated covered it that day: the goal was created after (today),
+    # so it was saved for first.
     assert balances(ledger, book) == {"Unallocated": "14960.00"}
     assert [(e.kind, e.amount.number) for e in funds.history(ledger, book, "Emergency").entries] == [
         ("cover", "40.00"),
@@ -334,7 +335,7 @@ def test_a_funds_history_runs_newest_first(ledger, book):
     )
     history = funds.history(ledger, book, "emergency")
     assert history.fund.name == "Emergency"
-    # The repair (Feb 2) came before the savings (Feb 3): Unallocated covered it that day.
+    # The repair (Feb 2) came before the goal was created (today): Unallocated covered it that day.
     assert [(e.kind, e.reads, e.amount.number, e.balance.number) for e in history.entries] == [
         ("move", None, "-50.00", "950.00"),
         ("transaction", "moved", "1000.00", "1000.00"),

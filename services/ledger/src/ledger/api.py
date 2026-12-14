@@ -612,9 +612,19 @@ def create_app(ledger: Ledger) -> FastAPI:
         book_id: MemberBook,
         since: Annotated[datetime.date | None, Query(description="Only those on or after this day.")] = None,
     ) -> list[models.Cover]:
-        """What Unallocated put into funds that spending took below zero, oldest first: what
-        Notifications says, so a move from another fund can take its place."""
+        """What Unallocated put into budgets that spending took below zero (and goals, for what
+        they spent before they were created), oldest first: what Notifications says, so a move
+        from another fund can take its place."""
         return funds.covers(ledger, book_id, since)
+
+    @api.get("/books/{book_id}/funds/overspent")
+    def fund_overspent(
+        book_id: MemberBook,
+        since: Annotated[datetime.date | None, Query(description="Only those on or after this day.")] = None,
+    ) -> list[models.Overspent]:
+        """What left a goal worth less than nothing, while it still was at that day's end (at
+        that day's prices), oldest first: each transaction or move out. What Notifications says."""
+        return funds.overspent(ledger, book_id, since)
 
     @api.get("/books/{book_id}/funds/short")
     def short_transactions(book_id: MemberBook) -> list[models.ShortTransaction]:

@@ -475,9 +475,62 @@ def short(ledger: Ledger, book_id: str) -> list[models.ShortTransaction]:
 
 
 def covers(ledger: Ledger, book_id: str, since: datetime.date | None = None) -> list[models.Cover]:
-    """What Unallocated put into funds that spending took below zero, oldest first."""
+    """What Unallocated put into budgets that spending took below zero (and goals, for what they
+    spent before they were created), oldest first."""
     found = timeline(ledger, book_id, datetime.date.today())
     return [models.Cover(fund=e.fund, date=e.date, amount=_amount(e.number, e.currency)) for e in found.covers(since)]
+
+
+def overspent(ledger: Ledger, book_id: str, since: datetime.date | None = None) -> list[models.Overspent]:
+    """What left a goal worth less than nothing, while it still was at that day's end, valued at
+    that day's prices (so prices moving later never make or clear one), oldest first: every
+    transaction or move that did, though it was below zero already."""
+    found = timeline(ledger, book_id, datetime.date.today())
+    op = found.book.operating
+    known: dict[datetime.date, investments.Prices] = {}
+    out: list[models.Overspent] = []
+    for o in found.overspends:
+        if since is not None and o.date < since:
+            continue
+        if any(c != op for held in (o.held, *(h for _, h in o.by)) for c in held) and o.date not in known:
+            known[o.date] = investments.prices(ledger, book_id, o.date)
+        prices = known.get(o.date, {})
+        if _value(_holdings(o.held, op, prices)) >= 0:
+            continue
+        for by, after in o.by:
+            value = _value(_holdings(after, op, prices))
+            if value >= 0:
+                continue
+            if isinstance(by, fundbook.Txn):
+                takes = [
+                    _amount(-n, c)
+                    for (f, c), n in sorted(fundbook.net(found.effects.get(by.id, [])).items())
+                    if f.casefold() == o.fund.casefold() and n < 0
+                ]
+                out.append(
+                    models.Overspent(
+                        fund=o.fund,
+                        date=o.date,
+                        transaction_id=by.id,
+                        payee=by.payee,
+                        narration=by.narration,
+                        takes=takes,
+                        value=_amount(value, op),
+                    )
+                )
+            else:
+                move_id, m, _ = by
+                out.append(
+                    models.Overspent(
+                        fund=o.fund,
+                        date=o.date,
+                        move_id=move_id,
+                        to_fund=found.book.name(m.to_fund),
+                        takes=[_amount(m.number, m.currency)],
+                        value=_amount(value, op),
+                    )
+                )
+    return out
 
 
 # Moves

@@ -87,6 +87,68 @@ describe("notifications (Funds B)", () => {
       },
     ]);
   });
+
+  it("says each time something overspent a goal, for 45 days, but not a muted one's", async () => {
+    const ledger = new FakeLedger();
+    ledger.fundList = [{ name: "Repairs" }, { name: "House", muted: true }];
+    const base = { date: "2026-11-24", value: { number: "-434.00", currency: "USD" } };
+    ledger.overspentList = [
+      {
+        ...base,
+        fund: "Repairs",
+        date: "2026-10-01",
+        transaction_id: "old",
+        takes: [{ number: "5.00", currency: "USD" }],
+      },
+      {
+        ...base,
+        fund: "Repairs",
+        transaction_id: "t1",
+        payee: "Roofer",
+        takes: [{ number: "8000.00", currency: "USD" }],
+      },
+      {
+        ...base,
+        fund: "Repairs",
+        date: "2026-11-25",
+        move_id: "m1",
+        to_fund: "Emergency",
+        takes: [{ number: "100", currency: "FSELX" }],
+      },
+      {
+        ...base,
+        fund: "House",
+        transaction_id: "t2",
+        takes: [{ number: "1.00", currency: "USD" }],
+      },
+    ];
+    const found = await notifications(ledger, "b", "2026-11-30");
+    expect(found).toEqual([
+      {
+        id: "overspent:Repairs:t1",
+        kind: "overspent",
+        added: "2026-11-24T23:59:59Z",
+        dismissable: true,
+        title: "Repairs is overspent",
+        detail:
+          "Roofer took $8,000.00 from it and left it at −$434.00 on Nov 24. Move money in from another fund, or dismiss this to leave it.",
+        transaction_id: "t1",
+        date: "2026-11-24",
+        overspent: { fund: "Repairs", short: { number: "434.00", currency: "USD" } },
+      },
+      {
+        id: "overspent:Repairs:m1",
+        kind: "overspent",
+        added: "2026-11-25T23:59:59Z",
+        dismissable: true,
+        title: "Repairs is overspent",
+        detail:
+          "Moving 100 FSELX to Emergency left it at −$434.00 on Nov 25. Move money in from another fund, or dismiss this to leave it.",
+        date: "2026-11-25",
+        overspent: { fund: "Repairs", short: { number: "434.00", currency: "USD" } },
+      },
+    ]);
+  });
 });
 
 describe("a bank feed's problems", () => {

@@ -43,6 +43,7 @@ export type Funds = components["schemas"]["Funds"];
 export type Fund = components["schemas"]["Fund"];
 export type ShortTransaction = components["schemas"]["ShortTransaction"];
 export type Cover = components["schemas"]["Cover"];
+export type Overspent = components["schemas"]["Overspent"];
 export type FundIn = components["schemas"]["FundIn"];
 export type FundAccount = components["schemas"]["FundAccount"];
 export type FundAccountIn = components["schemas"]["FundAccountIn"];
@@ -137,8 +138,12 @@ export interface LedgerPort {
   /** Every budget and goal, with what it holds; net worth, Unallocated and where it sits, every
    * account's belongs-to. */
   funds(book: string): Promise<Funds>;
-  /** What Unallocated covered of funds that spending took below zero, oldest first. */
+  /** What Unallocated covered of budgets that spending took below zero (and goals, for what
+   * they spent before they were created), oldest first. */
   covers(book: string, since?: string): Promise<Cover[]>;
+  /** What left a goal worth less than nothing (while it still was at the day's end), oldest
+   * first. */
+  overspent(book: string, since?: string): Promise<Overspent[]>;
   /** A new budget or goal (a manager). */
   createFund(book: string, fund: FundIn): Promise<Fund>;
   /** From a day, an account belongs to a fund (a manager). */
@@ -440,6 +445,12 @@ export function httpLedger(baseUrl: string, userId: string): LedgerPort {
     covers: (book, since) =>
       unwrap(
         client.GET("/api/ledger/v1/books/{book_id}/funds/covers", {
+          params: { path: { book_id: book }, query: since ? { since } : {} },
+        })
+      ),
+    overspent: (book, since) =>
+      unwrap(
+        client.GET("/api/ledger/v1/books/{book_id}/funds/overspent", {
           params: { path: { book_id: book }, query: since ? { since } : {} },
         })
       ),
