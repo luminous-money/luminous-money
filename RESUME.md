@@ -39,6 +39,12 @@ Kael's two asks, released together with the AI page's change below (`v1.26.0`):
   browser 172 of 173, the known "going to a date" (it failed in every run today, before this change
   too, and 2 of 5 alone). Earlier runs also lost brokerage's "reads again" to load (5 of 5 alone);
   the long-press test's own race (the row leaves the list mid-press) is fixed, 24 of 24 repeated.
+- **`v1.26.0` is released:** CI on `e7908db` passed; the Release workflow's tests, images and
+  Linux desktop passed (the images, the command and the AppImage are on the release). Its macOS
+  desktop job never got a runner: queued 15 minutes, cancelled, twice (the rerun too), no step
+  run, GitHub's status all green. So no dmg on `v1.26.0` yet; once macOS runners pick up
+  (v1.25.0's ran fine): `gh run rerun 49636905354 --failed`. Emmer takes the images nightly.
+  The claude.ai connector may need reconnecting to see `read_report`'s new parameters.
 
 **Next:** Kael tries leaving out on the live books once Emmer has `v1.26.0`, and says whether
 reports feel quick enough on the Pi; if not, the app's own part (flow shares, a second breakdown
