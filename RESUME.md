@@ -4,7 +4,7 @@ Where We Left Off
 _Updated 2026-12-14._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-14): goals aren't covered; overspending one is told
+## Latest (2026-12-14): goals aren't covered; overspending one is told; `v1.25.0`
 
 Kael, looking at Special Home Maintenance and Repair on the live books: the goal holds FSELX
 (and NVDA), not dollars; $1,434 of basement work from Shared Checking, named to it, took it to
@@ -48,8 +48,13 @@ covered: "spending from this goal from before we started tracking it… saved up
   "Covers stay worked out, never written"): no, overrides (moves) are the control; a "leave it
   below zero" budget setting is the way if ever wanted. Kael: no specific case, content.
 
-**Next:** `v1.25.0` (this change); Kael checks Special Home Maintenance and Repair once Emmer has
-it.
+- **`v1.25.0` is released:** CI on `b3ff182` passed; the Release workflow's publish failed once
+  on a registry timeout pushing `shops` (`DeadlineExceeded`, nothing of ours), and its rerun
+  passed whole, the AppImage and the dmg attached. Emmer takes it nightly. The claude.ai
+  connector may need reconnecting to see `read_overspent`.
+
+**Next:** Kael checks Special Home Maintenance and Repair once Emmer has `v1.25.0` (it should
+read $1,434 less, the 10/13 cover still there).
 
 ## Before that (2026-12-05, night): the breakdown as Cash flow or Actual; its loader; the site's titles
 
