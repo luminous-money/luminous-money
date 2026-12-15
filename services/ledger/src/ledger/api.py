@@ -377,8 +377,14 @@ def create_app(ledger: Ledger) -> FastAPI:
         return ledger.transaction(book_id, directive.id)
 
     @api.get("/books/{book_id}/prices")
-    def price_list(book_id: MemberBook, commodity: str) -> list[models.PriceOut]:
-        """A commodity's prices, newest first."""
+    def price_list(
+        book_id: MemberBook,
+        commodity: Annotated[
+            str | None, Query(description="The commodity; without it, every one's (its latest 400 each).")
+        ] = None,
+    ) -> list[models.PriceOut]:
+        """A commodity's prices, newest first (its latest 400); without one, every commodity's,
+        each so, by commodity: one call for what would be one per commodity."""
         return investments.price_list(ledger, book_id, commodity)
 
     @api.post("/books/{book_id}/prices", status_code=201)

@@ -123,7 +123,16 @@ export type BreakdownOptions = {
   through: string;
   /** Drilled into: the accounts just under it. */
   of?: string;
+  /** How many slices before Other (6 by default): Other's paging adds more. */
+  slices?: number;
+  /** Left out: accounts (each with what's under it), and transactions. */
+  exclude?: string[];
+  excludeTransactions?: string[];
 } & ReportReading;
+
+/** A breakdown, and every account at its level in its months, left out or not: what can be left
+ * out there. */
+export type LevelBreakdown = Breakdown & { level: { account: string; label: string }[] };
 
 /** How a report reads the books: only the splits with every one of `tags` (M17), as cash flow
  * or as booked, and with `noGoals`, what goals paid for left out (a once-in-decades
@@ -742,17 +751,24 @@ export const appApi = {
      * it's no lens's and no fund's. */
     cashFlow: async (book: string, on: string, tags: string[] = []): Promise<CashFlow> =>
       json(await apiFetch(`${base(book)}/reports/cash-flow?on=${on}${readingQuery({ tags })}`)),
-    breakdown: async (book: string, on: string, options: BreakdownOptions): Promise<Breakdown> =>
+    breakdown: async (
+      book: string,
+      on: string,
+      options: BreakdownOptions
+    ): Promise<LevelBreakdown> =>
       json(
         await apiFetch(
-          `${base(book)}/reports/breakdown?${new URLSearchParams({
-            on,
-            side: options.side,
-            depth: String(options.depth),
-            from: options.from,
-            through: options.through,
-            ...(options.of ? { of: options.of } : {}),
-          })}${readingQuery(options)}`
+          `${base(book)}/reports/breakdown?${new URLSearchParams([
+            ["on", on],
+            ["side", options.side],
+            ["depth", String(options.depth)],
+            ["from", options.from],
+            ["through", options.through],
+            ...(options.of ? [["of", options.of]] : []),
+            ...(options.slices ? [["slices", String(options.slices)]] : []),
+            ...(options.exclude ?? []).map((account) => ["exclude", account]),
+            ...(options.excludeTransactions ?? []).map((id) => ["exclude_transaction", id]),
+          ])}${readingQuery(options)}`
         )
       ),
     /** The splits a Cash flow breakdown counts, newest first: its transactions window. */

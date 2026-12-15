@@ -1,6 +1,7 @@
 import type { Breakdown } from "@luminous-money/ledger-graphs-api";
-import { useState } from "react";
-import { Link, useLocation } from "wouter";
+import type { PartClick } from "@luminous-money/ledger-graphs-ui";
+import { useState, type MouseEvent } from "react";
+import { Link, useLocation, useSearch } from "wouter";
 
 import { UNALLOCATED } from "../../shared/funds.js";
 import { hasTags } from "../../shared/tags.js";
@@ -14,7 +15,20 @@ import {
 import { MoreBelow, usePaging } from "../components/Paged.js";
 import { TagChips, tagList, TagInput } from "../components/Tags.js";
 import { shortName } from "../lib/accounts.js";
-import type { BreakdownOptions, FlowSplit, ReportReading } from "../lib/appApi.js";
+import type { BreakdownOptions, FlowSplit, LevelBreakdown, ReportReading } from "../lib/appApi.js";
+import {
+  drilledInto,
+  EMPTY,
+  leftOut,
+  levelsQuery,
+  PAGE,
+  parseLevels,
+  toggled,
+  withLevel,
+  type Level,
+  type Levels,
+} from "../lib/breakdownLevels.js";
+import { toggles, useLongPress } from "../lib/longPress.js";
 import { useChartTheme } from "../lib/chartTheme.js";
 import type { JournalFilter } from "../lib/ledger.js";
 import { formatMoney, negate } from "../lib/decimal.js";
@@ -72,7 +86,12 @@ const PALETTE = [
  * budgets, goals and Unallocated, muted funds as one "Muted" slice; a slice opens its fund).
  * Where it is (`?side=`, `?of=` the account drilled into, `?from=` and `?through=` its months, and
  * `?chart=bars`) is in the address, so coming back from one of its transactions finds it where it
- * was.
+ * was; so is what each level leaves out and how many categories it shows (lib/breakdownLevels.ts).
+ *
+ * Leaving out (Kael, 2026-12-15): Cmd- or Ctrl-click (a long press on a phone) a category, in the
+ * chart or the list, or a transaction, to break the rest down without it; again to bring it back,
+ * and a tap on a transaction left out brings it back too. Other's Cmd-click leaves out what's in
+ * it; its tap shows 6 more. The "Leave out" list above the chart has the level's every account.
  */
 export function Reports({ book }: { book: string }) {
   const [, navigate] = useLocation();
@@ -86,6 +105,7 @@ export function Reports({ book }: { book: string }) {
     from: monthParam(useParam("from"), true),
     through: monthParam(useParam("through")),
     chart: useParam("chart") === "bars" ? "bars" : "pie",
+    levels: parseLevels(useSearch()),
   };
   const { tags, lens, noGoals } = where;
   const reading = { tags, lens, noGoals };
@@ -102,6 +122,7 @@ export function Reports({ book }: { book: string }) {
       ...(at.from ? [`from=${at.from}`] : []),
       ...(at.through ? [`through=${at.through}`] : []),
       ...(at.chart === "bars" ? ["chart=bars"] : []),
+      ...levelsQuery(at.levels),
     ].join("&");
   };
   const go = (change: Partial<Where>) => {
@@ -132,7 +153,7 @@ export function Reports({ book }: { book: string }) {
               Only splits tagged {tagList(tags)}.{" "}
               <Link
                 href={withBack(
-                  `/books/${book}/transactions?${query({ lens: "cashflow", noGoals: false, side: "expenses", of: undefined, from: undefined, through: undefined, chart: "pie" })}`,
+                  `/books/${book}/transactions?${query({ lens: "cashflow", noGoals: false, side: "expenses", of: undefined, from: undefined, through: undefined, chart: "pie", levels: new Map() })}`,
                   here
                 )}
               >
@@ -300,13 +321,14 @@ const monthParam = (param: string | null, start = false): string | undefined =>
 
 /** Where the breakdown is: expenses or income, the account drilled into, if any, the months it
  * covers (by default the last 6 through this one, or with tags all of them: a tag is often a
- * trip, done with), and as a donut or a bar a month. */
+ * trip, done with), as a donut or a bar a month, and what each level leaves out. */
 type BreakdownView = {
   side: BreakdownOptions["side"];
   of?: string | undefined;
   from?: string | undefined;
   through?: string | undefined;
   chart: "pie" | "bars";
+  levels: Levels;
 };
 
 /** What the breakdown's months come to, as its captions and the empty card say it: one month
@@ -377,16 +399,31 @@ function BreakdownCard({
     from: view.from ?? (tags.length ? "start" : addMonths(through, -5)),
     through,
   };
-  // Drilled into: each level's account under the root, outermost first.
+  // Drilled into: each level's account under the root, outermost first. A breadcrumb keeps
+  // what each level leaves out; drilling in starts the level afresh.
   const parts = of?.split(":") ?? [];
   const path = parts.slice(1).map((_, i) => parts.slice(0, i + 2).join(":"));
   const setPath = (to: string[]) => onView({ ...view, of: to.at(-1) });
+  // This level: what it leaves out, and how many categories it shows.
+  const key = of ?? side;
+  const level = view.levels.get(key) ?? EMPTY;
+  const setLevel = (change: Partial<Level>) =>
+    onView({ ...view, levels: withLevel(view.levels, key, { ...level, ...change }) });
+  const toggleAccount = (account: string) =>
+    setLevel({ accounts: toggled(level.accounts, account) });
+  const toggleTransaction = (id: string) =>
+    setLevel({ transactions: toggled(level.transactions, id) });
+  const [choosing, setChoosing] = useState<string | null>(null);
+  const leaving = choosing === key || level.accounts.length > 0 || level.transactions.length > 0;
   const report = useBreakdownReport(book, {
     side,
     depth: 1,
     ...span,
     of,
     ...reading,
+    ...(level.size !== PAGE ? { slices: level.size } : {}),
+    ...(level.accounts.length ? { exclude: level.accounts } : {}),
+    ...(level.transactions.length ? { excludeTransactions: level.transactions } : {}),
   });
   const theme = useChartTheme();
   const d = report.data;
@@ -394,11 +431,21 @@ function BreakdownCard({
   const byFund = side === "funds";
   // By fund, a slice opens its fund (but Muted's and Unallocated's, which aren't one).
   const drill = (account: string) => {
-    if (!byFund) return onView({ ...view, of: account });
+    if (!byFund) return onView({ ...view, of: account, levels: drilledInto(view.levels, account) });
     const fund = account.split(":").slice(1).join(":");
     if (fund !== "Muted" && fund !== UNALLOCATED)
       navigate(withBack(`/books/${book}/funds/${encodeURIComponent(fund)}`, here));
   };
+  // A category: opened, or (Cmd, Ctrl, a long press) left out. Other: 6 more, or what's in it
+  // left out.
+  const part = (account: string, toggle: boolean) =>
+    toggle ? toggleAccount(account) : drill(account);
+  const other = (accounts: string[], toggle: boolean) =>
+    toggle
+      ? setLevel({ accounts: [...new Set([...level.accounts, ...accounts])] })
+      : setLevel({ size: level.size + PAGE });
+  const onPart = (account: string, click: PartClick) => part(account, click.keys.toggle);
+  const onOther = (accounts: string[], click: PartClick) => other(accounts, click.keys.toggle);
   const { caption, summed: over, nothing } = covers(span, d?.from ?? span.from);
   // A bar a month: tapping one narrows to its month; at one month, to the category tapped.
   const narrow =
@@ -444,6 +491,11 @@ function BreakdownCard({
             </button>
           ))}
         </div>
+        {!leaving && (
+          <button type="button" className="plain small" onClick={() => setChoosing(key)}>
+            Leave out…
+          </button>
+        )}
         {byFund ? (
           <p className="small muted">Spending by the fund that paid.</p>
         ) : (
@@ -472,6 +524,17 @@ function BreakdownCard({
           )
         )}
       </div>
+      {leaving && (
+        <LeaveOut
+          level={level}
+          accounts={d?.level ?? []}
+          onAccount={toggleAccount}
+          onTransactions={() => setLevel({ transactions: [] })}
+          onClose={
+            level.accounts.length || level.transactions.length ? undefined : () => setChoosing(null)
+          }
+        />
+      )}
       {!d || !listed ? (
         <Pending error={report.error} height={420} />
       ) : (
@@ -487,15 +550,22 @@ function BreakdownCard({
               <BreakdownBarsChart
                 data={d}
                 theme={theme}
-                onSelect={drill}
+                onSelect={onPart}
+                onOther={onOther}
                 {...(narrow ? { onMonth: narrow } : {})}
               />
-              <BreakdownList data={listed} onSelect={drill} />
+              <BreakdownList data={listed} onPart={part} onOther={other} />
             </>
           ) : (
             <>
-              <BreakdownChart data={d} caption={caption} theme={theme} onSelect={drill} />
-              <BreakdownList data={listed} onSelect={drill} />
+              <BreakdownChart
+                data={d}
+                caption={caption}
+                theme={theme}
+                onSelect={onPart}
+                onOther={onOther}
+              />
+              <BreakdownList data={listed} onPart={part} onOther={other} />
             </>
           )}
         </Updating>
@@ -512,6 +582,8 @@ function BreakdownCard({
             since={span.from === "start" ? undefined : `${span.from}-01`}
             until={lastDay(span.through)}
             here={here}
+            level={level}
+            onToggle={toggleTransaction}
           />
         ) : (
           <FlowTransactions
@@ -521,6 +593,8 @@ function BreakdownCard({
             span={span}
             reading={reading}
             here={here}
+            level={level}
+            onToggle={toggleTransaction}
           />
         ))}
     </section>
@@ -545,6 +619,8 @@ function BreakdownJournal({
   since,
   until,
   here,
+  level,
+  onToggle,
 }: {
   book: string;
   side: BreakdownOptions["side"];
@@ -556,8 +632,11 @@ function BreakdownJournal({
   since?: string | undefined;
   until: string;
   here: string;
+  /** What the level leaves out: its accounts' splits aren't listed; its transactions are,
+   * faded. */
+  level: Level;
+  onToggle: (transaction: string) => void;
 }) {
-  const [, navigate] = useLocation();
   const journal = useJournal(book, until, filter);
   // Newest first: once a page reaches back before the first day, there's nothing older to load.
   const loaded = journal.data?.pages.flatMap((page) => page.rows) ?? [];
@@ -575,6 +654,7 @@ function BreakdownJournal({
       .filter(
         (p) =>
           (p.account === of || p.account.startsWith(`${of}:`)) &&
+          !leftOut(level.accounts, p.account) &&
           hasTags(p.tags, filter.tags ?? []) &&
           !goalsPaid(p)
       )
@@ -595,40 +675,38 @@ function BreakdownJournal({
             ) : (
               <ol className="ledger journal" aria-label={`Transactions under ${name}`} ref={list}>
                 {splits.map(({ row, split, key }) => (
-                  <li key={key} data-row={row.id}>
-                    <button
-                      type="button"
-                      className={`ledger-row${row.flag === "!" || split.flag === "!" ? " unconfirmed" : ""}`}
-                      onClick={() =>
-                        navigate(withBack(`/books/${book}/transactions/${row.id}`, here))
-                      }
-                    >
-                      <span className="ledger-date">{row.date}</span>
-                      <span className="ledger-what">
-                        <span className="ledger-payee">
-                          {row.payee ?? row.narration ?? "(no description)"}
-                          <TagChips tags={split.tags ?? []} />
-                        </span>
-                        <span className="ledger-account muted">
-                          {split.account === of ? name : split.account.slice(of.length + 1)}
-                          {split.memo && ` · ${split.memo}`}
-                          {row.flag === "!" && " · unconfirmed"}
-                        </span>
+                  <WindowRow
+                    key={key}
+                    id={row.id}
+                    left={level.transactions.includes(row.id)}
+                    onToggle={onToggle}
+                    href={withBack(`/books/${book}/transactions/${row.id}`, here)}
+                    className={`ledger-row${row.flag === "!" || split.flag === "!" ? " unconfirmed" : ""}`}
+                  >
+                    <span className="ledger-date">{row.date}</span>
+                    <span className="ledger-what">
+                      <span className="ledger-payee">
+                        {row.payee ?? row.narration ?? "(no description)"}
+                        <TagChips tags={split.tags ?? []} />
                       </span>
-                      <span className="ledger-numbers">
-                        <span className="amount">
-                          {split.amount
-                            ? formatMoney(
-                                side === "income"
-                                  ? negate(split.amount.number)
-                                  : split.amount.number,
-                                split.amount.currency
-                              )
-                            : "?"}
-                        </span>
+                      <span className="ledger-account muted">
+                        {split.account === of ? name : split.account.slice(of.length + 1)}
+                        {split.memo && ` · ${split.memo}`}
+                        {row.flag === "!" && " · unconfirmed"}
+                        {level.transactions.includes(row.id) && " · left out"}
                       </span>
-                    </button>
-                  </li>
+                    </span>
+                    <span className="ledger-numbers">
+                      <span className="amount">
+                        {split.amount
+                          ? formatMoney(
+                              side === "income" ? negate(split.amount.number) : split.amount.number,
+                              split.amount.currency
+                            )
+                          : "?"}
+                      </span>
+                    </span>
+                  </WindowRow>
                 ))}
               </ol>
             )}
@@ -657,6 +735,8 @@ function FlowTransactions({
   span,
   reading,
   here,
+  level,
+  onToggle,
 }: {
   book: string;
   side: "expenses" | "income";
@@ -664,12 +744,15 @@ function FlowTransactions({
   span: MonthSpan;
   reading: ReportReading;
   here: string;
+  /** What the level leaves out: its accounts' splits aren't listed; its transactions are,
+   * faded. */
+  level: Level;
+  onToggle: (transaction: string) => void;
 }) {
-  const [, navigate] = useLocation();
   const report = useFlowSplits(book, { side, depth: 1, ...span, of, ...reading });
   const [shown, setShown] = useState(FLOW_PAGE);
   const name = of ? of.split(":").at(-1)! : sideName(side, reading.lens);
-  const splits = report.data?.splits ?? [];
+  const splits = (report.data?.splits ?? []).filter((s) => !leftOut(level.accounts, s.account));
   const label = (split: FlowSplit) =>
     of
       ? split.account === of
@@ -691,31 +774,31 @@ function FlowTransactions({
             ) : (
               <ol className="ledger journal" aria-label={`Transactions under ${name}`}>
                 {splits.slice(0, shown).map((split, i) => (
-                  <li key={`${split.transaction}:${i}`} data-row={split.transaction}>
-                    <button
-                      type="button"
-                      className={`ledger-row${split.unconfirmed ? " unconfirmed" : ""}`}
-                      onClick={() =>
-                        navigate(withBack(`/books/${book}/transactions/${split.transaction}`, here))
-                      }
-                    >
-                      <span className="ledger-date">{split.date}</span>
-                      <span className="ledger-what">
-                        <span className="ledger-payee">
-                          {split.payee ?? split.narration ?? "(no description)"}
-                          <TagChips tags={split.tags} />
-                        </span>
-                        <span className="ledger-account muted">
-                          {label(split)}
-                          {split.memo && ` · ${split.memo}`}
-                          {split.flag === "!" && " · unconfirmed"}
-                        </span>
+                  <WindowRow
+                    key={`${split.transaction}:${i}`}
+                    id={split.transaction}
+                    left={level.transactions.includes(split.transaction)}
+                    onToggle={onToggle}
+                    href={withBack(`/books/${book}/transactions/${split.transaction}`, here)}
+                    className={`ledger-row${split.unconfirmed ? " unconfirmed" : ""}`}
+                  >
+                    <span className="ledger-date">{split.date}</span>
+                    <span className="ledger-what">
+                      <span className="ledger-payee">
+                        {split.payee ?? split.narration ?? "(no description)"}
+                        <TagChips tags={split.tags} />
                       </span>
-                      <span className="ledger-numbers">
-                        <span className="amount">{formatMoney(split.amount, split.currency)}</span>
+                      <span className="ledger-account muted">
+                        {label(split)}
+                        {split.memo && ` · ${split.memo}`}
+                        {split.flag === "!" && " · unconfirmed"}
+                        {level.transactions.includes(split.transaction) && " · left out"}
                       </span>
-                    </button>
-                  </li>
+                    </span>
+                    <span className="ledger-numbers">
+                      <span className="amount">{formatMoney(split.amount, split.currency)}</span>
+                    </span>
+                  </WindowRow>
                 ))}
               </ol>
             )}
@@ -737,13 +820,127 @@ function FlowTransactions({
   );
 }
 
+/**
+ * A transaction in the breakdown's window: a link to it (so it opens in a new tab from the
+ * browser's own menu), unless it's left out, when a tap brings it back. Cmd- or Ctrl-click, or a
+ * long press, leaves it out or brings it back.
+ */
+function WindowRow({
+  id,
+  left,
+  onToggle,
+  href,
+  className,
+  children,
+}: {
+  id: string;
+  left: boolean;
+  onToggle: (transaction: string) => void;
+  href: string;
+  className: string;
+  children: React.ReactNode;
+}) {
+  const press = useLongPress()(() => onToggle(id));
+  return (
+    <li
+      data-row={id}
+      className={left ? "left-out" : undefined}
+      {...press}
+      // Before the link: it ignores a Cmd-click (the browser would open a tab) and would open
+      // one left out.
+      onClickCapture={(e) => {
+        press.onClickCapture(e);
+        if (e.isPropagationStopped()) return;
+        if (left || toggles(e)) {
+          e.preventDefault();
+          e.stopPropagation();
+          onToggle(id);
+        }
+      }}
+    >
+      <Link href={href} className={className}>
+        {children}
+      </Link>
+    </li>
+  );
+}
+
+/**
+ * What a breakdown level leaves out, above its chart: the level's every account with something in
+ * its months (left out or not), to tick, and how many transactions, to bring back.
+ */
+function LeaveOut({
+  level,
+  accounts,
+  onAccount,
+  onTransactions,
+  onClose,
+}: {
+  level: Level;
+  accounts: LevelBreakdown["level"];
+  onAccount: (account: string) => void;
+  onTransactions: () => void;
+  /** Given while nothing is left out: hides the list again. */
+  onClose: (() => void) | undefined;
+}) {
+  const known = new Set(accounts.map((a) => a.account));
+  const listed = [
+    ...accounts,
+    // Left out, but with nothing in these months (or not yet loaded): still shown, to bring back.
+    ...level.accounts
+      .filter((account) => !known.has(account))
+      .map((account) => ({ account, label: shortName(account) })),
+  ];
+  const count = level.transactions.length;
+  return (
+    <section className="breakdown-leave-out" aria-label="Leave out">
+      <div className="row-between">
+        <h3 className="small">Leave out</h3>
+        {onClose && (
+          <button type="button" className="plain small" onClick={onClose}>
+            Done
+          </button>
+        )}
+      </div>
+      <div className="leave-out-accounts" role="group" aria-label="Accounts left out">
+        {listed.map((a) => (
+          <label key={a.account} className="check chip">
+            <input
+              type="checkbox"
+              checked={level.accounts.includes(a.account)}
+              onChange={() => onAccount(a.account)}
+            />
+            {a.label}
+          </label>
+        ))}
+      </div>
+      {count > 0 && (
+        <p className="small">
+          {count} {count === 1 ? "transaction" : "transactions"} left out.{" "}
+          <button type="button" className="plain" onClick={onTransactions}>
+            Bring {count === 1 ? "it" : "them"} back
+          </button>
+        </p>
+      )}
+      <p className="small muted">
+        Cmd- or Ctrl-click a category or a transaction (long-press on a phone) to leave it out, or
+        to bring it back. The rest is broken down without it.
+      </p>
+    </section>
+  );
+}
+
 function BreakdownList({
   data,
-  onSelect,
+  onPart,
+  onOther,
 }: {
   data: Breakdown;
-  onSelect: (account: string) => void;
+  /** A category tapped: `toggle` with Cmd, Ctrl or a long press. */
+  onPart: (account: string, toggle: boolean) => void;
+  onOther: (accounts: string[], toggle: boolean) => void;
 }) {
+  const press = useLongPress();
   const money = (n: number) => formatAmount(n, data.currency);
   const row = (label: string, amount: number, share: number, color: string) => (
     <>
@@ -753,6 +950,7 @@ function BreakdownList({
       <span className="num">{money(amount)}</span>
     </>
   );
+  const other = data.other;
   return (
     <ul className="breakdown-list" aria-label="Categories">
       {data.slices.map((s, i) => (
@@ -760,7 +958,12 @@ function BreakdownList({
           {/* A leaf opens too (Kael, 2026-11-14): its own transactions, below. Not the one
               that's what's open now ("Groceries (itself)"). */}
           {s.account !== data.of ? (
-            <button type="button" className="breakdown-row" onClick={() => onSelect(s.account)}>
+            <button
+              type="button"
+              className="breakdown-row"
+              onClick={(e: MouseEvent) => onPart(s.account, toggles(e))}
+              {...press(() => onPart(s.account, true))}
+            >
               {row(s.label, s.amount, s.share, PALETTE[i % PALETTE.length]!)}
               <span className="chart-open" aria-hidden>
                 ›
@@ -774,17 +977,23 @@ function BreakdownList({
           )}
         </li>
       ))}
-      {data.other && (
+      {other && (
         <li>
-          <div className="breakdown-row" title={data.other.accounts.map(shortName).join(", ")}>
-            {row(
-              `Other (${data.other.accounts.length})`,
-              data.other.amount,
-              data.other.share,
-              "var(--muted)"
-            )}
-            <span className="chart-open" aria-hidden />
-          </div>
+          {/* Tapped, 6 more of what's in it (Kael, 2026-12-15): a page at a time, to all of
+              them. */}
+          <button
+            type="button"
+            className="breakdown-row"
+            title={other.accounts.map(shortName).join(", ")}
+            aria-label={`Other (${other.accounts.length}): show ${Math.min(PAGE, other.accounts.length)} more`}
+            onClick={(e: MouseEvent) => onOther(other.accounts, toggles(e))}
+            {...press(() => onOther(other.accounts, true))}
+          >
+            {row(`Other (${other.accounts.length})`, other.amount, other.share, "var(--muted)")}
+            <span className="chart-open" aria-hidden>
+              +
+            </span>
+          </button>
         </li>
       )}
     </ul>

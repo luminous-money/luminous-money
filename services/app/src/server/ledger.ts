@@ -168,8 +168,9 @@ export interface LedgerPort {
   removeMember(book: string, user: string): Promise<void>;
   /** Every account with its balance and its subtree's (the chart of accounts). */
   accountTree(book: string): Promise<TreeAccount[]>;
-  /** A commodity's prices, newest first. */
-  priceHistory(book: string, commodity: string): Promise<PriceOut[]>;
+  /** A commodity's prices, newest first; without one, every commodity's (one call), by
+   * commodity. */
+  priceHistory(book: string, commodity?: string): Promise<PriceOut[]>;
   /** Every budget in force on `on`, and this month's total, budgets and Other. */
   budgetStatus(book: string, on: string, basis: "period" | "month"): Promise<BudgetStatus>;
   /** Fetch the latest prices of commodities still held that name a source. */
@@ -420,7 +421,7 @@ export function httpLedger(baseUrl: string, userId: string): LedgerPort {
     priceHistory: (book, commodity) =>
       unwrap(
         client.GET("/api/ledger/v1/books/{book_id}/prices", {
-          params: { path: { book_id: book }, query: { commodity } },
+          params: { path: { book_id: book }, query: commodity === undefined ? {} : { commodity } },
         })
       ),
     budgetStatus: (book, on, basis) =>

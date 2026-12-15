@@ -318,17 +318,23 @@ def revalue(ledger, book_id: str, account: str, r: models.RevalueIn) -> engine.D
     return directive
 
 
-def price_list(ledger, book_id: str, commodity: str) -> list[models.PriceOut]:
-    """A commodity's prices, newest first."""
+def price_list(ledger, book_id: str, commodity: str | None) -> list[models.PriceOut]:
+    """A commodity's prices, newest first; without one, every commodity's, each so, by
+    commodity."""
     ledger._header(book_id)
+    rows = (
+        ledger.store.price_history(book_id, commodity)
+        if commodity is not None
+        else ledger.store.price_histories(book_id)
+    )
     return [
         models.PriceOut(
             id=r["directive_id"],
             date=datetime.date.fromisoformat(r["date"]),
-            commodity=commodity,
+            commodity=commodity if commodity is not None else r["commodity"],
             price=models.Amount(number=r["number"], currency=r["currency"]),
         )
-        for r in ledger.store.price_history(book_id, commodity)
+        for r in rows
     ]
 
 

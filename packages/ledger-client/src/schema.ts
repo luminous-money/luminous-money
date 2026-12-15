@@ -1042,7 +1042,8 @@ export interface paths {
     };
     /**
      * Price List
-     * @description A commodity's prices, newest first.
+     * @description A commodity's prices, newest first (its latest 400); without one, every commodity's,
+     *     each so, by commodity: one call for what would be one per commodity.
      */
     get: operations["price_list_api_ledger_v1_books__book_id__prices_get"];
     put?: never;
@@ -6207,8 +6208,9 @@ export interface operations {
   };
   price_list_api_ledger_v1_books__book_id__prices_get: {
     parameters: {
-      query: {
-        commodity: string;
+      query?: {
+        /** @description The commodity; without it, every one's (its latest 400 each). */
+        commodity?: string | null;
       };
       header?: never;
       path: {

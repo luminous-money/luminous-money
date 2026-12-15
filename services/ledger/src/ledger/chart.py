@@ -64,10 +64,28 @@ def _brokerage_parts(names: set[str]) -> set[str]:
     }
 
 
+# The tree, kept per book version and day (`tree`): net worth and the funds page each read it.
+_TREES: dict[tuple[str, str, datetime.date], tuple[int, list[models.TreeAccount]]] = {}
+
+
 def tree(ledger: Ledger, book_id: str, on: datetime.date | None = None) -> list[models.TreeAccount]:
     """Every account, opened, implicit or closed, with its own balance and its subtree's, the
-    subtree's value in the operating currency, and how many splits the subtree has."""
+    subtree's value in the operating currency, and how many splits the subtree has. Reused while
+    the book doesn't change (prices are the book's too), for the same day."""
     on = on or datetime.date.today()
+    seq = ledger.store.book_seq(book_id)
+    key = (str(ledger.store._path), book_id, on)
+    found = _TREES.get(key)
+    if found is not None and found[0] == seq:
+        return list(found[1])
+    result = _tree(ledger, book_id, on)
+    if len(_TREES) > 32:
+        _TREES.clear()
+    _TREES[key] = (seq, result)
+    return list(result)
+
+
+def _tree(ledger: Ledger, book_id: str, on: datetime.date) -> list[models.TreeAccount]:
     accounts = ledger.accounts(book_id)
     own: dict[str, dict[str, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
     total: dict[str, dict[str, Decimal]] = defaultdict(lambda: defaultdict(Decimal))

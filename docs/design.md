@@ -356,11 +356,11 @@ separate repos and connect over HTTP.)
 
 SQLite ships by default, on the data volume. Each database has exactly one owning service:
 
-| Database | Owner | Holds |
-|---|---|---|
-| ledger | `ledger` | Books, directives, entry status, the change log and backup cursors. |
-| app | `app` | CSV profiles and import history (batches, rows, outcomes, candidates). Later: scheduled-transaction templates, categorizer config. |
-| auth | `auth` | Users (and, from M8, credentials). |
+| Database | Owner    | Holds                                                                                                                              |
+| -------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| ledger   | `ledger` | Books, directives, entry status, the change log and backup cursors.                                                                |
+| app      | `app`    | CSV profiles and import history (batches, rows, outcomes, candidates). Later: scheduled-transaction templates, categorizer config. |
+| auth     | `auth`   | Users (and, from M8, credentials).                                                                                                 |
 
 All three live on the one data volume (`ledger.sqlite`, `app.sqlite`, `auth.sqlite`). Every
 service runs as UID 1000, so they can share it. The TypeScript services use `packages/db`: the
@@ -385,10 +385,10 @@ swapped in later without touching callers.
 Benchmarked on an x86 desktop with synthetic books built from `bean-example`
 (`services/ledger/bench`):
 
-| Book | Directives | Full load (book + validate) | Single write | SQL reads | BQL | Steady memory |
-|---|---|---|---|---|---|---|
-| 20 years, 1 history | 7.5k txns, 6.3k prices | 0.7 s | 3–16 ms | 2–4 ms | 70–85 ms | ~66 MB |
-| 20 years, 5 histories | 38k txns, 31k prices | 3.8 s | 8–20 ms | 7–20 ms | 210–360 ms | ~207 MB |
+| Book                  | Directives             | Full load (book + validate) | Single write | SQL reads | BQL        | Steady memory |
+| --------------------- | ---------------------- | --------------------------- | ------------ | --------- | ---------- | ------------- |
+| 20 years, 1 history   | 7.5k txns, 6.3k prices | 0.7 s                       | 3–16 ms      | 2–4 ms    | 70–85 ms   | ~66 MB        |
+| 20 years, 5 histories | 38k txns, 31k prices   | 3.8 s                       | 8–20 ms      | 7–20 ms   | 210–360 ms | ~207 MB       |
 
 The Pi 3 hasn't been measured yet. Expect it to be roughly an order of magnitude slower;
 `bench.py` runs there unchanged. What the numbers settle:
@@ -416,9 +416,9 @@ The Pi 3 hasn't been measured yet. Expect it to be roughly an order of magnitude
   clock can jump at boot before network time sync. The timestamp is still recorded, so "since
   date X" can be resolved to a cursor.
 
-A backup request says "since cursor *N*" and gets back:
+A backup request says "since cursor _N_" and gets back:
 
-- **A Beancount chunk:** the current version of every directive changed since *N*, each with its
+- **A Beancount chunk:** the current version of every directive changed since _N_, each with its
   ID in metadata. Deletions appear as tombstones (`custom "luminous-money" "deleted" "<id>"`, which is
   valid Beancount syntax). Chunks stay readable without this application.
 - **Non-ledger state:** a dump of the app and auth databases. They're small and rarely change, so
@@ -465,13 +465,13 @@ to be told to leave it alone.
   or once past it when sent chunked. Not the gateway: Traefik's buffering middleware buffers
   responses too, which would hold up the MCP server's streamed ones.
 
-  | Service | Limit | Why |
-  |---|---|---|
-  | `ledger` | 25 MB; an attachment, 5 MB | a whole book's Beancount text; the file itself |
-  | `app` | 25 MB and a form's fields (1 MB) | an upload: a receipt, an attachment, a bank's CSV, another system's history |
-  | `ai` | 25 MB | a receipt or a loan table, as base64, from `app` |
-  | `mcp` | 4 MB | JSON-RPC messages; no files yet |
-  | `auth`, `shops` | 64 KB | forms and small JSON |
+  | Service         | Limit                            | Why                                                                         |
+  | --------------- | -------------------------------- | --------------------------------------------------------------------------- |
+  | `ledger`        | 25 MB; an attachment, 5 MB       | a whole book's Beancount text; the file itself                              |
+  | `app`           | 25 MB and a form's fields (1 MB) | an upload: a receipt, an attachment, a bank's CSV, another system's history |
+  | `ai`            | 25 MB                            | a receipt or a loan table, as base64, from `app`                            |
+  | `mcp`           | 4 MB                             | JSON-RPC messages; no files yet                                             |
+  | `auth`, `shops` | 64 KB                            | forms and small JSON                                                        |
 
   25 MB is what docs/deploying.md already tells a proxy (`client_max_body_size 25m`). The
   Python services use their own `bodies.BodyLimit` (ASGI; `shops` has a copy, the two sharing
@@ -480,16 +480,15 @@ to be told to leave it alone.
   off, but a handler that swallows a body it can't read (`.json().catch(...)`) answers its own
   error rather than 413. Browsers always send `Content-Length`, so only scripts see that.
 
-| Route | Goes to | Notes |
-|---|---|---|
-| `/api/auth/v1` | `auth` | Login, logout, who's logged in, and the verify endpoint. The only API without the session check. |
-| `/api/ledger/v1` | `ledger` | Books API: entries, staging, BQL, import/export, backup. |
-| `/api/app/v1` | `app` | Review queue, the resolver pipeline, schedules, import sources. |
-| `/api/mcp/v1` | `mcp` | The MCP server (AI clients). Without a token, the 401 says where to sign in. |
-| `/.well-known/oauth-*` | `auth` | OAuth's metadata for MCP clients. No session check. |
-| `/ui` | `app` | The review PWA. Unknown paths under `/ui` get the app shell, for client-side routing. |
-| `/` | (redirect) | Redirects to `/ui/`. |
-
+| Route                  | Goes to    | Notes                                                                                            |
+| ---------------------- | ---------- | ------------------------------------------------------------------------------------------------ |
+| `/api/auth/v1`         | `auth`     | Login, logout, who's logged in, and the verify endpoint. The only API without the session check. |
+| `/api/ledger/v1`       | `ledger`   | Books API: entries, staging, BQL, import/export, backup.                                         |
+| `/api/app/v1`          | `app`      | Review queue, the resolver pipeline, schedules, import sources.                                  |
+| `/api/mcp/v1`          | `mcp`      | The MCP server (AI clients). Without a token, the 401 says where to sign in.                     |
+| `/.well-known/oauth-*` | `auth`     | OAuth's metadata for MCP clients. No session check.                                              |
+| `/ui`                  | `app`      | The review PWA. Unknown paths under `/ui` get the app shell, for client-side routing.            |
+| `/`                    | (redirect) | Redirects to `/ui/`.                                                                             |
 
 How auth works (M8; the shape is M1's):
 
@@ -553,7 +552,7 @@ How auth works (M8; the shape is M1's):
     refreshes ahead of expiry.
   - `auth` refuses writes whose `Origin` isn't its own.
 - **Other clients** get tokens in the body (`"delivery": "body"`) and send `Authorization:
-  Bearer`. **API tokens** (`lm_…`, hashed, optionally expiring) serve scripts and backups; they
+Bearer`. **API tokens** (`lm_…`, hashed, optionally expiring) serve scripts and backups; they
   reach every API but can't manage the account.
 - **Apps connected by OAuth** (MCP clients: "The MCP server", below) get tokens for the MCP
   server alone.
@@ -694,6 +693,7 @@ How auth works (M8; the shape is M1's):
 
   Renaming onto an existing account is refused, with merging offered instead. The top-level
   account can't change (that would change the account's type).
+
 - **Deleting moves every split** of the account and its subtree to one substitute, so no other
   account's balance changes, and drops the accounts' opens, closes, balances, pads, notes and
   documents. Merging is the same operation. The substitute can be any type, with a warning when
@@ -726,7 +726,6 @@ How auth works (M8; the shape is M1's):
   - **renamed:** stars, CSV profiles, import batches, schedules, rules, proposals, bank links
     and attempts
   - **merged:** they move to the substitute; stars and links on the deleted account go
-
 
 ### Importing a chart of accounts (2026-10-26)
 
@@ -967,7 +966,7 @@ same money in through another's, a day or so later. Both would sit in review, un
   Actual's charts live inside those apps; fava-dashboards only inside Fava):
   - **`@luminous-money/ledger-graphs-api`**: plain TypeScript, no
     dependencies. Reports over a **posting stream** (`{transaction, date, flag, budgeted, payee,
-    narration, account, amount, currency}`, plus current balances and prices for net worth),
+narration, account, amount, currency}`, plus current balances and prices for net worth),
     returning plain JSON datasets. Roots are parameters; sums run in integer cents; simulations
     take a seed, so they're stable and testable.
   - **`@luminous-money/ledger-graphs-ui`**: React charts over those
@@ -1087,6 +1086,35 @@ same money in through another's, a day or so later. Both would sit in review, un
   arrive (the queries' placeholder data), dimmed, untappable and under a spinner
   (`components/Loading.tsx`'s `Updating`), after the same quarter-second as every loader, so a
   quick change doesn't flash it.
+- **Leaving out of the breakdown** (Kael, 2026-12-15): Cmd- or Ctrl-click (a long press on a
+  touch screen, which has neither) a category, in the chart or the list, to break the rest down
+  without it and what's under it: the total and every share are the rest's, as if it weren't
+  there. The same on a transaction in the window below leaves that transaction out; it stays
+  listed, faded ("left out"), and a plain tap on it, or the same click again, brings it back,
+  while a tap on one that isn't left out opens it as before. The window's rows are links, so
+  the browser's own menu opens one in a new tab (the Cmd-click that would is taken). Other's
+  Cmd-click leaves out what's in it; its plain tap shows 6 more categories, a page at a time to
+  all of them. Above the chart, **Leave out** lists the level's every account with something in
+  its months, left out or not, to tick (hidden until something's left out, or "Leave out…"
+  opens it), and how many transactions, to bring back.
+  - **Each level keeps its own**, in the address, so a breakdown left out can be shared and a
+    breadcrumb finds a level as it was: `breakdown[<level>][pg][size]`,
+    `breakdown[<level>][exclude][accounts][]`, `breakdown[<level>][exclude][transactions][]`,
+    a level being the account drilled into or, at the top, the side (`lib/breakdownLevels.ts`).
+    Drilling into an account starts it afresh (Kael: "you're dropping to the next level"); the
+    levels above keep theirs. Kael's `breakdown[pg][size]` is per level too, since a level's
+    Other holds different accounts (calls made without asking).
+  - **The server leaves them out** (`exclude`, `exclude_transaction`, repeated, on
+    `/reports/breakdown`), before breaking down, and returns the level's accounts (`level`)
+    from the stream as it was; `slices` goes past 12 for Other's paging. The window drops the
+    splits of accounts left out (they're out of the chart), and fades the transactions.
+  - **The charts' taps say which keys were held** (ledger-graphs 1.1.0): `onSelect(account,
+{ keys })`, a new `onOther(accounts, { keys })`, and `keys.toggle` for Cmd or Ctrl; 1.2.0
+    adds the long press (`keys.long`, 500 ms held still), since ECharts makes no click of a touch
+    held past 300 ms. A Cmd-click on a bar's slice goes to the slice even where a tap narrows
+    to the month. The list's rows take the same long press (`lib/longPress.ts`), and neither
+    opens the device's own menu for a held touch.
+  - **Not left out:** "(itself)", what's open: leaving it out would leave out the level.
 - **What's kept out of budgets can be left out** (Kael, 2026-11-14): Reports count it by default
   (`budget: FALSE`, a once-in-decades roof, is still spending), which made a category's average
   look wrong beside its budget. "Leave out what's excluded from budgets" (`?budgeted=only`, with
@@ -1111,6 +1139,40 @@ same money in through another's, a day or so later. Both would sit in review, un
   spending). A paycheck now reads as what reached the bank, not its gross. An account's
   ledger was already right: its amount is that account's change.
 
+### What reports read, kept per book version (2026-12-15)
+
+Kael: "all graphs, including reports and also the homepage graph … are very sluggish. Please
+identify indexes or SQL query optimizations that can improve responsiveness without changing the
+results." Measured on a copy of the live book in a local stack (kept only in `/tmp` and a
+throwaway volume, then deleted), and against the live instance read-only:
+
+- **The SQL wasn't the slow part, and no index would help:** every query on the reports' path
+  already searches an index (`directive_live` for the window, the posting and split-tag primary
+  keys), and the posting stream's query took 7 ms of `compact`'s ~100 ms on the live book; the
+  split-tag subqueries were 1 ms of it. What took the time was Python: working out what funds
+  make of each transaction (`fundbook.flows`, ~50%) and copying models (~20%).
+- **Emmer is a Raspberry Pi 4,** about 15 to 20 times slower at this than a laptop: the same
+  book's reports took 80 to 400 ms locally and 1.5 to 3.5 s live. So every millisecond here is
+  15 there.
+- **`compact` keeps what funds and the lens make of each transaction, per book version**
+  (`service._COMPACT`, keyed on the book's latest change, as the funds' own `fundbook.loaded`
+  already is): a transaction reads the same whatever window asked for it, so a report's next
+  window, or the next report, reads only the SQL and builds only what's new. Every write goes
+  through the change log, so a changed book always reads afresh (the version is read before the
+  rows: a write between leaves the memo older than its rows, never newer).
+- **The account tree likewise** (`chart._TREES`, per version and day): net worth and the funds
+  listing (which the home graph and the breakdown ask for its kinds) each read it.
+- **Net worth reads every commodity's prices in one call** (`GET /prices` without `commodity`:
+  each one's latest 400, as one by one): it was one request per commodity, 47 on the live
+  book, which contended for the one ledger process (180 ms here at once; seconds on the Pi).
+- **Results don't change:** `test_report_reads.py` checks `compact` in every window, with tags
+  and the lens, kept and fresh, and after writes; the tree, kept and fresh, after a price; and
+  every commodity's prices against each one's.
+- **Measured on the live book's copy** (warm, here; the Pi about 15 times these): home's
+  spending 190 → 60 ms, cash flow 100 → 35, the breakdown 90–180 → 50–60, its transactions
+  100–140 → 45–60, net worth 230–400 → 65–105, `compact` 60–120 → 20. The first read after a
+  write still reads the whole window.
+
 ### Sharing books (M13)
 
 - **One owner, any number of members,** each with a role: **read** (sees everything), **write**
@@ -1118,8 +1180,7 @@ same money in through another's, a day or so later. Both would sit in review, un
   deletes it. Members' stars stay their own.
 - **Membership is the ledger's** (`book_member`), since it's where every read and write is
   checked: reading (GET) needs read, anything else write, members and the name manage, deleting
-  the owner. A non-member gets 404 (as if there were no such book), a member without the role
-  403. `Book` carries the caller's `role`, and the book list has shared books too. (A restored
+  the owner. A non-member gets 404 (as if there were no such book), a member without the role 403. `Book` carries the caller's `role`, and the book list has shared books too. (A restored
   backup is the books' text, without members.)
 - **`app` checks the same** before its own writes (one middleware: anything but a read needs
   write; members and invitations check their own), so its routes can't do what the ledger would
@@ -1139,6 +1200,7 @@ same money in through another's, a day or so later. Both would sit in review, un
 - **Read only in the PWA:** a notice under the masthead, and the main write entry points hidden
   (importing, adding transactions or accounts, the ledger's actions, budgets' editing); anything
   else is refused by the server, saying why.
+
 ### Shared connections (2026-11-24)
 
 Kael started a second book ("Personal") fed by the household's SimpleFIN connection, and asked
@@ -1149,7 +1211,7 @@ plan](milestones/shared-connections/PLAN.md) has his brief and the calls made wi
   three services, each keeping its own secrets (`app` SimpleFIN's, `ai` AI keys, `shops`
   Amazon's): its owner alone changes or deletes it, and it goes into books they're a member of.
   What's the book's (links, the AI's settings, Amazon's cards and accounts, what was read)
-  stays the book's. *Why:* one bank login, one Anthropic account or one Amazon account usually
+  stays the book's. _Why:_ one bank login, one Anthropic account or one Amazon account usually
   serves more than one book, and its owner, not the book, is who pays for it and can revoke it.
 - **Bank feeds: a share is all its accounts, new ones too, or those chosen** (Kael: "an explicit
   'all accounts' option [that] includes any future accounts"). A book sees only what's shared
@@ -1164,7 +1226,7 @@ plan](milestones/shared-connections/PLAN.md) has his brief and the calls made wi
 - **A bank's problems go where they're about** (`errorsIn`): one naming an account, to the books
   it's shared with; one about the connection (the Bridge's plain strings, which name banks in
   words), to books it's shared with all its accounts, and to its owner wherever it's shared.
-  *Why:* until this, a connection's problems went to every writer of every book linked to it,
+  _Why:_ until this, a connection's problems went to every writer of every book linked to it,
   so a personal bank's would have shown in the other person's bell.
 - **A new account under all its accounts is announced** ("New at SimpleFIN: …", dismissable),
   in each book shared that way, until it's linked: not linked by itself, since a link needs an
@@ -1189,13 +1251,13 @@ plan](milestones/shared-connections/PLAN.md) has his brief and the calls made wi
 ### Reconciliation (M14)
 
 - **Kept as Beancount,** so exports carry it: the statement as `custom "statement" <account>
-  <balance>` dated its day (`source: "bank"` for an automatic one), and `reconciled: <statement
-  date>` on each posting it covers. On the posting, not the transaction: a transfer's two sides
+<balance>` dated its day (`source: "bank"` for an automatic one), and `reconciled: <statement
+date>` on each posting it covers. On the posting, not the transaction: a transfer's two sides
   reconcile with two different statements. `posting.reconciled` (ledger migration 9) is the
   mark's derived column, for SQL.
 - **A statement holds by marks, not dates** (as GnuCash and QuickBooks do it): the postings
   reconciled with it and the statements before it add up to its balance. Not a `balance`
-  assertion, which checks everything *dated* up to a day: a transfer two banks date apart, with
+  assertion, which checks everything _dated_ up to a day: a transfer two banks date apart, with
   statements that don't line up, can't satisfy both sides' that way; moving its date breaks one
   side, and splitting it through an in-transit account was turned down as clutter. So nothing's
   date moves, a transaction not on a statement stays outstanding, and Beancount carries
@@ -1251,8 +1313,7 @@ plan](milestones/shared-connections/PLAN.md) has his brief and the calls made wi
 ### Attachments (M16)
 
 - **Files belong with the transactions they're about,** so the ledger keeps them: an
-  `attachment` row (book, transaction, filename, content type, size, SHA-256; ledger migration
-  10) and the bytes on the data volume (`attachments/<book>/<id>`). Deleting the transaction or
+  `attachment` row (book, transaction, filename, content type, size, SHA-256; ledger migration 10) and the bytes on the data volume (`attachments/<book>/<id>`). Deleting the transaction or
   its book deletes them. A transaction says how many it has (`attachments`).
 - **The body is the file** (`POST …/transactions/{t}/attachments?filename=`, its
   `Content-Type` the type), not multipart: one file per request, and the ledger stays free of
@@ -1292,7 +1353,7 @@ plan](milestones/shared-connections/PLAN.md) has his brief and the calls made wi
   - **categorize** (`claude-opus-5`): where transactions' unconfirmed splits belong, from the
     chart, the history and the book's guidance; text only, the chart cached in the system
     prompt.
-  Each is tested and tuned on its own, and a failure of either still leaves a transaction.
+    Each is tested and tuned on its own, and a failure of either still leaves a transaction.
 - **Reading runs in the background** (2026-11-02): the two calls take a minute or more (76
   seconds on Emmer, where nginx gave up at 60 and the PWA showed a bare 504). Capture and Read
   receipt send `Prefer: respond-async`; `app` answers 202 with a job (`server/jobs.ts`, in
@@ -1342,7 +1403,7 @@ plan](milestones/shared-connections/PLAN.md) has his brief and the calls made wi
   a confirmed transaction is unconfirmed, and its note says so.
 - **Reading a receipt into a transaction** is the same with the transaction given (its page:
   **Read receipt** on a photo or PDF it holds, with the book's AI set up; or `POST
-  …/transactions/{t}/receipt` with a new `file`). Its amount is the total ("the transaction's
+…/transactions/{t}/receipt` with a new `file`). Its amount is the total ("the transaction's
   amount was kept"), so what the lines don't cover (a tip written on the slip) is a split of
   its own. Its paying posting is the one on the receipt's card's account, else its first asset
   or liability; a transaction with none can't take a receipt.
@@ -1834,7 +1895,7 @@ Made while building it (each easy to change):
 
 _Superseded by Budgets and goals (above): funds go on splits now, and lines aren't read._
 
-Funds say what money is *for*, as a second ledger beside the accounts (where it is). Funds A is
+Funds say what money is _for_, as a second ledger beside the accounts (where it is). Funds A is
 the version with no rules (Kael: "I've held an easy version of this milestone hostage to a hard
 version"); Funds B ([its plan](milestones/funds-b/PLAN.md)) adds the rest, in steps: shares
 in funds first (below). The whole design, with Kael's answers, is [A's plan](milestones/.archived/funds-a/PLAN.md).
@@ -1845,15 +1906,15 @@ in funds first (below). The whole design, with Kael's answers, is [A's plan](mil
   kept in step with the accounts. Drawing a fund below zero is allowed, shown in red.
 - **In the books, as text:** a fund is `custom "fund"` (description, target, archived), a
   transaction's lines are one `funds:` metadata string on the transaction (`Emergency +500.00
-  USD; Wedding -20.00 USD`, read from the right so names can hold spaces and digits), and a move
+USD; Wedding -20.00 USD`, read from the right so names can hold spaces and digits), and a move
   is `custom "fund-move"`. Exports, backups and restores carry funds with no new work. Lines are
   on the transaction, not its splits: putting them on splits would mean cutting the bank's
   split in two, which breaks review cards, matching and reconciliation. A derived `fund_line`
   table (ledger migration 13) is read with SQL, as `posting` and `transaction_tag` are.
 - **What a transaction is to funds comes from its change in net worth** (its asset and
-  liability splits, weighed in the operating currency): money in goes *to* funds, money out
-  comes *from* them, a transfer (between your accounts, paying a card, a trade) puts money
-  *toward* them, and with More options takes from them too. So a refund is money in (it can go
+  liability splits, weighed in the operating currency): money in goes _to_ funds, money out
+  comes _from_ them, a transfer (between your accounts, paying a card, a trade) puts money
+  _toward_ them, and with More options takes from them too. So a refund is money in (it can go
   back to the fund that paid), and an opening balance can start a fund. Lines add up to no more
   than the transaction, each way: to shift more, move money between funds.
 - **The ledger checks lines only when they change** (`fundlines.checked`), so recategorizing in
@@ -1905,7 +1966,7 @@ plan](milestones/funds-b/PLAN.md) has the walkthrough and Kael's answers ("Decid
 - **Funds read a transaction one commodity at a time.** Each commodity's change is its
   balance-sheet splits' units, with Funds A's kind and cap per commodity. A buy is dollars out
   and shares in, so one fund can make a whole trade (`Emergency -3000.00 USD; Emergency +10
-  VTI`), and a sale's gain needs no line: the fund that sold gets the proceeds. This replaced A's
+VTI`), and a sale's gain needs no line: the fund that sold gets the proceeds. This replaced A's
   single kind weighed in dollars, which couldn't say which shares a fund got; for every USD-only
   transaction it's the same. Units need no booking, so a sale's empty cost (`{}`) reads too.
 - **A fund appears once per commodity,** and a line in a commodity the transaction doesn't move is
@@ -1977,13 +2038,13 @@ has the walkthrough, Kael's answers and the calls made without asking.
   upcoming rows are schedules'.
   Its schedule can't be edited or deleted on its own. A payment already in the paying account
   (the bank's) is filled in rather than staged twice.
-- **History, when a loan is declared already under way:** *from the start* (the borrowing, then
+- **History, when a loan is declared already under way:** _from the start_ (the borrowing, then
   every payment due, confirmed or not; those due before the paying account's books begin come
   from Opening Balances, so that account's balance isn't changed by money that left before its
   history, and are the whole payment, escrow and the rest included: Kael, 2026-11-06, since
-  escrow's bills were backfilled but not what paid for them, so escrow came out short); *from today* (one transaction saying what's
+  escrow's bills were backfilled but not what paid for them, so escrow came out short); _from today_ (one transaction saying what's
   owed, against Opening Balances or, for an asset not in the books, the asset; Kael); or
-  *already in the books*. Payments from the next one. Since step 3, New loan offers the first
+  _already in the books_. Payments from the next one. Since step 3, New loan offers the first
   two (against Opening Balances) and notices the third.
 - **Changing it:** a dated change fills in again the unconfirmed payments from its date
   (confirmed ones stay). **Extra payment** writes its own transaction toward principal. **The
@@ -2380,6 +2441,7 @@ The default chain:
    - **Known miss:** pairing is by proximity, not order (two coffees entered on the 5th and 7th,
      imported on the 7th and 8th, pair crossed). Swapping fixes it; order-aware assignment is a
      Polish to-do.
+
 2. **Categorizers** (built in M4), after matching and assignment, for the rows to be staged:
    - **`rules`:** the user's own rules (account, payee key, description text, amount range →
      category, optional payee, optionally confirm automatically). The most specific match wins.
@@ -2636,7 +2698,7 @@ What building it settled:
 
 - **`lu` is a service of its own; its model calls go through `ai`.** `ai` answers and never
   writes books, and Lu writes; keys never leave `ai`, which runs one model step at a time (`POST
-  /me/chat`, streamed as JSON lines) and prices it, so nothing else talks to a model. Lu's tools
+/me/chat`, streamed as JSON lines) and prices it, so nothing else talks to a model. Lu's tools
   are MCP's, moved into `@luminous-money/tools` (each tool says the surfaces it's on: Lu's
   settings tools are Lu's), plus its own (blocks, the working set, memories, skills, routines,
   files).
@@ -2826,7 +2888,7 @@ await Kael's review), with the reasons:
   pages, and auth, with email, compares `Origin` with its public URL, which a relay's never is;
   to the services a sealed request is like a script's, and auth lets those write.
 - **Off, it's absent:** compose.yaml's `remote` service is under a profile `luminous-money
-  remote on` adds, the desktop's supervisor runs it only while it's on (its optional services),
+remote on` adds, the desktop's supervisor runs it only while it's on (its optional services),
   and the endpoint itself idles unless `LUMINOUS_MONEY_REMOTE_ACCESS=on` (Swarm ignores
   profiles). Backups take `data/remote` along by adding it to the tar beside `.env`; the ledger's
   restore already unpacks any `data/` member, so no service changed for it.
@@ -2857,6 +2919,7 @@ The design separates four things:
   - the scheduler
 
   Adding a source means adding a participant, not changing the pipeline.
+
 - **Routines:** the resolver chain, the context builder, and price fetching.
 - **Views:** the PWA: the review queue now, then the chart of accounts, the general ledger and
   reports.
@@ -2886,15 +2949,15 @@ The design separates four things:
 
 ### Services (initial)
 
-| Service | Language | Role |
-|---|---|---|
-| `traefik` | upstream | The only exposed port. Routes by path prefix; forwardAuth to `auth`. |
-| `auth` | TypeScript | Sign-up, login, sessions and tokens, accounts, and the verify endpoint for forwardAuth. Owns users and their identities. |
-| `ledger` | Python | System of record for all books. Runs the Beancount engine (booking, validation, BQL). Owns Beancount import/export, the change log and backup chunks. |
-| `app` | TypeScript | Serves the PWA (React + Vite + `vite-plugin-pwa`) and its API (Hono): CSV profiles and imports. Hosts the participants, the context builder and the resolver chain, and owns import history (later schedules too). Modules get split into their own services only when there's a reason. |
-| `ai` | TypeScript | Everything AI (M16): each book's AI settings and sealed credential, the providers (Claude; a fake for tests), and reading receipts for `app` to stage. Reads; never writes books. |
-| `mcp` | TypeScript | The MCP server: AI clients work with a book as the user, through the ledger's and `app`'s APIs (the tools in `@luminous-money/tools`), with skills to load first. No database. |
-| `lu` | TypeScript | Lu, the in-app assistant: people's chats, working sets, memories, skills and routines; the turn runner, acting as the person through the same tools, its model steps through `ai`. |
+| Service   | Language   | Role                                                                                                                                                                                                                                                                                     |
+| --------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `traefik` | upstream   | The only exposed port. Routes by path prefix; forwardAuth to `auth`.                                                                                                                                                                                                                     |
+| `auth`    | TypeScript | Sign-up, login, sessions and tokens, accounts, and the verify endpoint for forwardAuth. Owns users and their identities.                                                                                                                                                                 |
+| `ledger`  | Python     | System of record for all books. Runs the Beancount engine (booking, validation, BQL). Owns Beancount import/export, the change log and backup chunks.                                                                                                                                    |
+| `app`     | TypeScript | Serves the PWA (React + Vite + `vite-plugin-pwa`) and its API (Hono): CSV profiles and imports. Hosts the participants, the context builder and the resolver chain, and owns import history (later schedules too). Modules get split into their own services only when there's a reason. |
+| `ai`      | TypeScript | Everything AI (M16): each book's AI settings and sealed credential, the providers (Claude; a fake for tests), and reading receipts for `app` to stage. Reads; never writes books.                                                                                                        |
+| `mcp`     | TypeScript | The MCP server: AI clients work with a book as the user, through the ledger's and `app`'s APIs (the tools in `@luminous-money/tools`), with skills to load first. No database.                                                                                                           |
+| `lu`      | TypeScript | Lu, the in-app assistant: people's chats, working sets, memories, skills and routines; the turn runner, acting as the person through the same tools, its model steps through `ai`.                                                                                                       |
 
 ## The review app
 
@@ -3174,17 +3237,17 @@ case without hiding the general one.
 
 ## Components
 
-| Concern | Choice | Notes |
-|---|---|---|
-| System of record | SQLite, behind an interface | One ledger database for all books. |
-| Accounting engine | Beancount v3 | Also the import/export and backup format. |
-| Reports | Our own, on the ledger-graphs libraries | Planned (PLAN.md, M12). Fava was dropped. |
-| Mobile UI | PWA: React + Vite + `vite-plugin-pwa` | Served by `app` under `/ui`. |
-| App API server | Hono on Node | Small footprint for the Pi. |
-| Routing | Traefik | forwardAuth to `auth`, no plugins. |
-| Auth | JWT | Users, but no permissions yet. |
-| Orchestration | Compose spec | `docker compose` or single-node Swarm (`docker stack deploy`) from the same file. |
-| First host | Raspberry Pi 3, 64-bit OS | One deployment target among others, not a dependency. |
-| Bank feeds | SimpleFIN Bridge | |
-| Matching and categorization | Resolver chain: `matcher` → `rules` → optional `external` | Batch interface. Cati integration is deferred. |
-| Prices / net worth | `bean-price` on a schedule | Covers market-priced holdings. Illiquid assets (house, car) get manual `price` entries now and then. Balance assertions from feeds catch drift. |
+| Concern                     | Choice                                                    | Notes                                                                                                                                           |
+| --------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| System of record            | SQLite, behind an interface                               | One ledger database for all books.                                                                                                              |
+| Accounting engine           | Beancount v3                                              | Also the import/export and backup format.                                                                                                       |
+| Reports                     | Our own, on the ledger-graphs libraries                   | Planned (PLAN.md, M12). Fava was dropped.                                                                                                       |
+| Mobile UI                   | PWA: React + Vite + `vite-plugin-pwa`                     | Served by `app` under `/ui`.                                                                                                                    |
+| App API server              | Hono on Node                                              | Small footprint for the Pi.                                                                                                                     |
+| Routing                     | Traefik                                                   | forwardAuth to `auth`, no plugins.                                                                                                              |
+| Auth                        | JWT                                                       | Users, but no permissions yet.                                                                                                                  |
+| Orchestration               | Compose spec                                              | `docker compose` or single-node Swarm (`docker stack deploy`) from the same file.                                                               |
+| First host                  | Raspberry Pi 3, 64-bit OS                                 | One deployment target among others, not a dependency.                                                                                           |
+| Bank feeds                  | SimpleFIN Bridge                                          |                                                                                                                                                 |
+| Matching and categorization | Resolver chain: `matcher` → `rules` → optional `external` | Batch interface. Cati integration is deferred.                                                                                                  |
+| Prices / net worth          | `bean-price` on a schedule                                | Covers market-priced holdings. Illiquid assets (house, car) get manual `price` entries now and then. Balance assertions from feeds catch drift. |

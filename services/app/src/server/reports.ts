@@ -37,6 +37,7 @@
 import {
   breakdown,
   DEFAULT_ROOTS,
+  type Breakdown,
   fromTransactions,
   largestTransactions,
   netWorth,
@@ -347,9 +348,17 @@ export async function breakdownReport(
     lens?: Lens;
     /** Leave out what goals paid for. */
     noGoals?: boolean;
-  }
+  } & Leaving
 ) {
-  const { tags = [], lens = "cashflow", noGoals = false, total = false, ...rest } = options;
+  const {
+    tags = [],
+    lens = "cashflow",
+    noGoals = false,
+    total = false,
+    exclude = [],
+    excludeTransactions = [],
+    ...rest
+  } = options;
   // Months ahead are asked for as they are, and the window stops at today.
   const through = rest.through ?? on.slice(0, 7);
   const from = rest.from === "start" ? undefined : (rest.from ?? monthBefore(through, 5));
@@ -365,6 +374,8 @@ export async function breakdownReport(
       total,
       tags,
       noGoals,
+      exclude,
+      excludeTransactions,
     });
   const { currency, roots } = await context(ledger, book);
   const postings = await stream(ledger, book, from && `${from}-01`, tags, readsOutflows(lens), {
@@ -376,20 +387,49 @@ export async function breakdownReport(
   if (byFund && rest.of) throw new ReportProblem(422, "spending by fund has no accounts under it");
   if (rest.of && !(rest.of === root || rest.of.startsWith(`${root}:`)))
     throw new ReportProblem(422, `${rest.of} isn't under ${root}`);
-  return breakdown({
-    postings,
-    today: on,
-    currency,
-    roots,
-    root,
-    ...(rest.of ? { of: rest.of } : {}),
-    ...(byFund ? { depth: 1 } : rest.depth ? { depth: rest.depth } : {}),
-    ...(rest.slices ? { slices: rest.slices } : {}),
-    ...(from ? { from } : {}),
-    through,
-    average: !total,
-  });
+  const read = (from_: Posting[], slices?: number) =>
+    breakdown({
+      postings: from_,
+      today: on,
+      currency,
+      roots,
+      root,
+      ...(rest.of ? { of: rest.of } : {}),
+      ...(byFund ? { depth: 1 } : rest.depth ? { depth: rest.depth } : {}),
+      ...(slices ? { slices } : {}),
+      ...(from ? { from } : {}),
+      through,
+      average: !total,
+    });
+  const leaving = leaves({ exclude, excludeTransactions });
+  return {
+    ...read(
+      postings.filter((p) => !leaving(p.account, p.transaction)),
+      rest.slices
+    ),
+    level: levelOf(read(postings, EVERY)),
+  };
 }
+
+/** What a breakdown leaves out (Kael, 2026-12-15): accounts, each with what's under it, and
+ * transactions. The rest is broken down as if they weren't there, its total and shares too. */
+export type Leaving = { exclude?: string[]; excludeTransactions?: string[] };
+
+const leaves = ({ exclude = [], excludeTransactions = [] }: Leaving) => {
+  const skipped = new Set(excludeTransactions);
+  return (account: string, transaction: string) =>
+    skipped.has(transaction) || exclude.some((left) => under(account, left));
+};
+
+/** As many slices as there are: a breakdown with no Other, for a level's every account. */
+const EVERY = Number.MAX_SAFE_INTEGER - 1;
+
+/** A breakdown level's every account with something in its months (but what's open itself),
+ * left out or not, largest first: what can be left out there. */
+const levelOf = (every: Breakdown) =>
+  every.slices
+    .filter((slice) => slice.account !== every.of)
+    .map(({ account, label }) => ({ account, label }));
 
 /** Spending by fund reads through the ledger's outflows lens under Cash flow, as booked under
  * Actual. */
@@ -414,7 +454,7 @@ async function cashFlowBreakdown(
     total: boolean;
     tags: string[];
     noGoals: boolean;
-  }
+  } & Leaving
 ) {
   const side = options.side === "income" ? "in" : "out";
   const root = FLOW_ROOT[side];
@@ -426,29 +466,39 @@ async function cashFlowBreakdown(
     options.noGoals
   );
   const base = options.of ? `${root}:${options.of}` : root;
-  const found = breakdown({
-    postings: flowStream(splits),
-    today: on,
-    currency,
-    roots,
-    root: base,
-    // A level under each root at the top: its own accounts.
-    depth: (options.depth ?? 1) + 1,
-    ...(options.slices ? { slices: options.slices } : {}),
-    ...(options.from ? { from: options.from } : {}),
-    through: options.through,
-    average: !options.total,
-  });
   const real = (account: string) => (account === root ? root : account.slice(root.length + 1));
+  const read = (from_: FlowSplit[], slices?: number) => {
+    const found = breakdown({
+      postings: flowStream(from_),
+      today: on,
+      currency,
+      roots,
+      root: base,
+      // A level under each root at the top: its own accounts.
+      depth: (options.depth ?? 1) + 1,
+      ...(slices ? { slices } : {}),
+      ...(options.from ? { from: options.from } : {}),
+      through: options.through,
+      average: !options.total,
+    });
+    return {
+      ...found,
+      of: real(found.of),
+      slices: found.slices.map((slice) => ({
+        ...slice,
+        account: real(slice.account),
+        label: flowLabel(side, real(slice.account), slice.label, roots),
+      })),
+      other: found.other && { ...found.other, accounts: found.other.accounts.map(real) },
+    };
+  };
+  const leaving = leaves(options);
   return {
-    ...found,
-    of: real(found.of),
-    slices: found.slices.map((slice) => ({
-      ...slice,
-      account: real(slice.account),
-      label: flowLabel(side, real(slice.account), slice.label, roots),
-    })),
-    other: found.other && { ...found.other, accounts: found.other.accounts.map(real) },
+    ...read(
+      splits.filter((s) => !leaving(s.account, s.transaction)),
+      options.slices
+    ),
+    level: levelOf(read(splits, EVERY)),
   };
 }
 
@@ -552,16 +602,16 @@ export async function netWorthReport(ledger: LedgerPort, book: string, on: strin
       (c) => c !== currency
     )
   );
-  const prices: Price[] = (
-    await Promise.all([...commodities].map((c) => ledger.priceHistory(book, c)))
-  ).flatMap((list) =>
-    list.map((p) => ({
+  // Every commodity's prices in one call (one each was dozens of requests on a book with
+  // holdings), keeping the ones valued here.
+  const prices: Price[] = (commodities.size ? await ledger.priceHistory(book) : [])
+    .filter((p) => commodities.has(p.commodity))
+    .map((p) => ({
       commodity: p.commodity,
       date: p.date,
       number: p.price.number,
       currency: p.price.currency,
-    }))
-  );
+    }));
   return netWorth({ balances, postings, prices, today: on, currency, months, roots });
 }
 

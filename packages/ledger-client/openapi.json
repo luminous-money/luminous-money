@@ -9694,7 +9694,7 @@
     },
     "/api/ledger/v1/books/{book_id}/prices": {
       "get": {
-        "description": "A commodity's prices, newest first.",
+        "description": "A commodity's prices, newest first (its latest 400); without one, every commodity's,\neach so, by commodity: one call for what would be one per commodity.",
         "operationId": "price_list_api_ledger_v1_books__book_id__prices_get",
         "parameters": [
           {
@@ -9707,12 +9707,21 @@
             }
           },
           {
+            "description": "The commodity; without it, every one's (its latest 400 each).",
             "in": "query",
             "name": "commodity",
-            "required": true,
+            "required": false,
             "schema": {
-              "title": "Commodity",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The commodity; without it, every one's (its latest 400 each).",
+              "title": "Commodity"
             }
           }
         ],

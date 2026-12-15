@@ -2836,9 +2836,62 @@ a.budget-link {
   width: auto;
 }
 
-/* Every transaction under what's broken down, in a small window of its own. */
+/* What a breakdown level leaves out (Kael, 2026-12-15): above its chart, the level's accounts to
+   tick. A category or transaction is left out with Cmd- or Ctrl-click, or a long press: a held
+   touch there opens no menu of the device's own. */
+.breakdown-leave-out {
+  margin: 0.75rem 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+.breakdown-leave-out h3 {
+  margin: 0;
+  font-weight: 600;
+}
+
+.leave-out-accounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.5rem 0;
+}
+
+.leave-out-accounts .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.6rem 0.2rem 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.85rem;
+}
+
+.leave-out-accounts .chip:has(input:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 25%, transparent);
+}
+
+.breakdown-row,
+.breakdown-transactions li {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+/* Every transaction under what's broken down, in a small window of its own: links (so the
+   browser's menu opens one in a new tab), faded when left out. */
 .breakdown-transactions {
   margin-top: 1rem;
+}
+
+.breakdown-transactions a.ledger-row {
+  color: inherit;
+  text-decoration: none;
+}
+
+.breakdown-transactions li.left-out .ledger-row {
+  opacity: 0.35;
 }
 
 .breakdown-transactions h3 {

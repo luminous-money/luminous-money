@@ -565,8 +565,11 @@ export class FakeLedger implements LedgerPort {
   /** Price histories by commodity, as tests set them. */
   priceHistories: Record<string, PriceOut[]> = {};
 
-  async priceHistory(_book: string, commodity: string): Promise<PriceOut[]> {
-    return this.priceHistories[commodity] ?? [];
+  async priceHistory(_book: string, commodity?: string): Promise<PriceOut[]> {
+    if (commodity !== undefined) return this.priceHistories[commodity] ?? [];
+    return Object.keys(this.priceHistories)
+      .sort()
+      .flatMap((c) => this.priceHistories[c]!);
   }
 
   /** Budgets as set by tests (`status`), measured nowhere: what the ledger would answer. */

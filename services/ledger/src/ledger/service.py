@@ -615,9 +615,30 @@ class Ledger:
         form: the context categorizers work from, and reports' posting stream, read with plain SQL
         so a long window stays fast. With `tags`, only those with a split that has all of them
         (M17), every split kept: each says its own tags. With `lens`
-        "outflows", as outflows read them (outflows.py, Loans step 2)."""
-        out = self.with_funds(book_id, self._compact(book_id, date_from, tags), lens)
-        return self.outflows(book_id, out) if lens == "outflows" else out
+        "outflows", as outflows read them (outflows.py, Loans step 2).
+
+        What funds make of each transaction (and the lens) is the slow part, and the same for a
+        transaction whatever window asked for it, so it's kept per book version
+        (`_COMPACT`): a report's second window, or the next report, only reads the SQL."""
+        self._header(book_id)
+        # The version before the rows: a write between them leaves the memo older than its rows,
+        # never newer, and the next call starts a new one.
+        memo = _compact_memo(str(self.store._path), book_id, lens, self.store.book_seq(book_id))
+        rows = self.store.compact(book_id, date_from.isoformat() if date_from else None, tags)
+        order: list[str] = []
+        missing: dict[str, list] = {}
+        for r in rows:
+            if not order or order[-1] != r["id"]:
+                order.append(r["id"])
+            if r["id"] not in memo:
+                missing.setdefault(r["id"], []).append(r)
+        if missing:
+            built = _compact_transactions([r for group in missing.values() for r in group])
+            read = self.with_funds(book_id, built, lens)
+            if lens == "outflows":
+                read = self.outflows(book_id, read)
+            memo.update((t.id, t) for t in read)
+        return [memo[i] for i in order]
 
     def outflows(
         self, book_id: str, transactions: list[models.CompactTransaction]
@@ -654,49 +675,6 @@ class Ledger:
                     }
                 )
             out.append(lensed)
-        return out
-
-    def _compact(
-        self, book_id: str, date_from: datetime.date | None, tags: list[str] | None = None
-    ) -> list[models.CompactTransaction]:
-        self._header(book_id)
-        out: list[models.CompactTransaction] = []
-        for r in self.store.compact(book_id, date_from.isoformat() if date_from else None, tags):
-            if not out or out[-1].id != r["id"]:
-                out.append(
-                    models.CompactTransaction(
-                        id=r["id"],
-                        date=datetime.date.fromisoformat(r["date"]),
-                        flag=r["flag"],
-                        payee=r["payee"],
-                        narration=r["narration"],
-                        opening=bool(r["opening"]),
-                        tags=split_tags(r["tags"]),
-                        postings=[],
-                    )
-                )
-            amount = (
-                models.Amount(number=r["amount"], currency=r["amount_currency"]) if r["amount"] is not None else None
-            )
-            # What a posting in another commodity weighs in the book's currency (its cost, or
-            # price): cash flow nets a purchase of shares against the cash that paid for it.
-            weight = (
-                models.Amount(number=r["weight"], currency=r["weight_currency"])
-                if r["weight"] is not None and r["weight_currency"] != r["amount_currency"]
-                else None
-            )
-            out[-1].postings.append(
-                models.CompactPosting(
-                    account=r["account"],
-                    amount=amount,
-                    weight=weight,
-                    reconciled=r["reconciled"],
-                    flag=r["posting_flag"],
-                    memo=r["memo"],
-                    tags=split_tags(r["split_tags"]),
-                    fund=r["fund"],
-                )
-            )
         return out
 
     def fund_effects(self, book_id: str, ids: list[str]) -> dict[str, list[models.FundLine]]:
@@ -1220,3 +1198,60 @@ def _merged(shares: list[models.FundShare]) -> list[models.FundShare]:
 
 def _amount(value: tuple[Decimal, str] | None) -> models.Amount | None:
     return None if value is None else models.Amount(number=engine.decimal_text(value[0]), currency=value[1])
+
+
+# Compact transactions, kept per book version (`Ledger.compact`): what funds and the lens make of
+# each, by ID. A new version starts afresh; a few books' latest are kept.
+_COMPACT: dict[tuple[str, str, str | None], tuple[int, dict[str, models.CompactTransaction]]] = {}
+
+
+def _compact_memo(path: str, book_id: str, lens: str | None, seq: int) -> dict[str, models.CompactTransaction]:
+    key = (path, book_id, lens)
+    found = _COMPACT.get(key)
+    if found is None or found[0] != seq:
+        if len(_COMPACT) > 32:
+            _COMPACT.clear()
+        found = (seq, {})
+        _COMPACT[key] = found
+    return found[1]
+
+
+def _compact_transactions(rows: list) -> list[models.CompactTransaction]:
+    """Compact transactions from `Store.compact`'s rows (one per posting, a transaction's
+    together, in order)."""
+    out: list[models.CompactTransaction] = []
+    for r in rows:
+        if not out or out[-1].id != r["id"]:
+            out.append(
+                models.CompactTransaction(
+                    id=r["id"],
+                    date=datetime.date.fromisoformat(r["date"]),
+                    flag=r["flag"],
+                    payee=r["payee"],
+                    narration=r["narration"],
+                    opening=bool(r["opening"]),
+                    tags=split_tags(r["tags"]),
+                    postings=[],
+                )
+            )
+        amount = models.Amount(number=r["amount"], currency=r["amount_currency"]) if r["amount"] is not None else None
+        # What a posting in another commodity weighs in the book's currency (its cost, or
+        # price): cash flow nets a purchase of shares against the cash that paid for it.
+        weight = (
+            models.Amount(number=r["weight"], currency=r["weight_currency"])
+            if r["weight"] is not None and r["weight_currency"] != r["amount_currency"]
+            else None
+        )
+        out[-1].postings.append(
+            models.CompactPosting(
+                account=r["account"],
+                amount=amount,
+                weight=weight,
+                reconciled=r["reconciled"],
+                flag=r["posting_flag"],
+                memo=r["memo"],
+                tags=split_tags(r["split_tags"]),
+                fund=r["fund"],
+            )
+        )
+    return out

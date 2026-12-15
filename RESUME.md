@@ -4,7 +4,48 @@ Where We Left Off
 _Updated 2026-12-15._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-15): the AI page's Lu on or off, and one Costs; committed, not released
+## Latest (2026-12-15, later): leaving out of the breakdown; reports read faster; `v1.26.0`
+
+Kael's two asks, released together with the AI page's change below (`v1.26.0`):
+
+- **Leaving out of the breakdown** (design.md, "Leaving out of the breakdown"): Cmd- or
+  Ctrl-click a category (chart or list) to break the rest down without it and what's under it;
+  the same on a transaction in the window leaves it out, faded, and a plain tap brings it back
+  (one not left out opens as before; the rows are links, for the browser's "Open in new tab").
+  Other's Cmd-click leaves out what's in it; its tap shows 6 more. "Leave out" above the chart:
+  the level's every account to tick, and the transactions to bring back. A long press does what
+  Cmd-click does on a phone (Kael, mid-way), on the chart and the rows. Each level's choices in
+  the address (`breakdown[<level>][pg][size]`, `…[exclude][accounts][]`,
+  `…[exclude][transactions][]`; `lib/breakdownLevels.ts`); drilling in starts a level afresh,
+  a breadcrumb finds it as it was. The server leaves them out (`exclude`,
+  `exclude_transaction`) and returns the level's accounts (`level`); `slices` goes past 12.
+  Lu and the MCP's `read_report` take `exclude` and `exclude_transaction` too (the reports skill
+  says so).
+  - **ledger-graphs 1.1.0 and 1.2.0** (published to npm from its repo, `pnpm release`): the
+    charts' clicks carry the keys held (`keys.toggle`), `onOther` for Other, and a touch's long
+    press (`keys.long`), since ECharts gives no click for a touch held past 300 ms.
+- **Reports read faster** (design.md, "What reports read, kept per book version"). Measured on a
+  copy of the live book in a throwaway local stack (deleted after) and the live instance
+  read-only: the SQL was already indexed and ~7% of the time, so no index changes; Emmer (a Pi 4) is ~15–20× slower than a laptop. The ledger keeps `compact`'s fund reading per book version
+  and the account tree per version and day; net worth reads every price in one call
+  (`GET /prices` without `commodity`; it was 47 calls). Results unchanged
+  (`test_report_reads.py`). Warm, on the copy here: home's graph 190 → 60 ms, the breakdown
+  90–180 → 50–60, net worth 230–400 → 65–105.
+- **Tests:** ledger `test_report_reads.py`; app `reports.test.ts` (leaving out, paging, one
+  price call), `breakdownLevels.test.ts`; browser `breakdown-leave-out.spec.ts` (Cmd-click in
+  the list and on the donut, Other's paging and Cmd-click, the breadcrumb and the address
+  keeping a level, a transaction's link, left out and back, a long press on a phone); m12's
+  window rows are links now. `pnpm test` passed; `pnpm e2e`: API and the command passed,
+  browser 172 of 173, the known "going to a date" (it failed in every run today, before this change
+  too, and 2 of 5 alone). Earlier runs also lost brokerage's "reads again" to load (5 of 5 alone);
+  the long-press test's own race (the row leaves the list mid-press) is fixed, 24 of 24 repeated.
+
+**Next:** Kael tries leaving out on the live books once Emmer has `v1.26.0`, and says whether
+reports feel quick enough on the Pi; if not, the app's own part (flow shares, a second breakdown
+for `level`) and the first read after each write are what's left. Then, as before, Special
+Home Maintenance and Repair.
+
+## Before that (2026-12-15): the AI page's Lu on or off, and one Costs
 
 Kael's small requests for the AI page (design.md, "The AI page: Lu on or off; one Costs"):
 
@@ -27,8 +68,7 @@ Kael's small requests for the AI page (design.md, "The AI page: Lu on or off; on
 - **Not changed:** the site's AI scene still mocks a "This month" card (a stylized picture,
   not the page); change it if the video is re-recorded.
 
-**Next:** Kael looks it over, then release (Kael asked to hold publishing). Then, as before,
-Special Home Maintenance and Repair once Emmer has `v1.25.0`.
+Released in `v1.26.0` (above).
 
 ## Before that (2026-12-14): goals aren't covered; overspending one is told; `v1.25.0`
 
@@ -499,7 +539,7 @@ with the `update-marketing` skill. Since the page and video were published (from
 - **Unchanged:** Kael's fixed words (headline, subtext, eyebrow, footer), so the app's pitch and
   the repository's description stay as they are. The skill's fixed words now include the two ways.
 - **Checked:** the new and reworked scenes filmed wide and at 390 with the gate, each `rehearsal
-  passed` (site/REHEARSAL.md has the beats, the first tries and the lines judged intentional);
+passed` (site/REHEARSAL.md has the beats, the first tries and the lines judged intentional);
   `npx tsc --noEmit`; the built page's Get started at 1440 and 390. The video, recorded whole: 1:56 (was 1:35), 7.2 MB,
   watched as a contact sheet every 3 s. **The poster** (every link preview, the app's too) is the
   desktop scene's payoff at 99.6 s: Settings with the phone paired beside it, the phone on the
@@ -752,7 +792,7 @@ the reasons.
     HTTP port with the phone's address, and its answer sealed as it streams;
   - writes' answers kept by request ID, so a resent write is done once;
   - a control API on `control.sock` (and its command, `dist/cli.js`), and the daily relay watch.
-  It passes no `Origin` on (auth with email compares it with its public URL). Off, it idles.
+    It passes no `Origin` on (auth with email compares it with its public URL). Off, it idles.
 - **`services/relay`:** Hono and `ws`, stateless.
   - **What it does:** tunnels by key, pairing IDs spent once, sealed requests piped both ways and
     paced, limits.
@@ -765,7 +805,7 @@ the reasons.
 - **Servers:**
   - compose.yaml's `remote` (the `remote` profile, host networking, `data:/data`);
   - `luminous-money remote on [--relay URL] | off | pair | devices | rename | remove | status |
-    identity --new`;
+identity --new`;
   - `status` shows it, `backup` adds `data/remote`;
   - env.example's keys; docs/deploying.md's "Remote access" and "Running a relay".
 - **The desktop:**
@@ -1189,6 +1229,7 @@ questions as needed, and a visual explanation for a technical product manager. N
     and an `app` activity table.
 
   Eleven steps: attribution first and released alone; Lu's first release with step 7.
+
 - **design.md** has Kael's decisions with their reasons ("Lu, the in-app assistant"), and the MCP
   section notes the reversal. docs/PLAN.md has it first in Ahead (Kael: "time to add"); move it if
   Funds B's budget funds should come first.
@@ -1353,14 +1394,14 @@ nine calls to review; design.md's "Shared connections" has the decisions.
 - **Bank feeds** (`app`): `simplefin_share` (migration 27: each connection shared with the books
   it was linked in, only the linked accounts). `GET /books/:book/simplefin/connections` (the
   caller's and those shared with the book, only what's shared), `PUT`/`DELETE
-  …/connections/:id/share` (owner; what's linked here can't be unshared), `POST
-  …/connections/:id/sync` (any writer). Links, attempts, dividends and Read again: any writer of
+…/connections/:id/share` (owner; what's linked here can't be unshared), `POST
+…/connections/:id/sync` (any writer). Links, attempts, dividends and Read again: any writer of
   the book, shared accounts only. Problems go where they're about (`errorsIn`), and the bell says
   "New at SimpleFIN: …" for a new account under All accounts. A member leaving takes their
   shares and every link on them (`leaveBook`). The page asks what to share right after
   connecting; the MCP's two bank tools read the book's.
 - **AI keys** (`ai` migration 4): `ai_credential`, a book's `credential_id`; `GET`/`POST
-  /credentials`, `DELETE /credentials/:id`, `DELETE /me`; a manager puts one of theirs in the
+/credentials`, `DELETE /credentials/:id`, `DELETE /me`; a manager puts one of theirs in the
   book (or pastes one, theirs); its owner can take it out; it isn't used once they've left. The AI
   page says whose key it is and lists "Your keys".
 - **Amazon** (`shops` migration 4): `amazon_login` with Amazon's session
@@ -1376,7 +1417,7 @@ nine calls to review; design.md's "Shared connections" has the decisions.
   adoption); shops `test_logins.py` (over ASGI); e2e `m9.test.ts` (two people, two books: what's
   shared, who links and syncs, leaving), `m16.test.ts`; browser `m9.spec.ts` (connecting asks;
   only these; changed; unshared). The others share before linking. `pnpm test` passed; `pnpm
-  e2e`: API 126 of 126 and the command test both runs; browser 158 of 159 in the first (the new
+e2e`: API 126 of 126 and the command test both runs; browser 158 of 159 in the first (the new
   share editor's "Only these:" started unticked: fixed) and 158 of 159 in the second
   (brokerage.spec's Read again took over 5 seconds under load; it passed 5 times on its own, at
   about 8 seconds). Looked at in screenshots (Bank connections, Amazon, AI, the login page; light
@@ -1651,7 +1692,7 @@ it as built; design.md ("Where tags come from: HSA tracking") the reasons.
   with the items' "FSA or HSA eligible" marks and Amazon's eligible amount.
 - **`shops`:** `save_invoices` after each sync for every kept order with an eligible item and no
   invoice yet (`/data/shops/amazon/<book>/invoices/<order>.pdf`); `GET
-  /books/{book}/amazon/orders/{number}/invoice`; charges say `invoice: true` on their order.
+/books/{book}/amazon/orders/{number}/invoice`; charges say `invoice: true` on their order.
 - **`app`:** `ShopsPort.invoice`, `attachInvoices` (a charge with an eligible line, into a
   transaction holding no file yet) on read, and `refresh` for one already read whose lines or
   invoice are new.
@@ -2017,7 +2058,7 @@ first; the design half is the entry above, released with it as `v0.1.31`.
 
 - **Errors:** every refusal reads as a sentence (`sentence`, `explain`), and a response with no
   detail gets words for its status (`statusMessage`). A stale edit's 409 carries `code:
-  "stale"` (ledger's `StaleVersion` handler; `errorBody` in `app`'s `api.ts`, which also passes
+"stale"` (ledger's `StaleVersion` handler; `errorBody` in `app`'s `api.ts`, which also passes
   the ledger's code through `LedgerError`), so only that one says "changed somewhere else… has
   been reloaded" (and every one reloads); "already exists" and the like say their own reason.
 - **Loading:** `components/Loading.tsx` everywhere a page waited with "Loading…"; placeholder
@@ -2034,6 +2075,7 @@ first; the design half is the entry above, released with it as `v0.1.31`.
   `format.test.ts`), ledger (`test_versions.py`: the code). `pnpm e2e`: API and command passed,
   browser 139 of 140: `loans.spec.ts` waited 5 seconds for the new loan's page with the whole
   suite running, and passed 3 of 3 alone; it waits 15 now.
+
 ## Before that (2026-11-14, later): leave out what's excluded from budgets; tag filters list their tags
 
 Two more from Kael, on Reports (PLAN.md's Polish, under "Kael's changes, 2026-11-14"; design.md
@@ -2141,7 +2183,7 @@ migration 24 adds the dismissals.
   and in the bell.
 - **Confirmed stays confirmed** (`importRows`): a bank row matched to a transaction already
   confirmed (a receipt confirmed in review, one typed by hand) is final at once (`match:
-  "confirmed"`), out of review, taking the bank's amount within a schedule's tolerance
+"confirmed"`), out of review, taking the bank's amount within a schedule's tolerance
   (`takeBankAmount`, shared with `confirmRow`). Reverses M2's "no match is final until
   confirmed" for confirmed ones; unconfirmed ones are as before.
 - **Where a price came from:** the "entered by hand" commodities are priced by the bank feed
@@ -2155,14 +2197,14 @@ migration 24 adds the dismissals.
   (`tests/ui/src/splits.spec.ts`: the editor, Escape and Enter, Shift-click and long-press
   Select mode, Add tag… and Delete; m9: a plain-string error on no account's page, on the
   connection and in the bell, dismissed there; one naming an account on its page only). The tests that typed into the old inline splits use `editSplit` (`tests/ui/src/
-  support.ts`); the coffee examples (m2, matches) use unconfirmed coffees, since confirmed ones
+support.ts`); the coffee examples (m2, matches) use unconfirmed coffees, since confirmed ones
   now never reach review. `pnpm test` passes (ledger 261, app 344, the rest); `pnpm e2e` passes
   (API 115, browser 137, the command). Once, under the full run's load, brokerage.spec's "Read
   again" was still reading at its 5-second wait; it passed alone and in the next full run.
   Screens looked at on a phone and a desktop, light and dark (a long account name wrapped past a
   phone's screen in the editor, fixed).
-**Next:** Kael upgrades Emmer (`upgrade 0.1.27`) and tries the split editor and says whether the fund belongs in it now (that's step
-2's questions 3 and 4 first). The rest as below.
+  **Next:** Kael upgrades Emmer (`upgrade 0.1.27`) and tries the split editor and says whether the fund belongs in it now (that's step
+  2's questions 3 and 4 first). The rest as below.
 
 ## Before that (2026-11-12): tags are splits' now
 
@@ -2288,7 +2330,7 @@ What changed (design.md has each with its reason; PLAN.md's Polish has the list)
   and `account` (`store.searched`, `store.touching`; client regenerated).
 - **Bank connections:** each is "SimpleFIN <the id's first 8>", with a rule between accounts.
 - **Home:** **starred funds** (`fund_star` in `app`, migration 22; `GET/PUT/DELETE
-  /books/:book/fund-stars[/:fund]`; ★ on a fund's page; New fund stars it for its maker;
+/books/:book/fund-stars[/:fund]`; ★ on a fund's page; New fund stars it for its maker;
   renames follow). Home's Funds card lists only those, its heading inside, and isn't there
   without any. **Kael's funds start unstarred** after the upgrade, so his home card disappears
   until he stars some. "+ Add an account" is a short centered rule (shown only above the funds).
@@ -2370,7 +2412,7 @@ needn't sign in. Released as `v0.1.22` and on Emmer. Don't sign in to Amazon fro
 than needed: every try counts toward its bot score.
 
 - **To see a sync on Emmer:** `ssh kael@emmer.local`, then `docker logs -t
-  luminous-money-shops-1` (each step of the sign-in, and the page it stopped on is kept as
+luminous-money-shops-1` (each step of the sign-in, and the page it stopped on is kept as
   `/data/shops/amazon/<book>/output/signin-failed.png` and `.html`, in the container).
 
 ## Before that (2026-11-07): `v0.1.21` after Kael's first try
@@ -2406,7 +2448,7 @@ other ways in (a browser extension, the data export) are the fallback.
 - **Checked from here** with a made-up email: Amazon's real sign-in answer reaches the page.
   No tests (Kael's call, for the spike); `pnpm test` and `pnpm e2e` still pass.
 - **To see what happened on Emmer:** `ssh kael@emmer.local`, then `docker logs -t
-  luminous-money-shops-1` (it logs each step, never a secret).
+luminous-money-shops-1` (it logs each step, never a secret).
 
 `v0.1.20` also carries the change set below (it was committed first, on its own).
 
@@ -2420,7 +2462,7 @@ escrow's bills were backfilled. Changes followed (and a fix for System), release
 - **Backfilled payments carry escrow** (the loans plan's decision 7, changed by Kael): one due
   before the paying account's books begin is the whole payment, still from Opening Balances
   (`server/loan-payments.ts`: `beforeBooks` is gone). And New loan now stages escrow's bills
-  *before* setting escrow to the lender's figure, so a bill already paid counts (it left escrow
+  _before_ setting escrow to the lender's figure, so a bill already paid counts (it left escrow
   short by those bills, since the figure defaults to today). Tests: `server/loans.test.ts` (the
   early payment's escrow, the figure after a backfill, and a new one for a past bill) and
   `tests/e2e/src/loans.test.ts`.
@@ -2529,12 +2571,12 @@ upgrades safe to stop (below). Emmer still runs 0.1.15 until Kael upgrades it.
   record](docs/milestones/funds-b/design-record.md). design.md has "Funds B, step 1".
 - **Shares in funds:** funds read a transaction **per commodity** (A's kind and cap for each
   commodity's balance-sheet units), so a trade is one fund's two lines (`Emergency -3000.00 USD;
-  Emergency +10 VTI`), the same as A for every USD-only transaction. Move money takes several
+Emergency +10 VTI`), the same as A for every USD-only transaction. Move money takes several
   amounts, each in shares or dollars (turned into shares at the move's date's price). The Funds
   page and a fund's page list holdings with prices and values; Unallocated is worked out per
   commodity.
 - **Default funds** (Kael's earlier idea, checked against its ten goals): a dated `custom
-  "fund-default"` says what changes in an account with no line saying otherwise is a fund's; a
+"fund-default"` says what changes in an account with no line saying otherwise is a fund's; a
   line takes over its side. Kael's Roth and traditional IRAs are to be Retirement's this way. Set
   in an account's editor or beside a linked bank account, with a preview.
 - **No fund goes below zero in a share by hand** (Kael): the ledger refuses it; what `app` writes
@@ -2607,23 +2649,23 @@ upgrades safe to stop (below). Emmer still runs 0.1.15 until Kael upgrades it.
 - **Screenshots' results:** the `ui` container's `--rm` takes Playwright's `test-results` with
   it; mount a host folder at `/repo/tests/ui/test-results` to keep a failure's page snapshot.
 - **Ledger tests without uv:** `cd services/ledger && docker run --rm -v "$PWD/src:/srv/src" -v
-  "$PWD/tests:/srv/tests" -w /srv luminous-money/ledger:test pytest -q -p no:cacheprovider`.
+"$PWD/tests:/srv/tests" -w /srv luminous-money/ledger:test pytest -q -p no:cacheprovider`.
   App units: `cd services/app && npx vitest run`; typechecks: `npx tsc -p tsconfig.web.json
-  --noEmit` and `tsconfig.server.json`.
+--noEmit` and `tsconfig.server.json`.
 - **One end-to-end file at a time,** against the e2e stack (after `docker buildx bake default
-  e2e ui-tests simplefin-fake`, and `docker compose -p luminous-money-e2e -f compose.yaml -f
-  compose.e2e.yaml up -d --wait traefik auth ledger app ai mailpit simplefin-fake`), with the
+e2e ui-tests simplefin-fake`, and `docker compose -p luminous-money-e2e -f compose.yaml -f
+compose.e2e.yaml up -d --wait traefik auth ledger app ai mailpit simplefin-fake`), with the
   test sources mounted so edits need no rebuild: API, `… run --rm -v
-  "$PWD/tests/e2e/src:/repo/tests/e2e/src" -w /repo/tests/e2e e2e node --test
-  --experimental-strip-types --no-warnings=ExperimentalWarning src/funds.test.ts`; browser,
+"$PWD/tests/e2e/src:/repo/tests/e2e/src" -w /repo/tests/e2e e2e node --test
+--experimental-strip-types --no-warnings=ExperimentalWarning src/funds.test.ts`; browser,
   `… run --rm -v "$PWD/tests/ui/src:/repo/tests/ui/src" -w /repo/tests/ui ui npx playwright
-  test src/funds.spec.ts --reporter=line`. A change to the app itself needs `docker buildx
-  bake app` and `… up -d --wait app`. Take the stack down (`… down --volumes`) before `pnpm
-  e2e`, which wants it fresh.
+test src/funds.spec.ts --reporter=line`. A change to the app itself needs `docker buildx
+bake app` and `… up -d --wait app`. Take the stack down (`… down --volumes`) before `pnpm
+e2e`, which wants it fresh.
 - **Looking at screens:** a throwaway Playwright spec kept outside the repo and mounted into the
   same `ui` container (say at `/repo/tests/ui/src/shots`), which seeds a book through the API,
   then for each surface sets the viewport (390×844, 1280×900) and `page.emulateMedia({
-  colorScheme })` and takes a full-page screenshot. In that image's fonts **bold renders as
+colorScheme })` and takes a full-page screenshot. In that image's fonts **bold renders as
   regular**, so screenshots don't show weights; a dialog's page shows below it in full-page
   shots.
 - **Emmer** (the live server): `ssh kael@emmer.local` from the home network (no `emmer` alias
@@ -2723,6 +2765,7 @@ upgrades that are safe to stop. The history was rewritten once before
 the first push (an email taken out of RESUME), so commit IDs from before then are gone.
 
 What a user can do now:
+
 - **Loans (step 1):** Menu → **Loans** → **New loan**: name and lender; what's owed, what pays
   it, where interest goes, what it bought; the amortization table (**Work it out** from what was
   borrowed, the rate, the number of payments and the first payment's date; **Import a CSV**, its
@@ -2944,6 +2987,7 @@ What a user can do now:
   Prices are fetched each morning (beanprice). Accounts can open with holdings.
 
 How it's put together:
+
 - **`services/auth`** (TypeScript): users and identities (passwords now, OIDC later), Argon2id,
   10-minute Ed25519 access tokens with rotating refresh tokens (HttpOnly cookies in the browser),
   API tokens, email links, the operator's CLI (`dist/cli.js`), and `/verify` for Traefik's
@@ -3038,7 +3082,7 @@ How it's put together:
 ## Gotchas
 
 - **After `pnpm generate`, rebuild the client before a local typecheck** (`pnpm --filter
-  @luminous-money/ledger-client build`): the services read its built `dist` types, so they see
+@luminous-money/ledger-client build`): the services read its built `dist` types, so they see
   the old API until then. (`pnpm test` builds it in Docker.)
 - **Tags live in the transaction's text; `transaction_tag` is derived** (written by
   `store.put`, like `posting`). Change tags through the transaction, never the table. Fund
@@ -3159,8 +3203,8 @@ How it's put together:
 - **The dev stack has no test logins:** compose doesn't pass `AUTH_TEST_USERS` through, and
   only `APP_ENV=test` turns it on. To poke at the UI (or take screenshots) without touching the
   dev stack's data, start the e2e stack under its own project, `docker compose -p
-  luminous-money-e2e -f compose.yaml -f compose.e2e.yaml up -d traefik auth ledger app ai mailpit
-  simplefin-fake`, and run Playwright (the `mcr.microsoft.com/playwright:v1.63.0-noble` image)
+luminous-money-e2e -f compose.yaml -f compose.e2e.yaml up -d traefik auth ledger app ai mailpit
+simplefin-fake`, and run Playwright (the `mcr.microsoft.com/playwright:v1.63.0-noble` image)
   on its network, `luminous-money-e2e_default`, at `http://traefik`. `pnpm e2e` tears it down.
 - **A mutation's per-call `onSuccess` doesn't run if its component unmounted first,** and a
   hook-level `onSuccess` that returns an invalidation is awaited before it: a form keyed on

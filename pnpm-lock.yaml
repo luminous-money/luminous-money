@@ -178,8 +178,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ledger-client
       '@luminous-money/ledger-graphs-api':
-        specifier: ^1.0.0
-        version: 1.0.0
+        specifier: ^1.2.0
+        version: 1.2.0
       '@wymp/config-simple':
         specifier: ^1.1.0
         version: 1.1.0
@@ -200,8 +200,8 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@luminous-money/ledger-graphs-ui':
-        specifier: ^1.0.0
-        version: 1.0.0(echarts@6.1.0)(react@19.3.0)
+        specifier: ^1.2.0
+        version: 1.2.0(echarts@6.1.0)(react@19.3.0)
       '@luminous-money/simplefin-fake':
         specifier: workspace:*
         version: link:../../tests/simplefin-fake
@@ -1424,11 +1424,11 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@luminous-money/ledger-graphs-api@1.0.0':
-    resolution: {integrity: sha512-G5u/YZvFTwdWsodeLca5LuBOtjWNCn9xzrYVYj2xSGz/NvABDR8AiSqNoYoas56rD7Ff4qUGRdGOLGmVRppADg==}
+  '@luminous-money/ledger-graphs-api@1.2.0':
+    resolution: {integrity: sha512-hfmIo9S0/yrSvfKlwr3dG5P2JdXYmtrxCj0fEauZ0dxLKKxRBe6b393y6woDfbzA0rXxgqwoxxW/M6QooedWDg==}
 
-  '@luminous-money/ledger-graphs-ui@1.0.0':
-    resolution: {integrity: sha512-wfCqvpCdUAdPfM4B1EjIAmqB1EUWyyMLbBTMDAXMVGYzYUm08BBqQC3KnVB4+mM/x1sDxTcUYeJLWmRnIzEhRg==}
+  '@luminous-money/ledger-graphs-ui@1.2.0':
+    resolution: {integrity: sha512-31XLd7sxzXnT0lekqXa/4pDJK4FN9APB1evPETOWjv0lQl7/RZYpT9VGvpQEYHrKmw4xlYN7dhtmoyQcLstNLQ==}
     peerDependencies:
       echarts: ^6.1.0
       react: ^19.0.0
@@ -5192,11 +5192,11 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@luminous-money/ledger-graphs-api@1.0.0': {}
+  '@luminous-money/ledger-graphs-api@1.2.0': {}
 
-  '@luminous-money/ledger-graphs-ui@1.0.0(echarts@6.1.0)(react@19.3.0)':
+  '@luminous-money/ledger-graphs-ui@1.2.0(echarts@6.1.0)(react@19.3.0)':
     dependencies:
-      '@luminous-money/ledger-graphs-api': 1.0.0
+      '@luminous-money/ledger-graphs-api': 1.2.0
       echarts: 6.1.0
       react: 19.3.0
 

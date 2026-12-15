@@ -75,11 +75,16 @@ Kael hasn't been recorded as going over these. Each is easy to change.
   one Costs": the provider and key stay shown while Lu is off (the toggle needs them), and Lu on
   by default for anyone with a key already.
 
+- **Leaving out of the breakdown (2026-12-15):** 4, in design.md's "Leaving out of the
+  breakdown": the page size kept per level (Kael wrote `breakdown[pg][size]`), so are the
+  transactions left out (drilling starts them afresh too); the splits of an account left out
+  aren't listed in the window (only transactions left out are, faded); "(itself)" can't be left
+  out; "Leave out…" opens the list by hand.
+
 Funds A's and Funds B step 1's are in [Funds B](../funds-b/PLAN.md#the-rest-of-b); Tags, more's
 are in [its plan](../tags-more/PLAN.md#decisions-to-review).
 
 ## Bugs
-
 
 - **A lot of no shares crashes the book's engine** (found in a live book, 2026-11-06): a posting
   like `0.00 VTI {0 # 0 USD, 2026-01-02}` makes Beancount's booking divide 0 by 0, so the

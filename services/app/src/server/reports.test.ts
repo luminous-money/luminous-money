@@ -165,6 +165,51 @@ describe("reports", () => {
     ).rejects.toThrow(/after through/);
   });
 
+  it("leave out accounts (with what's under them) and transactions, the rest as if they weren't there", async () => {
+    ledger.addAccount("Expenses:Food:Coffee", { type: "expense" });
+    ledger.addAccount("Expenses:Travel", { type: "expense" });
+    spend("2026-10-02", "Expenses:Food", "60.00");
+    spend("2026-10-03", "Expenses:Food:Coffee", "40.00");
+    spend("2026-10-04", "Expenses:Home", "200.00");
+    const flight = spend("2026-10-05", "Expenses:Travel", "300.00");
+    spend("2026-10-06", "Expenses:Travel", "100.00");
+    for (const lens of ["cashflow", "actual"] as const) {
+      const options = { side: "expenses", from: "2026-10", through: "2026-10", lens } as const;
+      const all = await breakdownReport(ledger, "b", "2026-10-15", options);
+      expect(all.total).toBe(700);
+      const left = await breakdownReport(ledger, "b", "2026-10-15", {
+        ...options,
+        exclude: ["Expenses:Food"],
+        excludeTransactions: [flight.id],
+      });
+      // Food and its Coffee gone, the flight too: the total and the shares are the rest's.
+      expect(left.total).toBe(300);
+      expect(left.slices.map((s) => [s.account, s.amount, s.share])).toEqual([
+        ["Expenses:Home", 200, 2 / 3],
+        ["Expenses:Travel", 100, 1 / 3],
+      ]);
+      // The level's every account, left out or not: what can be left out there.
+      expect(left.level.map((a) => a.account)).toEqual([
+        "Expenses:Travel",
+        "Expenses:Home",
+        "Expenses:Food",
+      ]);
+    }
+  });
+
+  it("show as many categories as asked, the rest as Other", async () => {
+    for (const [i, name] of ["A", "B", "C", "D", "E", "F", "G", "H", "I"].entries()) {
+      ledger.addAccount(`Expenses:${name}`, { type: "expense" });
+      spend("2026-10-02", `Expenses:${name}`, `${100 - i}.00`);
+    }
+    const options = { side: "expenses", from: "2026-10", through: "2026-10" } as const;
+    const six = await breakdownReport(ledger, "b", "2026-10-15", options);
+    expect([six.slices.length, six.other?.accounts.length]).toEqual([6, 3]);
+    const twelve = await breakdownReport(ledger, "b", "2026-10-15", { ...options, slices: 12 });
+    expect([twelve.slices.length, twelve.other]).toEqual([9, null]);
+    expect(twelve.level).toHaveLength(9);
+  });
+
   it("count what goals paid for unless asked to leave it out", async () => {
     ledger.fundList = [
       { name: "Roof", kind: "goal" },
@@ -370,6 +415,35 @@ describe("reports", () => {
     spend("2026-10-03", "Expenses:Food", "40.00");
     const report = await netWorthReport(ledger, "b", "2026-10-15", 2);
     expect(report.months.map((m) => m.net)).toEqual([40, 0]);
+  });
+
+  it("read every commodity's prices for net worth in one call", async () => {
+    ledger.addAccount("Assets:Brokerage:VTI", { type: "asset" });
+    ledger.addTransaction({
+      date: "2026-09-02",
+      flag: "*",
+      payee: null,
+      narration: "Bought",
+      links: [],
+      meta: {},
+      postings: [
+        { account: "Assets:Brokerage:VTI", units: { number: "2", currency: "VTI" } },
+        { account: BANK, units: usd("-400.00") },
+      ],
+    });
+    const price = (date: string, number: string) => ({
+      id: date,
+      date,
+      commodity: "VTI",
+      price: usd(number),
+    });
+    ledger.priceHistories = { VTI: [price("2026-10-01", "250.00"), price("2026-09-02", "200.00")] };
+    let calls = 0;
+    const read = ledger.priceHistory.bind(ledger);
+    ledger.priceHistory = (book, commodity) => (calls++, read(book, commodity));
+    const report = await netWorthReport(ledger, "b", "2026-10-15", 2);
+    expect(calls).toBe(1);
+    expect(report.unpriced).toEqual([]);
   });
 
   it("give typical periods for expense and income accounts only", async () => {

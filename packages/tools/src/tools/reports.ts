@@ -34,7 +34,12 @@ export const reportTools: Tool[] = [
       ),
       of: str("breakdown: the accounts just under this one."),
       depth: int("breakdown: account levels (1-4)."),
-      slices: int("breakdown: how many (2-12)."),
+      slices: int("breakdown: how many before Other (default 6)."),
+      exclude: strs(
+        "breakdown: accounts to leave out, each with what's under it; the rest is broken down " +
+          "as if they weren't there. Its `level` lists the level's every account."
+      ),
+      exclude_transaction: strs("breakdown: transactions (IDs) to leave out."),
       from: str(
         "breakdown: the first month (YYYY-MM), or `start` for the first there is (default: " +
           "the six months through `through`)."

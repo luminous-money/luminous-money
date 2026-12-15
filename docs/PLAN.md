@@ -109,7 +109,7 @@ Roughly in order; each is elaborated with Kael when it starts.
         loans in funds (Home and Escrow), divided accounts and A's lines; what it leaves for later
         (goals' target dates, income autofilling goals, dividends following the funds that hold
         the shares) is in M99. What B's plan had ([what it takes in](milestones/funds-b/PLAN.md#the-rest-of-b)): spend and
-        fill rules, groups (a house and its mortgage), loans in funds, budget funds for *why*
+        fill rules, groups (a house and its mortgage), loans in funds, budget funds for _why_
         money is spent, what becomes of divided accounts, and A's known gaps.
         [The design record](milestones/funds-b/design-record.md) holds the design so far, with
         an [example book](milestones/funds-b/example-book.md) and
@@ -319,7 +319,7 @@ Each with its plan in [milestones/.archived](milestones/.archived/).
       a Tags field on a transaction's page, Add tag… and Remove tag… in Select mode, tags on rows, a
       tag filter on ledgers, Transactions and Reports (whose breakdown gains All time). Tags
       moved to splits on 2026-11-12 (split-level tags, step 1).
-- [x] **Funds A: Basic Funds** (Kael, 2026-11-02): what money is *for*, as a ledger of its
+- [x] **Funds A: Basic Funds** (Kael, 2026-11-02): what money is _for_, as a ledger of its
       own beside the accounts (where it is), with no rules: a fund fills or drains only when a
       transaction says so ("for Emergency", "from Emergency"), or by a move between funds.
       Funds hold dollars; Unallocated is net worth less every fund.
@@ -616,3 +616,11 @@ Smaller improvements picked up between milestones. Those still open are in
       on or off; one Costs"): "Lu" with an Enabled toggle (off and disabled without a key; its
       model and limit shown while on), and Costs at the bottom, the book's and Lu's together,
       chats counted per chat.
+- [x] **Leaving out of the breakdown** (Kael, 2026-12-15; design.md's "Leaving out of the
+      breakdown"): Cmd- or Ctrl-click (a long press on a phone) a category, Other or a
+      transaction to break the rest down without it; Other's tap pages 6 more; a Leave out list
+      above the chart; each level's choices in the address, kept by its breadcrumb; the
+      window's transactions are links. ledger-graphs 1.1.0 and 1.2.0 for the charts' keys.
+- [x] **Reports read faster** (Kael, 2026-12-15; design.md's "What reports read, kept per book
+      version"): measured, the SQL was already indexed and a small part; `compact`'s fund
+      reading and the account tree kept per book version, net worth's prices in one call.

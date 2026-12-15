@@ -282,7 +282,7 @@ test("the breakdown lists every transaction under where it is, and keeps its pla
   await expect(page).toHaveURL(/of=Expenses%3AFood/);
 
   // Opening one and coming back finds the breakdown where it was.
-  await food.getByRole("button", { name: /Corner Grocer/ }).click();
+  await food.getByRole("link", { name: /Corner Grocer/ }).click();
   await expect(page.getByRole("heading", { name: "Transaction" })).toBeVisible();
   await page
     .getByRole("navigation", { name: "Breadcrumbs" })
@@ -405,7 +405,7 @@ test("what counts as spending shows on its expense account, and in the breakdown
     .getByRole("list", { name: "Transactions under Housing" });
   await expect(housing).toContainText("Lender");
   await expect(
-    housing.getByRole("button", {
+    housing.getByRole("link", {
       name: /Lender.*Mortgage.*\$1,200\.00/,
     })
   ).toBeVisible();
@@ -471,7 +471,7 @@ test("the breakdown is the cash flow's in and out by category, or Actual, as boo
   await expect(
     breakdown
       .getByRole("list", { name: "Transactions under In" })
-      .getByRole("button", { name: /Employer.*Salary.*\$3,700\.00/ })
+      .getByRole("link", { name: /Employer.*Salary.*\$3,700\.00/ })
   ).toBeVisible();
 
   // Actual: the gross pay, as booked.

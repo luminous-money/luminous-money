@@ -657,6 +657,21 @@ class Store:
             (book_id, commodity, limit),
         ).fetchall()
 
+    def price_histories(self, book_id: str, limit: int = 400) -> list[sqlite3.Row]:
+        """Every commodity's prices, as `price_history` has each (its newest `limit`, newest
+        first), by commodity: commodity, directive_id, date, number, currency. One read for what
+        would be one per commodity."""
+        return self._conn.execute(
+            """
+            SELECT commodity, directive_id, date, number, currency FROM (
+              SELECT commodity, directive_id, date, number, currency, rowid AS r,
+                     ROW_NUMBER() OVER (PARTITION BY commodity ORDER BY date DESC, rowid DESC) AS n
+              FROM price WHERE book_id = ?
+            ) WHERE n <= ? ORDER BY commodity, date DESC, r DESC
+            """,
+            (book_id, limit),
+        ).fetchall()
+
     def account_amounts(self, book_id: str) -> list[sqlite3.Row]:
         """Every live transaction posting's account, currency and change (`amount`, None where
         only booking could say), for rolling balances up the tree in one read."""

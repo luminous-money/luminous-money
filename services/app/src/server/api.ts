@@ -589,7 +589,9 @@ export function createApi({
    * `start` for the first posting's; by default the six months through `through`) through
    * `through` (YYYY-MM, this month by default, and stopping at today), each its monthly average
    * or (`total=true`) summed, or the accounts just under `of`; with each month's amounts
-   * (`byMonth`). */
+   * (`byMonth`). `exclude` (accounts, each with what's under it) and `exclude_transaction`
+   * (repeated) leave some out, the rest broken down without them; `level` is every account at
+   * this level in its months, left out or not. */
   // A breakdown's months: YYYY-MM, or for `from`, "start".
   const monthOf = (c: Context, name: "from" | "through") => {
     const value = c.req.query(name);
@@ -608,13 +610,16 @@ export function createApi({
           (["income", "funds"] as const).find((side) => side === c.req.query("side")) ?? "expenses",
         of: c.req.query("of") || undefined,
         depth: count(c.req.query("depth"), 1, 4, 1),
-        slices: count(c.req.query("slices"), 2, 12, 6),
+        // As many as asked (Other's paging), up to a level's every account.
+        slices: count(c.req.query("slices"), 2, 10_000, 6),
         from: month("from"),
         through: month("through"),
         total: c.req.query("total") === "true",
         tags: tagsOf(c),
         lens: lensOf(c),
         noGoals: noGoalsOf(c),
+        exclude: c.req.queries("exclude") ?? [],
+        excludeTransactions: c.req.queries("exclude_transaction") ?? [],
       });
     })
   );
