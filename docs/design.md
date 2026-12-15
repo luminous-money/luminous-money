@@ -805,10 +805,29 @@ Kael's concern: an AI that categorizes hundreds of transactions shouldn't spend 
   returned with its answer as `cost`. `app` adds an operation's up (a receipt: reading, then
   categorizing; Suggest categories: every batch) and says it after it runs: in Select mode's
   toast, in review after a receipt (`?ai_cost=`, not stored), and on the migration's suggestions.
-- **The AI page shows the month so far** (UTC), by operation. Per book, since each book has its
-  own key.
+- **The AI page shows the month so far** (UTC), by operation, under Costs (below). Per book,
+  since each book has its own key.
 - **The fake provider's calls are made up** ($0.0042 each), so tests can see costs shown and
   added.
+
+### The AI page: Lu on or off; one Costs (Kael, 2026-12-15)
+
+Kael: the Lu section is "Lu" (was "Your key for Lu"), with an Enabled toggle that shows its
+settings when on and is off and disabled without a key; the book's "This month" and Lu's own
+cost line become one **Costs**, a clearer breakdown of all of it, at the bottom, chats counted
+per chat rather than per message.
+
+- **Lu's on or off is the person's** (`ai_person.enabled`, migration 6), on by default, so a key
+  chosen before keeps Lu running. Off, Lu isn't ready: no circle, `/status` says `off`, a chat
+  step and a message are refused (409 `off`), routines fail saying so, and the night's look back
+  skips it. The toggle reads off whenever there's no key (the fake provider counts as one).
+- **What the toggle hides:** the model and the monthly limit. The provider and the key stay
+  shown, since the toggle can't be turned on without them (a call made without asking).
+- **Costs is a table:** "This book" (reading receipts, categorizing, reading loan schedules),
+  then "Lu (yours, in every book)" (chats, routines' runs, looks back), then the total; each row
+  what it counts and what it cost. Lu's rows count chats (`COUNT(DISTINCT chat_id)`): a routine's
+  run and a night's look back are chats of their own, so they're counted the same way. The
+  steps are still a row each in `ai_person_usage`; the limit still adds up their dollars.
 
 ### Budgets (M11)
 

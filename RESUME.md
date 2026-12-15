@@ -1,10 +1,36 @@
 Where We Left Off
 ==================================================================================================
 
-_Updated 2026-12-14._ Keep this current: every finalized change set updates it (see
+_Updated 2026-12-15._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-14): goals aren't covered; overspending one is told; `v1.25.0`
+## Latest (2026-12-15): the AI page's Lu on or off, and one Costs; committed, not released
+
+Kael's small requests for the AI page (design.md, "The AI page: Lu on or off; one Costs"):
+
+- **"Lu"** (was "Your key for Lu"), with an **Enabled** toggle: off and disabled without a key
+  (the fake provider counts as one); on, the model and monthly limit show. The provider and key
+  stay shown either way, since the toggle needs a key first. Stored as `ai_person.enabled`
+  (ai migration 6, default on, so Kael's Lu keeps running after the upgrade); off, `/status`
+  says `off`, chat steps and messages are refused (409 `off`), routines fail saying so and the
+  look back skips.
+- **Costs** replaces "This month", at the bottom under Lu: a table of the book's costs (reading
+  receipts, categorizing, loan schedules), then Lu's (yours, every book: chats, routines' runs,
+  looks back), then the total. Lu's rows count chats, not their steps (`/me/usage`'s `count`).
+- **Tests:** ai's `lu.test.ts` (off refused and back on; two steps of one chat and one of
+  another are 2 chats); browser m16's cost test reads the Costs table, and lu.spec's new "the
+  AI page's Lu…" test (no key: off and disabled; fake: on, settings shown; off: hidden, no
+  circle; two messages are 1 chat under Costs); e2e's lu test now expects one chat for its two
+  steps. `pnpm test` passed; `pnpm e2e`: API passed, browser 168 of 170, the known "going to a
+  date" flake and m12's "the breakdown covers a range of months" (a bar's tap; it passed in
+  the run before), both passing in a rerun of their specs with lu's and m16's (32 of 32).
+- **Not changed:** the site's AI scene still mocks a "This month" card (a stylized picture,
+  not the page); change it if the video is re-recorded.
+
+**Next:** Kael looks it over, then release (Kael asked to hold publishing). Then, as before,
+Special Home Maintenance and Repair once Emmer has `v1.25.0`.
+
+## Before that (2026-12-14): goals aren't covered; overspending one is told; `v1.25.0`
 
 Kael, looking at Special Home Maintenance and Repair on the live books: the goal holds FSELX
 (and NVDA), not dollars; $1,434 of basement work from Shared Checking, named to it, took it to

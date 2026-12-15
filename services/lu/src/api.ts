@@ -122,13 +122,19 @@ export function createApi({
   const chatOf = (c: Context<Env>) => db.chat(c.get("user"), c.req.param("id")!);
   const notFound = (c: Context) => c.json({ detail: "not found" }, 404);
 
-  // Whether Lu can be offered: up, and a key of the person's chosen for it. Without one, the PWA
-  // shows no way into Lu at all (Kael, 2026-12-01).
+  // Whether Lu can be offered: up, on, and a key of the person's chosen for it. Without one, or
+  // turned off, the PWA shows no way into Lu at all (Kael, 2026-12-01).
   api.get("/status", async (c) => {
     const settings = await ai.settings(c.get("user"));
     return c.json({
       ready: !!settings?.ready,
-      reason: !settings ? "ai" : settings.ready ? null : "no-key",
+      reason: !settings
+        ? "ai"
+        : settings.ready
+          ? null
+          : settings.enabled === false
+            ? "off"
+            : "no-key",
       model: settings?.model ?? null,
     });
   });
@@ -266,6 +272,8 @@ export function createApi({
     const sent = ids.map((id) => db.file(person.id, id));
     if (sent.some((f) => !f)) return c.json({ detail: "a file isn't yours, or is gone" }, 422);
     const settings = await ai.settings(person.id);
+    if (settings?.enabled === false)
+      return c.json({ detail: "Lu is off: turn it on on the AI page", code: "off" }, 409);
     if (!settings?.ready)
       return c.json(
         { detail: "Lu needs one of your API keys: choose it on the AI page", code: "no-key" },

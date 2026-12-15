@@ -612,3 +612,7 @@ Smaller improvements picked up between milestones. Those still open are in
       Unallocated (and goals for what they spent before they were created); a goal's dollars go
       below zero quietly while its shares are worth more; a transaction or move leaving it worth
       less than nothing that day is a notification, with Move money in….
+- [x] **The AI page: Lu on or off; one Costs** (Kael, 2026-12-15; design.md's "The AI page: Lu
+      on or off; one Costs"): "Lu" with an Enabled toggle (off and disabled without a key; its
+      model and limit shown while on), and Costs at the bottom, the book's and Lu's together,
+      chats counted per chat.

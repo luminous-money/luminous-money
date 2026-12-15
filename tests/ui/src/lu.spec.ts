@@ -171,3 +171,48 @@ test("what Lu changes is said to be Lu's, for you, and its answers say what they
   await panel.getByRole("link", { name: "Added transaction" }).click();
   await expect(page.getByText(/Added by Lu for you/)).toBeVisible();
 });
+
+test("the AI page's Lu: on only with a key, its settings shown while on; its chats under Costs, a chat counted once", async ({
+  page,
+}) => {
+  await wide(page);
+  const book = await withBook(page);
+  await page.goto(`/ui/books/${book}/ai`);
+  const lu = page.getByRole("region", { name: "Lu" });
+  const enabled = lu.getByRole("checkbox", { name: "Enabled" });
+  // No key: off, and it can't be turned on; the rest stays hidden.
+  await expect(enabled).not.toBeChecked();
+  await expect(enabled).toBeDisabled();
+  await expect(lu.getByLabel("Lu's model")).toHaveCount(0);
+  await expect(lu.getByRole("status")).toHaveText("Lu needs a key to be turned on.");
+
+  // The fake provider needs none: on, with its settings.
+  await lu.getByLabel("Lu runs on").selectOption("fake");
+  await expect(enabled).toBeChecked();
+  await expect(enabled).toBeEnabled();
+  await expect(lu.getByLabel("Lu's model")).toBeVisible();
+  await expect(lu.getByLabel(/Lu's limit a month/)).toBeVisible();
+
+  // Off: the settings go, and so does Lu.
+  await enabled.click();
+  await expect(enabled).not.toBeChecked();
+  await expect(lu.getByLabel("Lu's model")).toHaveCount(0);
+  await expect(lu.getByRole("status")).toHaveText("Lu is off: it isn't offered anywhere.");
+  await expect(circle(page)).toHaveCount(0);
+
+  // On again, two messages in one chat are one chat under Costs.
+  await enabled.click();
+  await expect(enabled).toBeChecked();
+  await circle(page).click();
+  const panel = page.getByRole("complementary", { name: "Lu" });
+  await panel.getByRole("button", { name: "New chat" }).click();
+  await say(page, "hello");
+  // The chat is titled after its first turn, which redraws the composer: send once it has.
+  await expect(panel.getByRole("button", { name: /^hello/ })).toBeVisible();
+  await say(page, "again");
+  await expect(panel).toContainText("You said: again");
+  await page.reload();
+  const costs = page.getByRole("region", { name: "Costs" });
+  await expect(costs.getByRole("row", { name: /^Chats/ })).toHaveText(/Chats\s*1 chat\s*\$/);
+  await expect(costs).toContainText("Lu (yours, in every book)");
+});

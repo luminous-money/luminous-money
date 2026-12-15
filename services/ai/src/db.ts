@@ -103,6 +103,9 @@ export const MIGRATIONS: Migration[] = [
     ]),
     "CREATE INDEX ai_person_usage_user ON ai_person_usage (user_id, created_at)",
   ],
+  // 6: Lu on or off (2026-12-15): on unless the person turns it off, so a key chosen before
+  // keeps Lu running.
+  ["ALTER TABLE ai_person ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1"],
 ];
 
 type PersonRow = {
@@ -111,6 +114,7 @@ type PersonRow = {
   credential_id: string | null;
   model: string | null;
   limit_usd: number | null;
+  enabled: number;
   updated_at: string;
 };
 
@@ -330,7 +334,9 @@ export class AiDb {
       models: [...new Set([defaultModel, ...LU_MODELS])],
       credential: { set: !!key, hint: key?.hint ?? null, id: key?.id ?? null },
       limit_usd: r?.limit_usd ?? null,
-      ready: providers.includes(provider) && (!!key || provider === "fake"),
+      enabled: (r?.enabled ?? 1) === 1,
+      ready:
+        (r?.enabled ?? 1) === 1 && providers.includes(provider) && (!!key || provider === "fake"),
       updated_at: r?.updated_at ?? null,
     };
   }
@@ -353,6 +359,7 @@ export class AiDb {
       provider?: ProviderName;
       model?: string;
       limit_usd?: number | null;
+      enabled?: boolean;
       credential_id?: string | null;
     }
   ): void {
@@ -365,22 +372,35 @@ export class AiDb {
         credential_id: null as string | null,
         model: null as string | null,
         limit_usd: null as number | null,
+        enabled: 1,
         ...current,
         ...(patch.provider !== undefined ? { provider: patch.provider } : {}),
         ...(patch.model !== undefined ? { model: patch.model || null } : {}),
         ...(patch.limit_usd !== undefined ? { limit_usd: patch.limit_usd } : {}),
+        ...(patch.enabled !== undefined ? { enabled: patch.enabled ? 1 : 0 } : {}),
         ...(patch.credential_id !== undefined ? { credential_id: patch.credential_id } : {}),
       };
       const stamp = after(current?.updated_at);
       this.db
         .prepare(
-          `INSERT INTO ai_person (user_id, provider, credential_id, model, limit_usd, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO ai_person (user_id, provider, credential_id, model, limit_usd, enabled,
+             created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (user_id) DO UPDATE SET provider = excluded.provider,
              credential_id = excluded.credential_id, model = excluded.model,
-             limit_usd = excluded.limit_usd, updated_at = excluded.updated_at`
+             limit_usd = excluded.limit_usd, enabled = excluded.enabled,
+             updated_at = excluded.updated_at`
         )
-        .run(user, next.provider, next.credential_id, next.model, next.limit_usd, stamp, stamp);
+        .run(
+          user,
+          next.provider,
+          next.credential_id,
+          next.model,
+          next.limit_usd,
+          next.enabled,
+          stamp,
+          stamp
+        );
     });
   }
 
@@ -416,11 +436,12 @@ export class AiDb {
       );
   }
 
-  /** What Lu cost the person in a month (YYYY-MM, UTC), by operation: the Chats bucket. */
+  /** What Lu cost the person in a month (YYYY-MM, UTC), by operation: the Chats bucket, counted
+   * in chats (each of a chat's steps is a row of its own). */
   personUsage(user: string, month: string): LuUsage {
     const rows = this.db
       .prepare(
-        `SELECT operation, COUNT(*) AS count, SUM(calls) AS calls, SUM(usd) AS usd,
+        `SELECT operation, COUNT(DISTINCT COALESCE(chat_id, rowid)) AS count, SUM(calls) AS calls, SUM(usd) AS usd,
            SUM(usd IS NULL AND calls > 0) AS unpriced
          FROM ai_person_usage WHERE user_id = ? AND created_at LIKE ?
          GROUP BY operation ORDER BY operation`

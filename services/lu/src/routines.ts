@@ -96,6 +96,7 @@ export class Routines {
       });
       return null;
     };
+    if (settings?.enabled === false) return fail("Lu is off (turn it on on the AI page)");
     if (!settings?.ready) return fail("Lu has no key (choose one on the AI page)");
     if (routine.book_id && !(await roleOf(routine.user_id, routine.book_id)))
       return fail("you're no longer in its book");

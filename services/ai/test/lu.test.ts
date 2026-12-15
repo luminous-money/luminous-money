@@ -37,9 +37,9 @@ beforeEach(() => {
 const settings = async (user: string) => (await (await call(user, "/me/lu")).json()) as LuSettings;
 
 /** A chat step's events, read from its JSON lines. */
-async function step(user: string, messages: unknown[]) {
+async function step(user: string, messages: unknown[], chat = "c1") {
   const answer = await call(user, "/me/chat", "POST", {
-    chat_id: "c1",
+    chat_id: chat,
     operation: "chat",
     system: "You are Lu.",
     tools: [{ name: "read_books", description: "Your books.", input_schema: { type: "object" } }],
@@ -63,6 +63,7 @@ describe("Lu's settings", () => {
       ready: false,
       credential: { set: false },
       limit_usd: null,
+      enabled: true,
       updated_at: null,
     });
     const changed = await call("kael", "/me/lu", "PATCH", { updated_at: null, provider: "fake" });
@@ -122,6 +123,32 @@ describe("a chat step", () => {
     const over = await step("kael", [{ role: "user", content: "hi" }]);
     expect(over.status).toBe(409);
     expect(over.body).toMatchObject({ code: "limit" });
+  });
+
+  it("is refused while Lu is off, and runs again once it's on", async () => {
+    let lu = await settings("kael");
+    const off = await call("kael", "/me/lu", "PATCH", {
+      updated_at: lu.updated_at,
+      enabled: false,
+    });
+    lu = (await off.json()) as LuSettings;
+    expect(lu).toMatchObject({ enabled: false, ready: false });
+    const refused = await step("kael", [{ role: "user", content: "hi" }]);
+    expect(refused.status).toBe(409);
+    expect(refused.body).toMatchObject({ code: "off" });
+    const on = await call("kael", "/me/lu", "PATCH", { updated_at: lu.updated_at, enabled: true });
+    expect(((await on.json()) as LuSettings).ready).toBe(true);
+    expect((await step("kael", [{ role: "user", content: "hi" }])).status).toBe(200);
+  });
+
+  it("counts chats, not their messages", async () => {
+    await step("kael", [{ role: "user", content: "one" }]);
+    await step("kael", [{ role: "user", content: "two" }]);
+    await step("kael", [{ role: "user", content: "three" }], "c2");
+    const usage = (await (await call("kael", "/me/usage")).json()) as LuUsage;
+    expect(usage.operations).toMatchObject([{ operation: "chat", count: 2 }]);
+    expect(usage.operations[0]!.usd).toBeCloseTo(0.0126);
+    expect(usage.calls).toBe(3);
   });
 
   it("says when the model couldn't answer, and still counts what it cost", async () => {

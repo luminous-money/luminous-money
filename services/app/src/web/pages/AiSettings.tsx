@@ -77,47 +77,51 @@ export function AiSettingsPanel({ book }: { book: string }) {
           manage={manage}
         />
       )}
-      {health.data && <Spending book={book} />}
       {health.data && <LuKey providers={health.data.providers} />}
+      {health.data && <Costs book={book} />}
     </>
   );
 }
 
-const LU_OPERATIONS = {
-  chat: "Chats",
-  routine: "Routines",
-  reflect: "Looking back (learning)",
-} as const;
-
 /**
- * Lu's key (Lu's milestone): one of your keys (or a new one pasted, kept as yours) pays for your
- * chats with Lu wherever they reach, its model, and a monthly limit; and what Lu cost you this
- * month, the Chats bucket. Without a key, Lu isn't offered anywhere.
+ * Lu (Lu's milestone): on or off, and one of your keys (or a new one pasted, kept as yours) that
+ * pays for your chats with Lu wherever they reach, its model, and a monthly limit. Without a key
+ * it can't be on; off, Lu isn't offered anywhere. Its costs are under Costs.
  */
 function LuKey({ providers }: { providers: string[] }) {
   const status = useLuStatus();
   const settings = useLuSettings(status.data?.reason !== "down");
   const keys = useAiKeys();
-  const usage = useLuUsage(!!settings.data);
   const patch = usePatchLuSettings();
   const [pasting, setPasting] = useState(false);
   const [key, setKey] = useState("");
   const [limit, setLimit] = useState<string | null>(null);
   if (status.data?.reason === "down" || !settings.data) return null;
   const lu = settings.data;
+  // The fake provider (test stacks) needs no key.
+  const keyed = lu.credential.set || lu.provider === "fake";
+  const on = keyed && lu.enabled;
   const change = (p: Omit<LuSettingsPatch, "updated_at">) =>
     patch.mutate(
       { ...p, updated_at: lu.updated_at },
       { onSuccess: () => (setPasting(false), setKey("")) }
     );
   return (
-    <section className="card editor" aria-label="Your key for Lu">
-      <h2 className="section-title">Your key for Lu</h2>
+    <section className="card editor" aria-label="Lu">
+      <h2 className="section-title">Lu</h2>
       <p className="small muted">
         Lu, the assistant, works with all your books as you. Your chats with it, its routines and
-        its nightly look back are paid by this key, wherever they reach. Without one, Lu isn&apos;t
-        offered.
+        its nightly look back are paid by your key, wherever they reach.
       </p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={on}
+          disabled={!keyed || patch.isPending}
+          onChange={(e) => change({ enabled: e.target.checked })}
+        />
+        Enabled
+      </label>
       {providers.length > 1 && (
         <label>
           Lu runs on
@@ -173,85 +177,125 @@ function LuKey({ providers }: { providers: string[] }) {
           </button>
         </form>
       )}
-      <label>
-        Lu&apos;s model
-        <select value={lu.model} onChange={(e) => change({ model: e.target.value })}>
-          {[...new Set([lu.model, ...lu.models])].map((m) => (
-            <option key={m} value={m}>
-              {m}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Lu&apos;s limit a month ($; empty for none)
-        <input
-          type="number"
-          min="0"
-          step="1"
-          value={limit ?? (lu.limit_usd === null ? "" : String(lu.limit_usd))}
-          onChange={(e) => setLimit(e.target.value)}
-          onBlur={() => {
-            if (limit === null) return;
-            const value = limit.trim() === "" ? null : Number(limit);
-            if (value !== lu.limit_usd) change({ limit_usd: value });
-            setLimit(null);
-          }}
-        />
-      </label>
+      {on && (
+        <>
+          <label>
+            Lu&apos;s model
+            <select value={lu.model} onChange={(e) => change({ model: e.target.value })}>
+              {[...new Set([lu.model, ...lu.models])].map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Lu&apos;s limit a month ($; empty for none)
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={limit ?? (lu.limit_usd === null ? "" : String(lu.limit_usd))}
+              onChange={(e) => setLimit(e.target.value)}
+              onBlur={() => {
+                if (limit === null) return;
+                const value = limit.trim() === "" ? null : Number(limit);
+                if (value !== lu.limit_usd) change({ limit_usd: value });
+                setLimit(null);
+              }}
+            />
+          </label>
+        </>
+      )}
       <p className={lu.ready ? "small" : "small muted"} role="status">
         {lu.ready
           ? "Lu is ready: the circle in the corner opens it."
-          : "Lu isn't ready: choose a key."}
+          : keyed
+            ? "Lu is off: it isn't offered anywhere."
+            : "Lu needs a key to be turned on."}
       </p>
-      {usage.data && (
-        <p className="small">
-          This month:{" "}
-          {usage.data.operations.length
-            ? usage.data.operations
-                .map((o) => `${LU_OPERATIONS[o.operation]} ${formatUsd(o.usd)} (${o.count})`)
-                .join(" · ")
-            : "nothing yet"}
-        </p>
-      )}
       {patch.error && <p className="error">{explain(patch.error)}</p>}
     </section>
   );
 }
 
-const OPERATIONS = {
-  extract: ["receipt read", "receipts read"],
-  categorize: ["categorizing request", "categorizing requests"],
-  "loan-table": ["loan schedule read", "loan schedules read"],
+/** The costs' rows: what each is, and what it counts (one, many). */
+const BOOK_COSTS = {
+  extract: ["Reading receipts", "receipt", "receipts"],
+  categorize: ["Categorizing", "request", "requests"],
+  "loan-table": ["Reading loan schedules", "schedule", "schedules"],
+} as const;
+const LU_COSTS = {
+  chat: ["Chats", "chat", "chats"],
+  routine: ["Routines", "run", "runs"],
+  reflect: ["Looking back (learning)", "night", "nights"],
 } as const;
 
-/** What the book's AI has cost this month (UTC), estimated from what each call reported. */
-function Spending({ book }: { book: string }) {
+type CostRow = { what: string; count: number; unit: string; usd: number | null };
+
+/**
+ * What AI has cost this month (UTC), estimated from what each call reported: the book's (its
+ * receipts, categorizing, loan schedules) and yours with Lu (in every book), a chat counted once
+ * however many messages it took.
+ */
+function Costs({ book }: { book: string }) {
   const usage = useAiUsage(book);
+  const luStatus = useLuStatus();
+  const lu = useLuUsage(!!luStatus.data && luStatus.data.reason !== "down");
   if (!usage.data) return null;
-  const { usd, calls, operations, month } = usage.data;
-  const name = new Date(`${month}-01T00:00:00Z`).toLocaleString(undefined, {
+  const name = new Date(`${usage.data.month}-01T00:00:00Z`).toLocaleString(undefined, {
     month: "long",
     timeZone: "UTC",
   });
+  const rows = (
+    operations: { operation: string; count: number; usd: number | null }[],
+    labels: Record<string, readonly [string, string, string]>
+  ): CostRow[] =>
+    operations.map((o) => {
+      const [what, one, many] = labels[o.operation] ?? [o.operation, "", ""];
+      return { what, count: o.count, usd: o.usd, unit: o.count === 1 ? one : many };
+    });
+  const groups = [
+    { title: "This book", rows: rows(usage.data.operations, BOOK_COSTS) },
+    { title: "Lu (yours, in every book)", rows: rows(lu.data?.operations ?? [], LU_COSTS) },
+  ].filter((g) => g.rows.length > 0);
+  const all = groups.flatMap((g) => g.rows);
+  const total = all.some((r) => r.usd === null) ? null : all.reduce((n, r) => n + (r.usd ?? 0), 0);
   return (
-    <section className="card" aria-label="This month">
-      <h2 className="section-title">This month</h2>
-      {calls === 0 ? (
+    <section className="card" aria-label="Costs">
+      <h2 className="section-title">Costs</h2>
+      {all.length === 0 ? (
         <p className="muted">Nothing yet in {name}.</p>
       ) : (
         <>
-          <p>
-            About <strong>{formatUsd(usd)}</strong> so far in {name}
-            {operations.length > 0 &&
-              `: ${operations
-                .map((o) => {
-                  const [one, many] = OPERATIONS[o.operation];
-                  return `${o.count} ${o.count === 1 ? one : many} (${formatUsd(o.usd)})`;
-                })
-                .join(", ")}`}
-            .
-          </p>
+          <table className="costs-table">
+            <caption className="small muted">So far in {name}</caption>
+            {groups.map((g) => (
+              <tbody key={g.title}>
+                <tr>
+                  <th colSpan={3} scope="rowgroup">
+                    {g.title}
+                  </th>
+                </tr>
+                {g.rows.map((r) => (
+                  <tr key={r.what}>
+                    <th scope="row">{r.what}</th>
+                    <td>
+                      {r.count} {r.unit}
+                    </td>
+                    <td>{formatUsd(r.usd)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            ))}
+            <tfoot>
+              <tr>
+                <th scope="row">Total</th>
+                <td />
+                <td>{formatUsd(total)}</td>
+              </tr>
+            </tfoot>
+          </table>
           <p className="small muted">
             An estimate at Anthropic&apos;s list prices, from what each call reported; the Claude
             Console&apos;s billing has the real figure.

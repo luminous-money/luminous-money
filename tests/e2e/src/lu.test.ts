@@ -112,11 +112,14 @@ describe("Lu", () => {
     assert.equal(history[0]!.user_id, user.id);
     assert.equal(history[0]!.via, `lu;chat=${chat.id}`);
 
-    // The usage is the person's: the Chats bucket.
+    // The usage is the person's: the Chats bucket, counted in chats (this one's two steps, the
+    // tool's call and the answer after it, are one chat).
     const usage = (await (await call(user, "/api/ai/v1/me/usage")).json()) as {
+      calls: number;
       operations: { operation: string; count: number }[];
     };
-    assert.ok(usage.operations.some((o) => o.operation === "chat" && o.count >= 2));
+    assert.ok(usage.operations.some((o) => o.operation === "chat" && o.count === 1));
+    assert.ok(usage.calls >= 2);
   });
 
   it("can't reach a book the person isn't in, nor change one they can only read", async () => {

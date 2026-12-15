@@ -1,7 +1,7 @@
 /**
  * Lu's settings (Lu's milestone): what it remembers (yours, and your books'), the skills it
  * loads (yours, and your books'), your routines, and what it's said to you. Its key, model and
- * monthly limit are on the AI page, beside your other keys ("Your key for Lu").
+ * monthly limit are on the AI page, beside your other keys (its "Lu" section).
  */
 import { useState } from "react";
 import { Link } from "wouter";
@@ -55,7 +55,8 @@ export function LuSettingsPage() {
       </header>
       {!ready && (
         <p className="card">
-          Lu isn&apos;t set up: choose one of your API keys for it on the AI page (Your key for Lu).
+          Lu isn&apos;t set up: choose one of your API keys for it, and turn it on, on the AI page
+          (Lu).
         </p>
       )}
       <Notices />

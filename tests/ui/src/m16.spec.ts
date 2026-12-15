@@ -421,7 +421,7 @@ test("an attached web page is downloaded, never opened as part of the app", asyn
   expect(await page.title()).not.toBe("ran as the app");
 });
 
-test("what the AI cost: after reading a receipt, and this month on the AI page", async ({
+test("what the AI cost: after reading a receipt, and this month under the AI page's Costs", async ({
   page,
 }) => {
   const { session, book, account } = await setUpUser(page);
@@ -430,7 +430,7 @@ test("what the AI cost: after reading a receipt, and this month on the AI page",
     body: { name: "Expenses:Food:Groceries", kind: "leaf" },
   });
   await fakeAi(page, book.id);
-  await expect(page.getByRole("region", { name: "This month" })).toContainText("Nothing yet");
+  await expect(page.getByRole("region", { name: "Costs" })).toContainText("Nothing yet");
 
   await page.goto(`/ui/books/${book.id}/accounts/${encodeURIComponent(account)}`);
   await page.getByRole("link", { name: "Capture a receipt" }).click();
@@ -447,10 +447,12 @@ test("what the AI cost: after reading a receipt, and this month on the AI page",
   );
 
   await page.goto(`/ui/books/${book.id}/ai`);
-  await expect(page.getByRole("region", { name: "This month" })).toContainText(
-    "About $0.0084 so far"
+  const costs = page.getByRole("region", { name: "Costs" });
+  await expect(costs.getByRole("row", { name: /^Reading receipts/ })).toHaveText(
+    /Reading receipts\s*1 receipt\s*\$0\.0042/
   );
-  await expect(page.getByRole("region", { name: "This month" })).toContainText(
-    "1 categorizing request ($0.0042), 1 receipt read ($0.0042)"
+  await expect(costs.getByRole("row", { name: /^Categorizing/ })).toHaveText(
+    /Categorizing\s*1 request\s*\$0\.0042/
   );
+  await expect(costs.getByRole("row", { name: /^Total/ })).toHaveText(/Total\s*\$0\.0084/);
 });

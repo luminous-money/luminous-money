@@ -256,6 +256,8 @@ export function createApi({
       !(typeof patch.limit_usd === "number" && patch.limit_usd >= 0)
     )
       return c.json({ detail: "the limit is dollars a month, or none" }, 422);
+    if (patch.enabled !== undefined && typeof patch.enabled !== "boolean")
+      return c.json({ detail: "enabled is true or false" }, 422);
     let credential = patch.credential_id;
     if (patch.api_key !== undefined) {
       const key = newKey(
@@ -273,6 +275,7 @@ export function createApi({
         provider: patch.provider,
         model: patch.model,
         limit_usd: patch.limit_usd,
+        enabled: patch.enabled,
         credential_id: credential,
       });
     } catch (error) {
@@ -312,6 +315,8 @@ export function createApi({
         422
       );
     const settings = db.luSettings(user, names, chatModel);
+    if (!settings.enabled)
+      return c.json({ detail: "Lu is off: turn it on on the AI page", code: "off" }, 409);
     if (!settings.ready)
       return c.json(
         { detail: "Lu needs one of your API keys: choose it in Lu's settings", code: "no-key" },

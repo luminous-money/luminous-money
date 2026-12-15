@@ -2913,6 +2913,46 @@ main a.largest-row,
   border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
 }
 
+/* The AI page's costs: the book's, then Lu's, then the total. */
+
+.costs-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.costs-table caption {
+  text-align: left;
+  margin-bottom: 0.25rem;
+}
+
+.costs-table th,
+.costs-table td {
+  padding: 0.35rem 0;
+  text-align: right;
+  font-weight: normal;
+}
+
+.costs-table th[scope="row"] {
+  text-align: left;
+}
+
+.costs-table th[scope="rowgroup"] {
+  text-align: left;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding-top: 0.75rem;
+}
+
+.costs-table tfoot tr {
+  border-top: 1px solid var(--line);
+}
+
+.costs-table tfoot th,
+.costs-table tfoot td {
+  font-weight: 600;
+}
+
 /* Home's recent transactions: the journal's first page, in a window of its own. */
 
 .recent {

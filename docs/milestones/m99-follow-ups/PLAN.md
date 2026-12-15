@@ -71,6 +71,10 @@ Kael hasn't been recorded as going over these. Each is easy to change.
   plan](../.archived/budgets-and-goals/PLAN.md#calls-to-review)): 9 made in planning, 7 while
   building it (2026-11-30, at Kael's asking).
 
+- **The AI page's Lu and Costs (2026-12-15):** 2, in design.md's "The AI page: Lu on or off;
+  one Costs": the provider and key stay shown while Lu is off (the toggle needs them), and Lu on
+  by default for anyone with a key already.
+
 Funds A's and Funds B step 1's are in [Funds B](../funds-b/PLAN.md#the-rest-of-b); Tags, more's
 are in [its plan](../tags-more/PLAN.md#decisions-to-review).
 

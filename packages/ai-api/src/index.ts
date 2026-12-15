@@ -341,7 +341,9 @@ export type LuSettings = {
   credential: { set: boolean; hint: string | null; id: string | null };
   /** At most this much a month (USD) on Lu; null: no limit. */
   limit_usd: number | null;
-  /** Whether Lu can run: a provider here, and a key (or the fake provider). */
+  /** Whether the person has Lu on (on unless turned off; off counts only with a key). */
+  enabled: boolean;
+  /** Whether Lu can run: on, a provider here, and a key (or the fake provider). */
   ready: boolean;
   updated_at: string | null;
 };
@@ -353,6 +355,7 @@ export type LuSettingsPatch = {
   provider?: ProviderName;
   model?: string;
   limit_usd?: number | null;
+  enabled?: boolean;
   credential_id?: string | null;
   api_key?: string;
 };
@@ -383,7 +386,7 @@ export type ChatEvent =
   | { type: "error"; status: number; detail: string; code?: string; cost: AiCost };
 
 /** `GET /api/ai/v1/me/usage`: what Lu cost the person in a month (UTC): the Chats bucket, by
- * operation. */
+ * operation. `count` is chats (a chat, a routine's run, a night's look back), not their steps. */
 export type LuUsage = {
   month: string;
   usd: number | null;
