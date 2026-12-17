@@ -25,6 +25,10 @@ payee | amount`) a tap brings back, then the level's accounts to tick. The serve
   dropdown (its summary, ticking, a transaction's line bringing it back). `pnpm test` passed;
   `pnpm e2e`: API and the command passed,
   browser 173 of 174, the known "going to a date" (failing in every run since 2026-12-15).
+- **`v1.27.0` is released:** CI on `3f1fd7f` passed, and the Release workflow passed whole: the
+  images, the command, the AppImage and the dmg (its macOS job waited about 10 minutes for a
+  runner, then ran). `v1.26.0` never got its dmg; this one supersedes it. Emmer takes it
+  nightly.
 
 **Next:** Kael tries both on the live books once Emmer has `v1.27.0`. Then, as before, Special
 Home Maintenance and Repair.
