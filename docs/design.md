@@ -1097,6 +1097,14 @@ narration, account, amount, currency}`, plus current balances and prices for net
   all of them. Above the chart, **Leave out** lists the level's every account with something in
   its months, left out or not, to tick (hidden until something's left out, or "Leave out…"
   opens it), and how many transactions, to bring back.
+  - **A dropdown, not pills** (Kael, 2026-12-17): closed it says what's left out ("Left out:
+    Insurance, Jewelry +1 · 1 transaction"); open, each transaction left out is a line
+    (`2026-10-13 | Exteriors Web | $14,077.60`) that a tap brings back, then the level's
+    accounts to tick. The transactions come first, being few and easy to lose below a long
+    list of accounts. The line's amount is what the transaction would have added there (under
+    the account open, in the months), from the server (`left_out` on `/reports/breakdown`), so
+    it reads right whether or not the window below has loaded that transaction; one with
+    nothing there says so.
   - **Each level keeps its own**, in the address, so a breakdown left out can be shared and a
     breadcrumb finds a level as it was: `breakdown[<level>][pg][size]`,
     `breakdown[<level>][exclude][accounts][]`, `breakdown[<level>][exclude][transactions][]`,
@@ -1115,6 +1123,18 @@ narration, account, amount, currency}`, plus current balances and prices for net
     to the month. The list's rows take the same long press (`lib/longPress.ts`), and neither
     opens the device's own menu for a held touch.
   - **Not left out:** "(itself)", what's open: leaving it out would leave out the level.
+- **A month chosen in cash flow** (Kael, 2026-12-17): tapping a month (its bars, its point or
+  its name) chooses it: the other months dim, the four totals are its own (In, Out, Net, and
+  **Average a day** in place of Average a month: the same figure a period down, a month so far
+  over its days so far), and the breakdown is that month's, with its other choices back as they
+  are at first (Out, Cash flow, goals counted, the top level, the donut, nothing left out); the
+  tag filter stays, being the page's. Tapped again, or "All 6 months", all of them again.
+  - **One state, the breakdown's months:** a month is chosen when the breakdown covers exactly
+    one of cash flow's months, so the address says it already (`from=…&through=…`), and a
+    breakdown narrowed to one month some other way (its bars, its months picker) shows in cash
+    flow too. No `month` parameter of its own.
+  - **No reload:** the cash flow report has every month's in and out already, so choosing one
+    is immediate; only the breakdown reads again, kept on screen while it does, as before.
 - **What's kept out of budgets can be left out** (Kael, 2026-11-14): Reports count it by default
   (`budget: FALSE`, a once-in-decades roof, is still spending), which made a category's average
   look wrong beside its budget. "Leave out what's excluded from budgets" (`?budgeted=only`, with

@@ -194,6 +194,41 @@ describe("reports", () => {
         "Expenses:Home",
         "Expenses:Food",
       ]);
+      // Each transaction left out, as the selector lists it; one with nothing here, as unknown.
+      const listed = await breakdownReport(ledger, "b", "2026-10-15", {
+        ...options,
+        excludeTransactions: [flight.id, "elsewhere"],
+      });
+      expect(listed.left_out).toEqual([
+        { transaction: flight.id, date: "2026-10-05", payee: "Expenses:Travel", amount: 300 },
+        { transaction: "elsewhere", date: null, payee: null, amount: null },
+      ]);
+    }
+    // Income reads as earned, positive, as booked too.
+    ledger.addAccount("Income:Salary", { type: "income" });
+    const pay = ledger.addTransaction({
+      date: "2026-10-01",
+      flag: "*",
+      payee: "Employer",
+      narration: null,
+      links: [],
+      meta: {},
+      postings: [
+        { account: BANK, units: usd("1000.00") },
+        { account: "Income:Salary", units: usd("-1000.00") },
+      ],
+    });
+    for (const lens of ["cashflow", "actual"] as const) {
+      const income = await breakdownReport(ledger, "b", "2026-10-15", {
+        side: "income",
+        from: "2026-10",
+        through: "2026-10",
+        lens,
+        excludeTransactions: [pay.id],
+      });
+      expect(income.left_out).toEqual([
+        { transaction: pay.id, date: "2026-10-01", payee: "Employer", amount: 1000 },
+      ]);
     }
   });
 

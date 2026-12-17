@@ -81,6 +81,13 @@ Kael hasn't been recorded as going over these. Each is easy to change.
   aren't listed in the window (only transactions left out are, faded); "(itself)" can't be left
   out; "Leave out…" opens the list by hand.
 
+- **A month in cash flow; Leave out's dropdown (2026-12-17):** 5, in design.md's "A month
+  chosen in cash flow" and "Leaving out of the breakdown": Average a day in place of Average a
+  month for a month chosen; the chosen month is the breakdown's when it covers one (no
+  parameter of its own); choosing sets Read as back to Cash flow with goals counted too; tapping
+  it again shows all months and the breakdown's default months; the dropdown lists the
+  transactions above the accounts.
+
 Funds A's and Funds B step 1's are in [Funds B](../funds-b/PLAN.md#the-rest-of-b); Tags, more's
 are in [its plan](../tags-more/PLAN.md#decisions-to-review).
 

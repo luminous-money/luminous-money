@@ -621,6 +621,10 @@ Smaller improvements picked up between milestones. Those still open are in
       transaction to break the rest down without it; Other's tap pages 6 more; a Leave out list
       above the chart; each level's choices in the address, kept by its breadcrumb; the
       window's transactions are links. ledger-graphs 1.1.0 and 1.2.0 for the charts' keys.
+- [x] **A month chosen in cash flow; Leave out as a dropdown** (Kael, 2026-12-17; design.md's
+      "A month chosen in cash flow" and "Leaving out of the breakdown"): a month tapped dims the
+      others, the totals are its own, and the breakdown is that month's, set back otherwise;
+      Leave out is a dropdown, each transaction left out a line a tap brings back.
 - [x] **Reports read faster** (Kael, 2026-12-15; design.md's "What reports read, kept per book
       version"): measured, the SQL was already indexed and a small part; `compact`'s fund
       reading and the account tree kept per book version, net worth's prices in one call.

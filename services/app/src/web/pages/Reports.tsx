@@ -1,6 +1,7 @@
 import type { Breakdown } from "@luminous-money/ledger-graphs-api";
 import type { PartClick } from "@luminous-money/ledger-graphs-ui";
-import { useState, type MouseEvent } from "react";
+import { ChevronDown } from "lucide-react";
+import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 
 import { UNALLOCATED } from "../../shared/funds.js";
@@ -32,7 +33,7 @@ import { toggles, useLongPress } from "../lib/longPress.js";
 import { useChartTheme } from "../lib/chartTheme.js";
 import type { JournalFilter } from "../lib/ledger.js";
 import { formatMoney, negate } from "../lib/decimal.js";
-import { formatAmount } from "../lib/format.js";
+import { formatAmount, today } from "../lib/format.js";
 import { useParam, useParams, withBack } from "../lib/navigation.js";
 import {
   explain,
@@ -162,7 +163,28 @@ export function Reports({ book }: { book: string }) {
             </p>
           )}
         </section>
-        <CashFlowCard book={book} tags={tags} />
+        <CashFlowCard
+          book={book}
+          tags={tags}
+          // The month chosen is the breakdown's, when it covers one: one state for both.
+          selected={where.from && where.from === where.through ? where.from : undefined}
+          onMonth={(month) =>
+            month === undefined
+              ? go({ from: undefined, through: undefined })
+              : // A month chosen (Kael, 2026-12-17): the breakdown is that month's, as it is at
+                // first otherwise.
+                go({
+                  from: month,
+                  through: month,
+                  lens: "cashflow",
+                  noGoals: false,
+                  side: "expenses",
+                  of: undefined,
+                  chart: "pie",
+                  levels: new Map(),
+                })
+          }
+        />
         <BreakdownCard
           book={book}
           reading={reading}
@@ -261,11 +283,26 @@ function ReadAs({
   );
 }
 
-function CashFlowCard({ book, tags }: { book: string; tags: string[] }) {
+function CashFlowCard({
+  book,
+  tags,
+  selected,
+  onMonth,
+}: {
+  book: string;
+  tags: string[];
+  /** The month chosen (YYYY-MM), if any: the totals are its own, the chart's others dimmed. */
+  selected: string | undefined;
+  /** A month tapped: chosen, or (the one chosen) all of them again, `undefined`. */
+  onMonth: (month: string | undefined) => void;
+}) {
   const report = useCashFlowReport(book, tags);
   const theme = useChartTheme();
   const d = report.data;
   const money = (n: number) => formatAmount(n, d!.currency);
+  // Its months are all here already: choosing one needs nothing more from the server.
+  const month = d?.months.find((m) => m.month === selected);
+  const days = month ? Number((month.partial ? today() : lastDay(month.month)).slice(8, 10)) : 0;
   return (
     <section className="card report" aria-label="Cash flow">
       <h2 className="section-title with-info">
@@ -287,25 +324,49 @@ function CashFlowCard({ book, tags }: { book: string; tags: string[] }) {
         <Pending error={report.error} height={300} />
       ) : (
         <>
-          <p className="small muted">The last {d.months.length} months, this one so far</p>
-          <CashFlowChart data={d} theme={theme} />
-          <dl className="report-totals">
+          {month ? (
+            <p className="small muted">
+              {monthName(month.month)}
+              {month.partial && " so far"} ·{" "}
+              <button type="button" className="plain" onClick={() => onMonth(undefined)}>
+                All {d.months.length} months
+              </button>
+            </p>
+          ) : (
+            <p className="small muted">
+              The last {d.months.length} months, this one so far. Tap a month to see it alone.
+            </p>
+          )}
+          <CashFlowChart
+            data={d}
+            theme={theme}
+            selected={month?.month}
+            onMonth={(m) => onMonth(m === month?.month ? undefined : m)}
+          />
+          <dl className="report-totals" aria-label={month ? monthName(month.month) : "All months"}>
             <div>
               <dt>In</dt>
-              <dd className="num">{money(d.totals.in)}</dd>
+              <dd className="num">{money(month ? month.in : d.totals.in)}</dd>
             </div>
             <div>
               <dt>Out</dt>
-              <dd className="num">{money(d.totals.out)}</dd>
+              <dd className="num">{money(month ? month.out : d.totals.out)}</dd>
             </div>
             <div>
               <dt>Net</dt>
-              <dd className="num">{money(d.totals.net)}</dd>
+              <dd className="num">{money(month ? month.net : d.totals.net)}</dd>
             </div>
-            <div>
-              <dt>Average a month</dt>
-              <dd className="num">{money(d.totals.average_net)}</dd>
-            </div>
+            {month ? (
+              <div>
+                <dt>Average a day</dt>
+                <dd className="num">{money(Math.round((month.net / days) * 100) / 100)}</dd>
+              </div>
+            ) : (
+              <div>
+                <dt>Average a month</dt>
+                <dd className="num">{money(d.totals.average_net)}</dd>
+              </div>
+            )}
           </dl>
         </>
       )}
@@ -526,13 +587,15 @@ function BreakdownCard({
       </div>
       {leaving && (
         <LeaveOut
+          key={key}
           level={level}
           accounts={d?.level ?? []}
+          transactions={d?.left_out ?? []}
+          currency={d?.currency}
+          startOpen={choosing === key}
           onAccount={toggleAccount}
-          onTransactions={() => setLevel({ transactions: [] })}
-          onClose={
-            level.accounts.length || level.transactions.length ? undefined : () => setChoosing(null)
-          }
+          onTransaction={toggleTransaction}
+          onClosed={() => setChoosing(null)}
         />
       )}
       {!d || !listed ? (
@@ -866,24 +929,54 @@ function WindowRow({
 }
 
 /**
- * What a breakdown level leaves out, above its chart: the level's every account with something in
- * its months (left out or not), to tick, and how many transactions, to bring back.
+ * What a breakdown level leaves out, above its chart: a dropdown (Kael, 2026-12-17), closed it
+ * says what's left out; open, the level's every account with something in its months (left out
+ * or not) to tick, then each transaction left out as a line, which a tap brings back.
  */
 function LeaveOut({
   level,
   accounts,
+  transactions,
+  currency,
+  startOpen,
   onAccount,
-  onTransactions,
-  onClose,
+  onTransaction,
+  onClosed,
 }: {
   level: Level;
   accounts: LevelBreakdown["level"];
+  /** The transactions left out, as the server read them (none yet while it loads). */
+  transactions: LevelBreakdown["left_out"];
+  currency: string | undefined;
+  startOpen: boolean;
   onAccount: (account: string) => void;
-  onTransactions: () => void;
-  /** Given while nothing is left out: hides the list again. */
-  onClose: (() => void) | undefined;
+  onTransaction: (transaction: string) => void;
+  /** Closed: with nothing left out, it goes away again. */
+  onClosed: () => void;
 }) {
-  const known = new Set(accounts.map((a) => a.account));
+  const [open, setOpen] = useState(startOpen);
+  const box = useRef<HTMLDivElement>(null);
+  const close = () => {
+    setOpen(false);
+    onClosed();
+  };
+  // A tap outside, or Escape, closes it.
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) close();
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  });
+  const known = new Map(accounts.map((a) => [a.account, a.label]));
   const listed = [
     ...accounts,
     // Left out, but with nothing in these months (or not yet loaded): still shown, to bring back.
@@ -891,41 +984,76 @@ function LeaveOut({
       .filter((account) => !known.has(account))
       .map((account) => ({ account, label: shortName(account) })),
   ];
+  const read = new Map(transactions.map((t) => [t.transaction, t]));
+  const line = (id: string) => {
+    const t = read.get(id);
+    if (!t?.date) return "A transaction with nothing here";
+    const amount =
+      t.amount === null || !currency ? "" : ` | ${formatAmount(t.amount, currency, true)}`;
+    return `${t.date} | ${t.payee ?? "(no description)"}${amount}`;
+  };
+  const names = level.accounts.map((a) => known.get(a) ?? shortName(a));
   const count = level.transactions.length;
+  const said = [
+    names.length > 2 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.join(", "),
+    count ? `${count} ${count === 1 ? "transaction" : "transactions"}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const menu = useId();
   return (
-    <section className="breakdown-leave-out" aria-label="Leave out">
-      <div className="row-between">
-        <h3 className="small">Leave out</h3>
-        {onClose && (
-          <button type="button" className="plain small" onClick={onClose}>
-            Done
-          </button>
-        )}
-      </div>
-      <div className="leave-out-accounts" role="group" aria-label="Accounts left out">
-        {listed.map((a) => (
-          <label key={a.account} className="check chip">
-            <input
-              type="checkbox"
-              checked={level.accounts.includes(a.account)}
-              onChange={() => onAccount(a.account)}
-            />
-            {a.label}
-          </label>
-        ))}
-      </div>
-      {count > 0 && (
-        <p className="small">
-          {count} {count === 1 ? "transaction" : "transactions"} left out.{" "}
-          <button type="button" className="plain" onClick={onTransactions}>
-            Bring {count === 1 ? "it" : "them"} back
-          </button>
-        </p>
+    <section className="breakdown-leave-out" aria-label="Leave out" ref={box}>
+      <button
+        type="button"
+        className="leave-out-button"
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-controls={menu}
+        onClick={() => (open ? close() : setOpen(true))}
+      >
+        <span className="muted">Left out:</span> <span>{said || "nothing"}</span>
+        <ChevronDown aria-hidden size={16} />
+      </button>
+      {open && (
+        <div className="leave-out-menu" id={menu}>
+          {count > 0 && (
+            <>
+              <h4 className="small muted">Transactions</h4>
+              <ul className="leave-out-transactions" aria-label="Transactions left out">
+                {level.transactions.map((id) => (
+                  <li key={id}>
+                    <button
+                      type="button"
+                      className="plain"
+                      title="Bring it back"
+                      onClick={() => onTransaction(id)}
+                    >
+                      {line(id)}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <h4 className="small muted">Accounts</h4>
+          <div className="leave-out-accounts" role="group" aria-label="Accounts left out">
+            {listed.map((a) => (
+              <label key={a.account} className="check">
+                <input
+                  type="checkbox"
+                  checked={level.accounts.includes(a.account)}
+                  onChange={() => onAccount(a.account)}
+                />
+                {a.label}
+              </label>
+            ))}
+          </div>
+          <p className="small muted">
+            Cmd- or Ctrl-click a category or a transaction (long-press on a phone) to leave it out
+            or bring it back; tap a transaction here to bring it back.
+          </p>
+        </div>
       )}
-      <p className="small muted">
-        Cmd- or Ctrl-click a category or a transaction (long-press on a phone) to leave it out, or
-        to bring it back. The rest is broken down without it.
-      </p>
     </section>
   );
 }

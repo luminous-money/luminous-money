@@ -132,7 +132,16 @@ export type BreakdownOptions = {
 
 /** A breakdown, and every account at its level in its months, left out or not: what can be left
  * out there. */
-export type LevelBreakdown = Breakdown & { level: { account: string; label: string }[] };
+export type LevelBreakdown = Breakdown & {
+  level: { account: string; label: string }[];
+  /** Each transaction left out: when, who, and what it would have added here (null: nothing). */
+  left_out: {
+    transaction: string;
+    date: string | null;
+    payee: string | null;
+    amount: number | null;
+  }[];
+};
 
 /** How a report reads the books: only the splits with every one of `tags` (M17), as cash flow
  * or as booked, and with `noGoals`, what goals paid for left out (a once-in-decades

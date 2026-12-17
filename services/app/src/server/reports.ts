@@ -408,6 +408,15 @@ export async function breakdownReport(
       rest.slices
     ),
     level: levelOf(read(postings, EVERY)),
+    left_out: leftOutOf(postings, excludeTransactions, {
+      under: rest.of ?? root,
+      from,
+      through,
+      on,
+      currency,
+      // Income is booked as credits; the breakdown reads it as earned, positive.
+      sign: rest.side === "income" ? -1 : 1,
+    }),
   };
 }
 
@@ -420,6 +429,51 @@ const leaves = ({ exclude = [], excludeTransactions = [] }: Leaving) => {
   return (account: string, transaction: string) =>
     skipped.has(transaction) || exclude.some((left) => under(account, left));
 };
+
+/** A transaction a breakdown leaves out, as its selector lists it: when, who, and what it would
+ * have added there (under the account open, in its months). Null where it has nothing there. */
+export type LeftOut = {
+  transaction: string;
+  date: string | null;
+  payee: string | null;
+  amount: number | null;
+};
+
+/** Each transaction left out, with what it would have added under `under` in the months. */
+function leftOutOf(
+  postings: Posting[],
+  ids: string[],
+  at: {
+    under: string;
+    from: string | undefined;
+    through: string;
+    on: string;
+    currency: string;
+    sign: 1 | -1;
+  }
+): LeftOut[] {
+  const wanted = new Set(ids);
+  const found = new Map<string, { date: string; payee: string | null; cents: number }>();
+  for (const p of postings) {
+    if (!wanted.has(p.transaction) || !under(p.account, at.under)) continue;
+    if ((at.from && p.date < `${at.from}-01`) || p.date.slice(0, 7) > at.through || p.date > at.on)
+      continue;
+    if (p.currency !== at.currency) continue;
+    const seen = found.get(p.transaction) ?? {
+      date: p.date,
+      payee: p.payee ?? p.narration ?? null,
+      cents: 0,
+    };
+    seen.cents += Math.round(Number(p.amount) * 100) * at.sign;
+    found.set(p.transaction, seen);
+  }
+  return ids.map((transaction) => {
+    const seen = found.get(transaction);
+    return seen
+      ? { transaction, date: seen.date, payee: seen.payee, amount: seen.cents / 100 }
+      : { transaction, date: null, payee: null, amount: null };
+  });
+}
 
 /** As many slices as there are: a breakdown with no Other, for a level's every account. */
 const EVERY = Number.MAX_SAFE_INTEGER - 1;
@@ -499,6 +553,14 @@ async function cashFlowBreakdown(
       options.slices
     ),
     level: levelOf(read(splits, EVERY)),
+    left_out: leftOutOf(flowStream(splits), options.excludeTransactions ?? [], {
+      under: base,
+      from: options.from,
+      through: options.through,
+      on,
+      currency,
+      sign: 1,
+    }),
   };
 }
 

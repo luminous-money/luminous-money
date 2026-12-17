@@ -515,6 +515,45 @@ test("cash flow is what left the cashflow accounts, and an account is one or not
   await expect(toggle).toBeChecked();
 });
 
+test("a month tapped in cash flow is chosen: its own totals, the others dimmed, the breakdown its", async ({
+  page,
+}) => {
+  const { book } = await withHistory(page);
+  const flow = page.getByRole("region", { name: "Cash flow" });
+  const chart = flow.getByRole("img", { name: /^Cash flow over/ });
+  // The breakdown somewhere else first: a month chosen sets it back, but for the month.
+  await page.goto(`/ui/books/${book}/reports?side=income&chart=bars&lens=actual`);
+  await expect(flow).toContainText(/Out\s*\$5,292/);
+  await expect(flow).toContainText("Average a month");
+
+  const month = monthOf(2);
+  const label = flow
+    .locator("svg text")
+    .filter({ hasText: new RegExp(`^${named(month).split(" ")[0]}$`) });
+  await label.click();
+  await expect(chart).toHaveAccessibleName(new RegExp(`'${month.slice(2, 4)} chosen$`));
+  await expect(flow).toContainText(/In\s*\$0/);
+  await expect(flow).toContainText(/Out\s*\$1,050/);
+  await expect(flow).toContainText(/Net\s*-\$1,050/);
+  await expect(flow).toContainText("Average a day");
+  await expect(page).toHaveURL(new RegExp(`\\?from=${month}&through=${month}$`));
+  const breakdown = page.getByRole("region", { name: "Breakdown" });
+  await expect(
+    breakdown.getByRole("radiogroup", { name: "Breakdown of" }).getByRole("radio", { name: "Out" })
+  ).toHaveAttribute("aria-checked", "true");
+  await expect(breakdown.getByRole("list", { name: "Categories" })).toContainText("$900");
+
+  // Tapped again, all of them again; so does "All 6 months".
+  await label.click();
+  await expect(flow).toContainText("Average a month");
+  await expect(page).not.toHaveURL(/from=/);
+  await label.click();
+  await expect(flow).toContainText("Average a day");
+  await flow.getByRole("button", { name: "All 6 months" }).click();
+  await expect(flow).toContainText(/Out\s*\$5,292/);
+  await expect(chart).not.toHaveAccessibleName(/chosen/);
+});
+
 test("Reports can leave out what goals paid for, and break spending down by fund", async ({
   page,
 }) => {

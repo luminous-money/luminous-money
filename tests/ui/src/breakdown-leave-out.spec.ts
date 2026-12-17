@@ -1,6 +1,7 @@
 /** The breakdown's leaving out (Kael, 2026-12-15): Cmd- or Ctrl-click (a long press on a phone) a
  * category, Other or a transaction to break the rest down without it; Other's tap shows 6 more;
- * each level's choices in the address, kept by its breadcrumb. */
+ * each level's choices in the address, kept by its breadcrumb; what's left out in a dropdown
+ * (2026-12-17), its accounts to tick and its transactions as lines, a tap bringing one back. */
 import { expect, type Locator, type Page } from "@playwright/test";
 
 import { test } from "./fixtures.js";
@@ -59,6 +60,13 @@ const parts = (page: Page) => {
   };
 };
 
+/** The Leave out dropdown, opened. */
+const opened = async (leaveOut: Locator) => {
+  const button = leaveOut.getByRole("button", { name: /^Left out:/ });
+  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+  return leaveOut;
+};
+
 const row = (list: Locator, name: string) =>
   list.getByRole("button", { name: new RegExp(`^${name}`) });
 const address = (page: Page) => decodeURIComponent(page.url());
@@ -99,16 +107,22 @@ test("Cmd- or Ctrl-click leaves a category out, and Other pages through the rest
   await row(categories, "Other \\(3\\)").click({ modifiers: ["ControlOrMeta"] });
   await expect(categories.getByRole("listitem")).toHaveCount(6);
   await expect(donut).toHaveAccessibleName(/^\$3,950 this month/);
+  // Closed, the dropdown says what's left out; open, it's ticked.
+  await expect(leaveOut.getByRole("button", { name: /^Left out:/ })).toHaveText(
+    /Insurance, Jewelry \+1/
+  );
+  await opened(leaveOut);
   await expect(leaveOut.getByRole("checkbox", { checked: true })).toHaveCount(3);
   await expect(leaveOut.getByRole("checkbox", { name: "Kids" })).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(leaveOut.getByRole("checkbox")).toHaveCount(0);
 
   // A category's Cmd-click in the list; the selector brings it back.
   await row(categories, "Books").click({ modifiers: ["ControlOrMeta"] });
   await expect(donut).toHaveAccessibleName(/^\$3,050 this month/);
-  await expect(leaveOut.getByRole("checkbox", { name: "Books" })).toBeChecked();
-  expect(address(page)).toContain("breakdown[expenses][exclude][accounts][]=Expenses:Books");
-  await leaveOut.getByRole("checkbox", { name: "Books" }).uncheck();
+  await (await opened(leaveOut)).getByRole("checkbox", { name: "Books" }).uncheck();
   await expect(donut).toHaveAccessibleName(/^\$3,950 this month/);
+  await page.keyboard.press("Escape");
 
   // On the donut: Books, the largest, starts at the top, going clockwise.
   await settled(donut);
@@ -121,15 +135,17 @@ test("Cmd- or Ctrl-click leaves a category out, and Other pages through the rest
     box.y + 120 - r * Math.cos(angle)
   );
   await page.keyboard.up("ControlOrMeta");
-  await expect(leaveOut.getByRole("checkbox", { name: "Books" })).toBeChecked();
   await expect(donut).toHaveAccessibleName(/^\$3,050 this month/);
+  expect(address(page)).toContain("breakdown[expenses][exclude][accounts][]=Expenses:Books");
+  await expect((await opened(leaveOut)).getByRole("checkbox", { name: "Books" })).toBeChecked();
+  await page.keyboard.press("Escape");
 
   // Drilling in starts that level afresh; its breadcrumb finds the top as it was.
   await row(categories, "Dining").click();
   await expect(breakdown.getByRole("navigation", { name: "Drilled into" })).toContainText("Dining");
   await expect(leaveOut).toHaveCount(0);
   await breakdown.getByRole("navigation", { name: "Drilled into" }).getByRole("button").click();
-  await expect(leaveOut.getByRole("checkbox", { checked: true })).toHaveCount(4);
+  await expect((await opened(leaveOut)).getByRole("checkbox", { checked: true })).toHaveCount(4);
   await expect(donut).toHaveAccessibleName(/^\$3,050 this month/);
   // And the address alone does too.
   await page.goto(page.url());
@@ -153,13 +169,22 @@ test("a transaction is a link; Cmd-click leaves it out, faded, and a tap brings 
     /left-out/
   );
   await expect(taqueria).toContainText("left out");
-  await expect(breakdown.getByRole("region", { name: "Leave out" })).toContainText(
-    "1 transaction left out"
-  );
+  const leaveOut = breakdown.getByRole("region", { name: "Leave out" });
+  await expect(leaveOut).toContainText("1 transaction");
   // A tap on it brings it back, staying here.
   await taqueria.click();
   await expect(donut).toHaveAccessibleName(/^\$4,550 this month/);
   await expect(page).toHaveURL(/\/reports/);
+  // Left out again, it's a line in the dropdown: a tap there brings it back too.
+  await taqueria.click({ modifiers: ["ControlOrMeta"] });
+  await expect(donut).toHaveAccessibleName(/^\$4,500 this month/);
+  const line = (await opened(leaveOut))
+    .getByRole("list", { name: "Transactions left out" })
+    .getByRole("button");
+  await expect(line).toHaveText(`${today()} | Taqueria | $50.00`);
+  await line.click();
+  await expect(donut).toHaveAccessibleName(/^\$4,550 this month/);
+  await expect(leaveOut).toHaveCount(0);
   // A tap on one that isn't left out opens it.
   await taqueria.click();
   await expect(page).toHaveURL(/\/transactions\/[^/?]+\?back=/);
@@ -179,7 +204,7 @@ test("on a phone, a long press leaves a category or a transaction out", async ({
     await element!.dispatchEvent("pointerup", { ...at, bubbles: true, isPrimary: true });
   };
   await longPress(row(categories, "Books"));
-  await expect(leaveOut.getByRole("checkbox", { name: "Books" })).toBeChecked();
+  await expect(leaveOut.getByRole("button", { name: /^Left out:/ })).toHaveText(/Books/);
   await expect(donut).toHaveAccessibleName(/^\$3,650 this month/);
   // Not drilled into: the press isn't a tap.
   await expect(breakdown.getByRole("navigation", { name: "Drilled into" })).toHaveCount(0);

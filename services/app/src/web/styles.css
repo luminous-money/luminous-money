@@ -2839,38 +2839,80 @@ a.budget-link {
 /* What a breakdown level leaves out (Kael, 2026-12-15): above its chart, the level's accounts to
    tick. A category or transaction is left out with Cmd- or Ctrl-click, or a long press: a held
    touch there opens no menu of the device's own. */
+/* What a breakdown level leaves out: a dropdown above the chart (Reports.tsx's LeaveOut). */
 .breakdown-leave-out {
+  position: relative;
   margin: 0.75rem 0;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: 0.6rem;
 }
 
-.breakdown-leave-out h3 {
-  margin: 0;
-  font-weight: 600;
+.leave-out-button {
+  max-width: 100%;
+  justify-content: flex-start;
+  font-weight: 500;
+}
+
+.leave-out-button > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.leave-out-menu {
+  position: absolute;
+  inset-inline-start: 0;
+  z-index: 10;
+  width: min(26rem, 100%);
+  margin-top: 0.25rem;
+  padding: 0.4rem;
+  max-height: min(32rem, 70vh);
+  overflow: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  box-shadow: var(--shadow-pop);
 }
 
 .leave-out-accounts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin: 0.5rem 0;
+  display: grid;
 }
 
-.leave-out-accounts .chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.2rem 0.6rem 0.2rem 0.4rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  font-size: 0.85rem;
+.leave-out-menu h4 {
+  margin: 0.3rem 0.5rem 0.1rem;
+  font-weight: 600;
 }
 
-.leave-out-accounts .chip:has(input:checked) {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent-soft) 25%, transparent);
+.leave-out-accounts .check {
+  padding: 0.3rem 0.5rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.leave-out-accounts .check:hover,
+.leave-out-transactions button:hover {
+  background: color-mix(in srgb, var(--accent-soft) 30%, transparent);
+}
+
+.leave-out-transactions {
+  list-style: none;
+  margin: 0 0 0.3rem;
+  padding: 0 0 0.3rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.leave-out-transactions button {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0.3rem 0.5rem;
+  border-radius: 0.5rem;
+  text-align: start;
+  white-space: normal;
+  color: var(--ink);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.leave-out-menu > p {
+  margin: 0.4rem 0.5rem 0.2rem;
 }
 
 .breakdown-row,

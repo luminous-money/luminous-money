@@ -1,10 +1,35 @@
 Where We Left Off
 ==================================================================================================
 
-_Updated 2026-12-15._ Keep this current: every finalized change set updates it (see
+_Updated 2026-12-17._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-15, later): leaving out of the breakdown; reports read faster; `v1.26.0`
+## Latest (2026-12-17): a month chosen in cash flow; Leave out as a dropdown; `v1.27.0`
+
+Kael's two asks, in the same vein as the breakdown's leaving out:
+
+- **A month chosen in cash flow** (design.md, "A month chosen in cash flow"): tap a month (its
+  bars, its point or its name) and the others dim, the four totals are its own (In, Out, Net,
+  Average a day), and the breakdown is that month's with its other choices back to the start;
+  tap it again, or "All 6 months", for all of them. The chosen month is the breakdown's when it
+  covers one of cash flow's months: one state, already in the address. No reload is needed
+  for the totals (the report has every month already); the breakdown reads again under its
+  usual "updating" state. `components/CashFlowChart.tsx` (the app's own chart) takes `selected`
+  and `onMonth`; no ledger-graphs release needed.
+- **Leave out is a dropdown** (design.md, "Leaving out of the breakdown"): closed, "Left out:
+  Insurance, Jewelry +1 · 1 transaction"; open, each transaction left out as a line (`date |
+payee | amount`) a tap brings back, then the level's accounts to tick. The server returns
+  the lines (`left_out` on `/reports/breakdown`: date, payee, what it would have added there).
+- **Tests:** app `reports.test.ts` (`left_out`, both lenses, income positive); browser m12's
+  "a month tapped in cash flow is chosen…", and `breakdown-leave-out.spec.ts` through the
+  dropdown (its summary, ticking, a transaction's line bringing it back). `pnpm test` passed;
+  `pnpm e2e`: API and the command passed,
+  browser 173 of 174, the known "going to a date" (failing in every run since 2026-12-15).
+
+**Next:** Kael tries both on the live books once Emmer has `v1.27.0`. Then, as before, Special
+Home Maintenance and Repair.
+
+## Before that (2026-12-15, later): leaving out of the breakdown; reports read faster; `v1.26.0`
 
 Kael's two asks, released together with the AI page's change below (`v1.26.0`):
 
