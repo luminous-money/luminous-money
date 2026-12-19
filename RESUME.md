@@ -49,6 +49,9 @@ the reader"); built on top of the new-card change below, both released together 
   177: the known "going to a date", and brokerage's link preview (a timeout; then brokerage,
   m16 and m17 passed 3 of 3 alone, where m17's tag filter had failed once the run before).
 
+- **`v1.28.0` is released:** CI on `c5cd249` passed, and the Release workflow passed whole:
+  the images, the command, the AppImage and the dmg. Emmer takes it nightly.
+
 **Next:** Kael tries capture on the live books once Emmer has `v1.28.0` (a split receipt with a
 prompt; a multi-page invoice). Then, as before, Special Home Maintenance and Repair.
 
