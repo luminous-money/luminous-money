@@ -1366,29 +1366,32 @@ date>` on each posting it covers. On the posting, not the transaction: a transfe
   talks to a model, so M19's AI categorization lands in the same place, with the same key and
   guidance.
 - **Two operations that share no context** (Unix-style: small, composed):
-  - **extract** (`claude-sonnet-5`): a receipt's facts, knowing nothing of the book: payee,
-    date, the total with the receipt's words for it, refund or not, the card (brand, last
-    four), and the lines that make up the total (tax, tip, fees and discounts are lines like
-    the rest; subtotals aren't). The image goes only to the cheaper model.
+  - **extract** (`claude-sonnet-5`): one file of a batch at a time (2026-12-18), the receipts
+    it begins or carries on, each one's facts: payee, date, the total with the receipt's words
+    for it, refund or not, every payment (card brand and last four, and its amount), and the
+    lines that make up the total (tax, tip, fees and discounts are lines like the rest;
+    subtotals aren't). It knows nothing of the book, and isn't told what the person said. The
+    images go only to the cheaper model.
   - **categorize** (`claude-opus-5`): where transactions' unconfirmed splits belong, from the
     chart, the history and the book's guidance; text only, the chart cached in the system
-    prompt.
-    Each is tested and tuned on its own, and a failure of either still leaves a transaction.
+    prompt. Told what the person said, it may remake a transaction instead.
+    Each is tested and tuned on its own.
 - **Reading runs in the background** (2026-11-02): the two calls take a minute or more (76
-  seconds on Emmer, where nginx gave up at 60 and the PWA showed a bare 504). Capture and Read
-  receipt send `Prefer: respond-async`; `app` answers 202 with a job (`server/jobs.ts`, in
+  seconds on Emmer, where nginx gave up at 60 and the PWA showed a bare 504). Read receipt
+  sends `Prefer: respond-async`; `app` answers 202 with a job (`server/jobs.ts`, in
   memory, an hour after it finishes) and the PWA asks after it every 1.5 seconds, showing its
   step ("Reading the receipt…", "Finding where it belongs…", "Saving it…"), riding out a
   minute of blips. Without the header the request waits, as before (scripts, the API suite).
+  Capture doesn't use a job: its batches go through the receipt queue (below).
   When the outcome can't be known (a 504, a lost connection, a restart that lost the job), the
   error says it may have finished and where to look. Failed responses whose body doesn't say
   why are put in words by `statusMessage` (`web/lib/format.ts`), and an unreachable server is
   "Couldn't reach the server" rather than "Failed to fetch".
-- **The total is the one place the prompt invests now:** defined as what was charged to the
-  payment, with the usual traps spelled out (a signed slip's handwritten tip, savings lines,
-  cash and change, split tender, holds, returns); the answer quotes where it read it; and if
-  the lines don't sum to it, the service tells the model so once, in the same conversation,
-  before reporting by how much it's off. A total typed by the person wins.
+- **The total is where the prompt invests most:** the whole receipt's, every payment together,
+  with the usual traps spelled out (a signed slip's handwritten tip, savings lines, cash and
+  change, holds, returns); the answer quotes where it read it; and if a receipt's lines don't
+  sum to it, the service tells the model so once, in the same conversation, before reporting
+  by how much it's off.
 - **It answers; it doesn't write books.** `app` puts the transaction together and stages it, as
   it stages imports, so staged transactions keep one writer and the AI service needs no write
   access to the ledger. Roles come from the ledger: read sees the settings, manage changes them,
@@ -1402,25 +1405,33 @@ date>` on each posting it covers. On the posting, not the transaction: a transfe
   apps). A key is a person's, put in books ("Shared connections").
 - **The paying account is matched, not guessed:** asset and liability accounts list their
   **payment cards** (brand optional, last four; on the `open`, so exports keep them; a card is
-  one account's), and the receipt's card names the account; else the page it was captured from;
-  else `Assets:Unknown`, a system account review asks to replace ("Paid from") before it can be
+  one account's), and the receipt's card names the account; else (a lone payment) the page it
+  was captured from; else `Assets:Unknown`, a system account review asks to replace ("Paid from") before it can be
   confirmed (a paying side on an expense account would be a transaction between two categories,
   which the bank's copy could never match). A divided account takes it in its main part.
-- **A capture always makes something:** if AI is off, down, or can't read it, the transaction
-  is made from what was typed (a zero total if nothing), with the receipt attached and
-  `receipt-note:` saying why (shown on its review card and its page). Staged unconfirmed with
+- **Without AI, a capture still makes something:** with the book's AI not set up, each file is
+  a transaction of its own (a zero total), attached, with `receipt-note:` saying why and what
+  the person said (shown on its review card and its page); so is a file the reader found no
+  receipt in. With AI, a failure stops the batch instead, kept to try again (the receipt
+  queue, below). Staged unconfirmed with
   `source: "receipt"`, it never confirms itself, and the matcher finds it when the bank's copy
   arrives.
 - **A receipt for a purchase already here is read into it, not made again** (Kael,
-  2026-10-24). The matcher looks at the paying account's transactions within its window (5
-  days either side of the receipt's date). The match must be clear: exactly the receipt's
+  2026-10-24). Each payment is matched on its own (2026-12-18: a bank's transaction is only
+  ever one payment of what may be a bigger transaction): the matcher looks at that payment's
+  account's transactions within its window (5 days either side of the receipt's date). The match must be clear: exactly the receipt's
   amount, a purchase or refund (no other asset or liability in it, nothing at a cost or price),
   no receipt read into it yet (`receipt-read:`, or made from one), and the one candidate or the
   closest in date. Otherwise it's a new transaction, as before. The bank's copy keeps its date,
   its payee (unless one was typed) and its paying posting, with that posting's part and
   reconciliation mark. Its other side becomes the receipt's splits when it's itemized or still
-  uncategorized; a categorized one keeps its category. Either way it goes back to review (`!`):
-  a confirmed transaction is unconfirmed, and its note says so.
+  uncategorized; a categorized one keeps its category (a lone payment, not itemized, nothing
+  said: it isn't asked about). Either way it goes back to review (`!`): a confirmed
+  transaction is unconfirmed, and its note says so. A split tender whose payments each have a
+  bank copy here is read into the first, and the others are merged into it as Merge does: each
+  keeps its own payment posting, and the rows that held them hold it. The other way round, a
+  bank row coming after the receipt matches it by its own account's part, so each card's row
+  finds the same transaction.
 - **Reading a receipt into a transaction** is the same with the transaction given (its page:
   **Read receipt** on a photo or PDF it holds, with the book's AI set up; or `POST
 …/transactions/{t}/receipt` with a new `file`). Its amount is the total ("the transaction's
@@ -1437,24 +1448,75 @@ date>` on each posting it covers. On the posting, not the transaction: a transfe
 - **A new receipt's card is a form: Cancel, Save, Confirm** (Kael, 2026-11-25). Confirming is
   still the primary action, but not every receipt is ready to confirm, so Save keeps it
   unconfirmed (it's in review later) and Cancel, in the card's left corner, deletes it and its
-  receipt after asking. The capture says it's new (`&new=1`) only when it made the transaction:
-  one read into the bank's copy keeps Skip, since cancelling would delete the bank's
-  transaction.
-- **Shared to the installed app, a photo is a receipt** (Kael, 2026-11-25: take it with the
-  phone's camera, then Share). The manifest's `share_target` posts the file to
-  `/ui/share-receipt`. The service worker answers that (`public/share-target.js`, loaded with
-  Workbox's `importScripts` ahead of its routes), keeps the file in a cache of its own, and opens
-  `/ui/receipt?shared=1`. That goes to Capture receipt in the book you'd start in (or the first
-  you can change), with the file in place and a Book choice, since a household's receipt could
-  go in either book. The file stays until its transaction is made, so changing books keeps it;
-  the next share replaces it. Done in the browser, not by the server: the post comes from the
-  operating system, and the person still chooses the book, the account and whether to itemize.
+  receipt after asking. It's a transaction made from a receipt (`source: receipt`), wherever
+  it's reviewed (since 2026-12-18; before, only the one capture opened): one read into the
+  bank's copy keeps Skip, since cancelling would delete the bank's transaction.
+- **Shared to the installed app, photos are receipts** (Kael, 2026-11-25: take it with the
+  phone's camera, then Share; several at once since 2026-12-18). The manifest's `share_target`
+  posts the files to `/ui/share-receipt`. The service worker answers that
+  (`public/share-target.js`, loaded with Workbox's `importScripts` ahead of its routes), keeps
+  them in a cache of their own, in order, and opens `/ui/receipt?shared=1`. That goes to
+  Capture receipt in the book you'd start in (or the first you can change), with the files in
+  its strip and a Book choice, since a household's receipt could go in either book. The files
+  stay until they're sent, so changing books keeps them; the next share replaces them. Done in
+  the browser, not by the server: the post comes from the operating system, and the person
+  still chooses the book and says what they like about them.
   A share that reaches the server (no service worker yet) opens Capture receipt, which says the
   file didn't arrive.
   - **Only on Android, and only installed from Chrome, Edge or Samsung Internet.** Those install
     a WebAPK, which is what registers the share target. Brave and Firefox only add a home-screen
     shortcut, and Safari has no share target, so iPhones can't. An installed app picks the
     manifest up when Chrome updates its WebAPK (within a day or so), or at once if reinstalled.
+- **Capture is a batch with a prompt, and it doesn't wait** (Kael, 2026-12-18). The camera stays
+  live; each shot (or file uploaded) joins a numbered strip, in order, so the prompt can say
+  "the 4th"; a tap shows one full size, × (top left) to go back, the red trash (top right) to
+  take it out. The form's inputs (Paid from, Itemize, total, date, payee, note) gave way to
+  one optional prompt for the whole batch, for the categorizer: what's typed is said the way a
+  person says it ("split between our Fidelity Visa and Jess's card; the cheese and wine were
+  hers"), not as fields. Itemizing is the book's setting. The page's account still goes along,
+  unseen, as a lone payment's account when its card names none. At most 10 files and 18 MB
+  kept a batch; each file is checked before the answer, so what can be fixed is said while the
+  person's there. Then it's 202 and back where they came from, with a toast saying the
+  receipts are being read and will be in Review.
+- **The receipt queue: kept until made, all or nothing, picking up where it stopped** (Kael,
+  2026-12-18: "I often snap a picture of the receipt then throw it away"). Every batch is kept
+  (`receipt_batch`, its files in `receipt_batch_file`) until its transactions are written and
+  attached, then it goes; nobody sees the queue otherwise (`server/receipt-queue.ts`). Its
+  files are read in order, each answer kept as it comes; only once every file is read (a batch
+  may be related photos) is anything categorized, and everything is written in one change, then
+  each transaction's files attached, each counted. A failure anywhere (a file the AI couldn't
+  read, categorizing that failed, the ledger) stops the batch; it's tried again once at once,
+  from where it stopped, then waits, `failed`, in its sender's bell (`receipt-failed`, not
+  dismissable) with **Try again** (from where it stopped: a 10-file batch that failed on the 6th
+  reads from the 6th) and **Discard** (asked first; its files go). A batch a restart cut off
+  carries on when the app starts. Without `Prefer: respond-async` the request waits for the
+  batch (Lu, scripts), and a failure is 502 with the batch's ID.
+- **The reader finds every receipt, a file at a time in one conversation** (2026-12-18): one
+  photo may hold several (each reported on its own), and one receipt may carry on from an
+  earlier file (a long receipt, an invoice's second page): each file is read in the
+  conversation of the ones before it and what each said, so it can add to a receipt already
+  reported (`continues`, by its number), giving the whole receipt as now known. The
+  conversation so far is cached, so each step reads it from there. A file with none in it has
+  none. Each receipt is its own transaction, with the files it's in attached (a photo of three
+  receipts is attached to all three); everything is categorized in one request.
+- **Split tender is the payments; the categorizer does the rest** (Kael, 2026-12-18: the reader
+  "should be prepared to say the payment comes from two different sources"; before, the total
+  was "the amount charged to one card"). The reader reports every payment with its amount; the
+  draft has a posting for each, on the account holding its card, else `Assets:Unknown` (chosen
+  in review), each with its card as its memo, and the categorizer sees them all. Nothing here
+  works out what a split meant: a partner's card stays on `Assets:Unknown` unless the person
+  says otherwise, and what they say ("the cheese and wine were on her card, ignore that part")
+  is the categorizer's to act on. Payments that don't each say how much are one posting of the
+  whole, and the note says so.
+- **What the person said beats history, and can remake a transaction** (2026-12-18): each
+  transaction carries the prompt (`instructions`) and which of the batch it is (`from`:
+  "receipt 2 of 3, from file 4 of 5"), the model is told to follow it over history and the
+  reference, and with a prompt the AI goes first in the chain, so a rule or a payee's history
+  can't settle a split before it's heard. When what was said changes what the transaction is
+  (part left out, a payment someone else's, one receipt made two), it answers with the
+  transactions to make instead (`transactions`: every posting, balancing), checked like any
+  proposal (open accounts, the transaction's currency, only with instructions) and winning over
+  any placing of its splits.
 
 ### Shops: reading Amazon (the Amazon orders spike, 2026-11-06)
 
@@ -1508,6 +1570,15 @@ date>` on each posting it covers. On the posting, not the transaction: a transfe
   always kept. A sync reads every charge (the Transactions page is cheap), keeps the book's,
   reads only their orders, and forgets what's no longer the book's, so another card's orders
   aren't kept where the book's members could see them.
+- **A new card is said, not guessed at** (Kael, 2026-12-18): with some cards included, a card
+  Amazon shows that's neither included nor excluded (a replacement card, say) has its charges
+  left out, which only the sync's status said in passing ("3 on other cards left out"). The bell
+  says it now (`shop-card`), until the card's included or excluded; the Amazon page marks it
+  "left out". It's worked out from the connection each time (its cards, each with when a sync
+  first saw it, and its lists), like Amazon wanting a person to log in, so it needs no state of
+  its own. Not the card's account chosen by itself from the bank's charges (Kael: "that seems
+  like a lot"): including it, and adding it to the card account it's paid from, are the
+  person's.
 - **A charge Amazon dates anew is the same charge** (2026-11-21): Amazon has no ID for a
   charge, so its ID is its date, amount, card and order; and a charge read the day Amazon makes
   it is dated a day later from the next sync on (four of Kael's in two weeks). Each read as a new

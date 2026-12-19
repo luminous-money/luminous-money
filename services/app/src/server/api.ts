@@ -27,11 +27,18 @@ import {
 import { finish, ReconcileProblem, reconcileView, saveDraft } from "./reconcile.js";
 import type { AiPort } from "./ai.js";
 import { normalized, UPLOAD_LIMIT } from "./images.js";
-import { captureReceipt, readReceipt, ReceiptProblem, type ReceiptStep } from "./receipts.js";
+import {
+  readReceipt,
+  ReceiptFailed,
+  receiptFiles,
+  ReceiptProblem,
+  type ReceiptStep,
+} from "./receipts.js";
+import { ReceiptQueue } from "./receipt-queue.js";
 import { Jobs, wantsAsync, type Failure } from "./jobs.js";
 import type { System } from "./system.js";
 import { pairAfterImport, pairedTransfers, rejectTransfer, TransferProblem } from "./transfers.js";
-import { bankNotifications, notifications } from "./notifications.js";
+import { bankNotifications, notifications, receiptNotifications } from "./notifications.js";
 import { UPCOMING_DAYS, type ScheduleIn, type SchedulePatch } from "../shared/schedule.js";
 import { StaleVersion } from "./db.js";
 import {
@@ -451,10 +458,12 @@ export function createApi({
   const failureOf = (error: unknown): Failure =>
     error instanceof ReceiptProblem || error instanceof LedgerError || error instanceof LoanProblem
       ? { status: error.status, detail: error.message }
-      : {
-          status: 500,
-          detail: `something went wrong on the server while reading it (${(error as Error).message})`,
-        };
+      : error instanceof ReceiptFailed
+        ? { status: 502, detail: error.message }
+        : {
+            status: 500,
+            detail: `something went wrong on the server while reading it (${(error as Error).message})`,
+          };
   /** Answer with what `work` makes (201 or 200), or start it as a job and answer 202. */
   const readNowOrLater = async (
     c: Context<Env>,
@@ -492,47 +501,107 @@ export function createApi({
     return c.json(job);
   });
 
-  /** Capture a receipt (M16): multipart, with `file` and the hints (`account`, `itemize`
-   * yes/no, `total` as stored, `date`, `payee`, `note`). Read by the ai service if the book has
-   * it set up, staged unconfirmed with the receipt attached; made from the hints otherwise. */
+  // The receipt queue (receipt-queue.ts): every batch sent is kept until it's made, and a batch
+  // a restart cut off carries on.
+  const receiptQueue = new ReceiptQueue({
+    db,
+    readingFor: (user, book) => ({
+      ledger: ledgerFor(user),
+      ai: aiFor?.(user),
+      db,
+      categorizers,
+      reference: referenceFor(book),
+      book,
+      today: bookToday(db, book),
+    }),
+    onDone: (batch, made) =>
+      lu?.happened(
+        batch.book_id,
+        "receipt",
+        made.transactions.map((t) => t.transaction_id)
+      ),
+    describe: (error) => failureOf(error).detail,
+  });
+  receiptQueue.resume();
+
+  /** A batch's outcome as an answer: what it made, or why it stopped (it waits in its sender's
+   * bell to be tried again). */
+  const batchAnswer = async (c: Context<Env>, done: Promise<unknown>, id: string) => {
+    try {
+      return c.json(await done, 201);
+    } catch (error) {
+      if (error instanceof ReceiptFailed)
+        return c.json({ detail: error.message, batch: id, code: "receipt-failed" }, 502);
+      if (error instanceof ReceiptProblem) return c.json(errorBody(error), error.status);
+      return c.json(...ledgerStatus(error));
+    }
+  };
+
+  /** Capture receipts (M16; a batch, 2026-12-18): multipart, with `file` once for each file, in
+   * the order the person added them, `prompt` (what they said about the batch, for the
+   * categorizer) and `account` (the page's, where it was captured). The files are checked first
+   * (a problem is said at once); then the batch is queued (receipt-queue.ts) and read, a file at
+   * a time, by the ai service if the book has it set up, each receipt staged unconfirmed with its
+   * files attached; or each file made as it is otherwise. In the background (`Prefer:
+   * respond-async`), 202 at once; otherwise it waits for what was made. A batch that fails waits
+   * in its sender's bell to be tried again. */
   api.post("/books/:book/receipts", async (c) => {
     const { book } = c.req.param();
-    const form = await c.req.parseBody();
-    const file = form["file"];
-    if (!(file instanceof File)) return c.json({ detail: "send the receipt as `file`" }, 422);
+    const form = await c.req.parseBody({ all: true });
+    const sent = [form["file"]].flat().filter((f): f is File => f instanceof File);
+    if (!sent.length) return c.json({ detail: "send each receipt as `file`" }, 422);
     const text = (key: string) => {
-      const value = form[key];
+      const value = [form[key]].flat()[0];
       return typeof value === "string" && value.trim() ? value.trim() : null;
     };
-    const total = text("total");
-    if (total && !/^-?\d+(\.\d+)?$/.test(total))
-      return c.json({ detail: "the total is a number, like -12.34" }, 422);
-    const user = c.get("user");
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    return readNowOrLater(c, book, 201, (onStep) =>
-      captureReceipt({
-        ledger: ledgerFor(user),
-        ai: aiFor?.(user),
-        db,
-        categorizers,
-        reference: referenceFor(book),
-        book,
-        file: { name: file.name, type: file.type, bytes },
-        hints: {
-          account: text("account"),
-          total,
-          date: text("date"),
-          payee: text("payee"),
-          note: text("note"),
-          itemize: text("itemize") === null ? null : text("itemize") === "yes",
-        },
-        today: bookToday(db, book),
-        onStep,
-      }).then((made) => {
-        lu?.happened(book, "receipt", [made.transaction_id]);
-        return made;
-      })
+    let files;
+    try {
+      files = await receiptFiles(
+        await Promise.all(
+          sent.map(async (f) => ({
+            name: f.name,
+            type: f.type,
+            bytes: new Uint8Array(await f.arrayBuffer()),
+          }))
+        )
+      );
+    } catch (error) {
+      if (error instanceof ReceiptProblem) return c.json(errorBody(error), error.status);
+      throw error;
+    }
+    const { id, done } = receiptQueue.add(
+      book,
+      c.get("user"),
+      files,
+      text("prompt"),
+      text("account")
     );
+    if (wantsAsync(c.req.header("prefer"))) {
+      done.catch(() => {}); // it waits in the bell
+      return c.json({ id, state: "queued" }, 202);
+    }
+    return batchAnswer(c, done, id);
+  });
+
+  /** Try a failed batch of the caller's again, from where it stopped (its notification's Try
+   * again): in the background (`Prefer: respond-async`), 202 at once; otherwise what it made. */
+  api.post("/books/:book/receipts/batches/:id/retry", async (c) => {
+    const { book, id } = c.req.param();
+    const done = receiptQueue.retry(id, book, c.get("user"));
+    if (!done) return c.json({ detail: "there's no failed batch of yours by that ID" }, 404);
+    if (wantsAsync(c.req.header("prefer"))) {
+      done.catch(() => {});
+      return c.json({ id, state: "queued" }, 202);
+    }
+    return batchAnswer(c, done, id);
+  });
+
+  /** Give up on a failed batch of the caller's: its files go, and nothing is made from them. */
+  api.delete("/books/:book/receipts/batches/:id", (c) => {
+    const { book, id } = c.req.param();
+    if (!receiptQueue.discard(id, book, c.get("user")))
+      return c.json({ detail: "there's no failed batch of yours by that ID" }, 404);
+    return c.body(null, 204);
   });
 
   // Reports (M12): datasets from the ledger's postings, ready to draw. `on` is the caller's
@@ -1083,6 +1152,7 @@ export function createApi({
       ...(await notifications(ledgerFor(user), book)),
       ...(shopsFor ? await shopNotifications(shopsFor(user), book) : []),
       ...(simplefin ? bankNotifications(simplefin.store, book, user) : []),
+      ...receiptNotifications(db.failedReceipts(book, user)),
     ];
     return queue.filter((n) => !dismissed.has(n.id)).sort((a, b) => a.added.localeCompare(b.added));
   };

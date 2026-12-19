@@ -1,10 +1,81 @@
 Where We Left Off
 ==================================================================================================
 
-_Updated 2026-12-17._ Keep this current: every finalized change set updates it (see
+_Updated 2026-12-18._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-17): a month chosen in cash flow; Leave out as a dropdown; `v1.27.0`
+## Latest (2026-12-18): receipt capture as a batch with a prompt, through a queue
+
+Kael's asks for capture, then their corrections to the first build ("we're doing too much with
+the reader"); built on top of the new-card change below, both released together as `v1.28.0`.
+
+- **It doesn't wait** (design.md, "Capture is a batch with a prompt, and it doesn't wait"):
+  Send goes back where capture was opened from, with a toast ("Receipt received… it'll be in
+  Review when it's ready").
+- **A batch, one prompt:** the camera stays live, each photo or upload (up to 10, 18 MB in all)
+  joins a numbered strip of thumbnails; a thumbnail opens full size (× top left back, red trash
+  top right removes it). The form's inputs (itemize, account, what you know) are gone: one
+  optional Prompt, for the **categorizer only** (`instructions`, with `from`: which receipt
+  and file each is), which then goes AI first, is told it beats history, and may **remake** a
+  transaction as told (`transactions` on its proposal: the chain checks and applies them). The
+  share target takes several files too. Itemizing is the book's setting.
+- **The reader** (design.md, "The reader finds every receipt, a file at a time in one
+  conversation"): no prompt, no accounts; `extract` is one file a step, in the conversation of
+  the earlier files and what each said (cached), answering the receipts the file begins or
+  carries on (`continues`), so several in a photo and one across photos (an invoice's pages)
+  both work. Its one other change: a list of payments with amounts, since the old reader
+  reported one card for a split tender.
+- **Split tender** (design.md, "Split tender is the payments; the categorizer does the rest"):
+  a posting per payment, on its card's account or `Assets:Unknown`, memo the card. No logic
+  for what a split means; with a prompt, the categorizer decides. **Each payment is matched to
+  its own bank copy**: the first is read into, the others merged into it (rows relinked,
+  `relink` from merge.ts); bank rows arriving later match by their account's part (tested).
+- **The receipt queue** (design.md, "The receipt queue"; `server/receipt-queue.ts`, migration
+  30's `receipt_batch` and `receipt_batch_file`): every batch kept until made; files read in
+  order, each answer kept; nothing written until all are read; one change, then attachments
+  counted; a failure retried once at once, then `failed` in the sender's bell with Try again
+  (from where it stopped) and Discard. Restarts resume queued batches. The capture route waits
+  without `Prefer: respond-async` (Lu), 502 with the batch's ID on failure; `POST
+  …/receipts/batches/:id/retry`, `DELETE …/receipts/batches/:id`.
+- The fake provider reads by file name ("two", "split", "continued", "blank", "fails-N",
+  "fails"), and remakes a transaction told "only". Lu's `write_capture_receipt` takes `files`
+  and `prompt`. A zero amount reads "Paid from".
+- **Tests:** ai `api.test.ts` (steps, the conversation, checking, remade transactions); app
+  `receipts.test.ts` (through the queue: a file at a time, failure and resume, categorizing
+  failure, restart and discard, split tender drafts, remade by the AI, each payment's bank
+  copy, a later bank row), `notifications.test.ts`; e2e m16 (the queue's failure, retry and
+  discard; a batch carried across files; remade); browser m16 (several at once carried on and
+  remade; a failed batch tried again and discarded), `share.spec.ts`. `pnpm test` passed; `pnpm e2e`: API and the command passed, browser 175 of
+  177: the known "going to a date", and brokerage's link preview (a timeout; then brokerage,
+  m16 and m17 passed 3 of 3 alone, where m17's tag filter had failed once the run before).
+
+**Next:** Kael tries capture on the live books once Emmer has `v1.28.0` (a split receipt with a
+prompt; a multi-page invoice). Then, as before, Special Home Maintenance and Repair.
+
+## Before that (2026-12-18): a new Amazon card said in the bell
+
+Two Amazon charges in the shared book had no order: Amazon was charging a card's replacement,
+which the book's Amazon connection neither included nor excluded, so a sync left its charges
+out, said only in passing in the status ("3 on other cards left out"). Fixed on the live book:
+the new card included in the connection and added to its card account's cards; a sync and a
+reread itemized both (they wait in review).
+
+- **A new card is said in the bell** (design.md, "A new card is said, not guessed at"): with
+  some cards included, each card Amazon shows that's on neither list is a `shop-card`
+  notification (not dismissable; it goes once the card is included or excluded), linking to the
+  Amazon page, which marks such a card "left out". Worked out from the connection on each read,
+  like `shop-login` (`shopNotifications` in `services/app/src/server/shops.ts`); shops' card
+  list now says when a sync first saw each card (`first_seen`), the notification's place in the
+  queue. Not the card's account guessed from the bank's charges (Kael: too much).
+- **Tests:** shops `test_charges.py` (`first_seen`); app `orders.test.ts` (which cards, alongside
+  the login one); browser `amazon-cards.spec.ts` (the bell to the Amazon page's mark, served
+  since the stack runs no shops; 3 of 3 alone). `pnpm test` passed; `pnpm e2e`: API and the
+  command passed, browser 173 of 175: the known "going to a date", and this new test's first
+  version (the page needed shops' health served too; fixed, then passing).
+
+Released with the capture change above, in `v1.28.0`.
+
+## Before that (2026-12-17): a month chosen in cash flow; Leave out as a dropdown; `v1.27.0`
 
 Kael's two asks, in the same vein as the breakdown's leaving out:
 

@@ -126,6 +126,25 @@ export async function stageMany(book: string, count: number): Promise<Record<str
   return Object.fromEntries(data!.map((t, i) => [body[i]!.payee!, t.id]));
 }
 
+/** The transactions receipts were read into, once there are `count` (capture reads them in the
+ * background, after going back): newest first. */
+export async function readFromReceipts(book: string, count: number): Promise<Transaction[]> {
+  let made: Transaction[] = [];
+  await expect
+    .poll(
+      async () => {
+        const { data } = await current.ledger.GET("/api/ledger/v1/books/{book_id}/transactions", {
+          params: { path: { book_id: book } },
+        });
+        made = (data ?? []).filter((t) => t.meta?.["receipt-read"]);
+        return made.length;
+      },
+      { timeout: 20_000 }
+    )
+    .toBe(count);
+  return made;
+}
+
 export async function stored(book: string, id: string): Promise<Transaction> {
   const { data } = await current.ledger.GET(
     "/api/ledger/v1/books/{book_id}/transactions/{directive_id}",

@@ -1538,23 +1538,38 @@ export const useSetAiKey = (book: string) =>
   );
 export const useClearAiKey = (book: string) => useAiChange(book, () => aiApi.clearKey(book));
 
-export function useCaptureReceipt(book: string) {
+/** Send a batch of receipts: it's read in the background, landing in review. */
+export function useSendReceipts(book: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({
-      file,
-      filename,
-      hints,
-      onStep,
+      files,
+      prompt,
+      account,
     }: {
-      file: Blob;
-      filename: string;
-      hints: Record<string, string | null | undefined>;
-      /** Told where reading it is, as it goes. */
-      onStep?: (step: ReceiptStep) => void;
-    }) => receipts.capture(book, file, filename, hints, onStep),
+      files: { blob: Blob; name: string }[];
+      prompt: string | null;
+      account: string | null;
+    }) => receipts.send(book, files, prompt, account),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.book(book) }),
   });
+}
+
+/** A failed batch of receipts (its notification): tried again from where it stopped, or
+ * discarded. Either way it leaves the bell. */
+export function useFailedBatch(book: string) {
+  const client = useQueryClient();
+  const done = () => client.invalidateQueries({ queryKey: keys.book(book) });
+  return {
+    retry: useMutation({
+      mutationFn: (batch: string) => receipts.retry(book, batch),
+      onSuccess: done,
+    }),
+    discard: useMutation({
+      mutationFn: (batch: string) => receipts.discard(book, batch),
+      onSuccess: done,
+    }),
+  };
 }
 
 export function useAttachments(book: string, transaction: string, enabled = true) {

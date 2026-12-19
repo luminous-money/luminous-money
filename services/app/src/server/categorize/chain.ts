@@ -16,6 +16,11 @@
  * proposal's tags go on its splits, whether or not its account won, a whole transaction's on every
  * split being placed. A tag that isn't already normal (`isTag`) is dropped.
  *
+ * **What the person said can remake a transaction** (a receipt's prompt, 2026-12-18): a proposal
+ * for a transaction with instructions may carry the transactions to make instead (part of it
+ * left out, a payment that was someone else's, one receipt made two). It settles the whole
+ * transaction, and the most confident one wins over any placing of its splits.
+ *
  * Proposals are checked before they count: accounts must be open leaves (or ones the proposal
  * would open, well named), a split proposal's indexes the transaction's open splits, and a
  * split's amounts must balance the transaction. A categorizer that fails or times out is
@@ -57,6 +62,23 @@ export function invalid(p: InternalProposal, request: Request): string | null {
     if (parents.some((above) => leaves.has(above))) return `${name} would be under a leaf`;
   }
   const usable = (account: string) => leaves.has(account) || !!p.opens?.includes(account);
+  if (p.transactions?.length) {
+    if (!t.instructions) return "only what the person said can remake a transaction";
+    const any = new Set(
+      request.context.accounts.filter((a) => a.kind === "leaf" && !a.close).map((a) => a.name)
+    );
+    for (const x of t.known ?? []) any.add(x.account);
+    for (const r of p.transactions) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return "a remade transaction needs a date";
+      if (r.postings.length < 2) return "a remade transaction needs two postings or more";
+      const bad = r.postings.find((x) => !any.has(x.account) && !p.opens?.includes(x.account));
+      if (bad) return `${bad.account} isn't an open leaf account`;
+      if (r.postings.some((x) => x.amount.currency !== t.amount.currency))
+        return "a remade transaction is in the transaction's currency";
+      if (!isZero(r.postings.reduce((sum, x) => add(sum, x.amount.number), "0")))
+        return "a remade transaction doesn't balance";
+    }
+  }
   if (p.splits) {
     const open = new Set(t.splits.map((s) => s.index));
     const seen = new Set<number>();
@@ -111,7 +133,7 @@ function tagsOf(t: Incoming, proposals: Chosen[]): TagSource[] {
 
 /** Whether a transaction's postings proposal settles it: only with one split to place. */
 const settles = (t: Incoming, p: InternalProposal) =>
-  !!p.postings && p.confidence >= SETTLE && t.splits.length <= 1;
+  !!p.transactions?.length || (!!p.postings && p.confidence >= SETTLE && t.splits.length <= 1);
 
 export async function categorize(
   categorizers: Categorizer[],
@@ -164,9 +186,11 @@ export async function categorize(
         if (best) splits.set(s.index, best);
       }
       const tags = tagsOf(t, mine);
+      const remade = most(mine.filter((p) => p.transactions?.length));
       return [
         t.id,
         {
+          ...(remade ? { remade } : {}),
           category: most(mine.filter((p) => p.postings)),
           ...(splits.size ? { splits } : {}),
           payee: most(mine.filter((p) => p.payee)),

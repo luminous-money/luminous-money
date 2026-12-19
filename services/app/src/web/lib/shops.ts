@@ -57,6 +57,8 @@ export type AmazonCard = {
   /** In the last sync's window. */
   charges: number;
   last_seen: string | null;
+  /** When a sync first saw it. */
+  first_seen: string | null;
 };
 
 export type AmazonPatch = {

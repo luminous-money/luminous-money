@@ -521,7 +521,7 @@ function Form({ book, settings, manage }: { book: string; settings: Settings; ma
             disabled={!manage || patch.isPending}
             onChange={(e) => change({ itemize: e.target.checked })}
           />
-          Itemize receipts by default
+          Itemize receipts: a split for each line
         </label>
         <label className="check">
           <input

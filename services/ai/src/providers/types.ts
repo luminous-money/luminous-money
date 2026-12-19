@@ -15,6 +15,7 @@ import {
   type ExtractIn,
   type LoanTableFacts,
   type LoanTableIn,
+  type ExtractStep,
   type ProviderName,
   type ReceiptFacts,
 } from "@luminous-money/ai-api";
@@ -38,7 +39,8 @@ export type ChatAnswer = { content: unknown[]; stop_reason: string | null; model
 
 export interface Provider {
   name: ProviderName;
-  extract(input: ExtractIn, credential: string | null, meter?: Meter): Promise<ReceiptFacts>;
+  /** What the batch's last file adds: the receipts it begins or carries on. */
+  extract(input: ExtractIn, credential: string | null, meter?: Meter): Promise<ExtractStep>;
   categorize(
     input: CategorizeInput,
     credential: string | null,
@@ -64,40 +66,77 @@ const DECIMAL = /^-?\d+(\.\d+)?$/;
 const decimal = z.string().regex(DECIMAL);
 const nullable = <T extends z.ZodTypeAny>(t: T) => t.nullable().catch(null);
 
-/** What a receipt's facts must look like. Bad parts become null (or are dropped) rather than
+const PaymentSchema = z.object({
+  method: nullable(z.enum(["card", "cash", "other"])),
+  brand: nullable(z.enum(CARD_BRANDS)),
+  last_four: nullable(z.string().regex(/^\d{4}$/)),
+  amount: nullable(decimal),
+});
+
+const LineSchema = z.object({
+  text: z.string(),
+  description: nullable(z.string()),
+  amount: decimal,
+});
+
+/** Keep what parses of an array, dropping the rest. */
+const each = <T extends z.ZodTypeAny>(item: T) =>
+  z
+    .array(z.unknown())
+    .catch([])
+    .transform((all) =>
+      all.flatMap((x) => {
+        const parsed = item.safeParse(x);
+        return parsed.success ? [parsed.data as z.infer<T>] : [];
+      })
+    );
+
+/** What one receipt's facts must look like. Bad parts become null (or are dropped) rather than
  * sinking the rest. */
 const FactsSchema = z.object({
+  continues: nullable(z.number().int().min(1)),
   payee: nullable(z.string()),
   date: nullable(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
   currency: nullable(z.string().regex(/^[A-Z]{3}$/)),
   total: nullable(decimal),
   total_evidence: nullable(z.string()),
   refund: z.boolean().catch(false),
-  payment: z
-    .object({
-      method: nullable(z.enum(["card", "cash", "other"])),
-      brand: nullable(z.enum(CARD_BRANDS)),
-      last_four: nullable(z.string().regex(/^\d{4}$/)),
-    })
-    .catch({ method: null, brand: null, last_four: null }),
-  lines: z
-    .array(z.unknown())
-    .catch([])
-    .transform((lines) =>
-      lines.flatMap((l) => {
-        const line = z
-          .object({ text: z.string(), description: nullable(z.string()), amount: decimal })
-          .safeParse(l);
-        return line.success ? [line.data] : [];
-      })
-    ),
+  payments: each(PaymentSchema),
+  lines: each(LineSchema),
   note: nullable(z.string()),
 });
 
-export function checkedFacts(answer: unknown): ReceiptFacts {
-  const parsed = FactsSchema.safeParse(answer);
-  if (!parsed.success) throw new ReadFailed("the answer wasn't a receipt's facts");
-  return { ...parsed.data, difference: gap(parsed.data) };
+/** What a file adds, checked: a receipt it carries on is one the batch has (`receipts`, how
+ * many it's reported so far); a receipt that doesn't parse is dropped. */
+export function checkedStep(answer: unknown, { receipts }: { receipts: number }): ExtractStep {
+  const parsed = z.object({ receipts: z.array(z.unknown()) }).safeParse(answer);
+  if (!parsed.success) throw new ReadFailed("the answer wasn't a list of receipts");
+  return {
+    receipts: parsed.data.receipts.flatMap((r) => {
+      const facts = FactsSchema.safeParse(r);
+      if (!facts.success) return [];
+      const f = facts.data;
+      return [
+        {
+          ...f,
+          continues: f.continues !== null && f.continues <= receipts ? f.continues : null,
+          difference: gap(f),
+        },
+      ];
+    }),
+  };
+}
+
+/** Each receipt a batch has reported, numbered from 1 in the order first reported: its payee,
+ * as each file's answer left it. */
+export function numbered(earlier: ExtractStep[]): (string | null)[] {
+  const receipts: (string | null)[] = [];
+  for (const step of earlier)
+    for (const r of step.receipts)
+      if (r.continues !== null && r.continues <= receipts.length)
+        receipts[r.continues - 1] = r.payee;
+      else receipts.push(r.payee);
+  return receipts;
 }
 
 const cents = (d: string) => {
@@ -122,6 +161,25 @@ export const sumOf = (facts: Pick<ReceiptFacts, "lines">) =>
 
 const tagList = z.array(z.string()).catch([]);
 
+/** A transaction made instead, following what the person said: kept only if it balances. */
+const RewriteSchema = z
+  .object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    payee: nullable(z.string()),
+    narration: nullable(z.string()),
+    postings: z
+      .array(
+        z.object({
+          account: z.string().min(1),
+          amount: decimal,
+          memo: nullable(z.string()),
+          tags: tagList,
+        })
+      )
+      .min(2),
+  })
+  .refine((t) => t.postings.reduce((n, p) => n + cents(p.amount), 0) === 0);
+
 const ProposalsSchema = z.object({
   proposals: z
     .array(z.unknown())
@@ -138,6 +196,7 @@ const ProposalsSchema = z.object({
             tags: tagList,
             confidence: z.number().min(0).max(1).catch(0.5),
             reason: z.string().catch(""),
+            transactions: each(RewriteSchema),
           })
           .safeParse(p);
         return proposal.success ? [proposal.data] : [];
@@ -162,6 +221,10 @@ export function offeredTags(out: CategorizeOut, offered: ReadonlySet<string>): C
       ...p,
       splits: p.splits.map((s) => ({ ...s, tags: only(s.tags) })),
       tags: only(p.tags),
+      transactions: (p.transactions ?? []).map((t) => ({
+        ...t,
+        postings: t.postings.map((x) => ({ ...x, tags: only(x.tags) })),
+      })),
     })),
   };
 }
@@ -175,36 +238,52 @@ const text = (description?: string) => ({
   ...(description ? { description } : {}),
 });
 
-/** The facts' JSON Schema, for providers that constrain their output to one. */
-export const FACTS_JSON_SCHEMA = {
+/** A receipt's JSON Schema, as a file shows it, for providers that constrain their output to
+ * one. */
+const RECEIPT_JSON_SCHEMA = {
   type: "object",
   additionalProperties: false,
   required: [
+    "continues",
     "payee",
     "date",
     "currency",
     "total",
     "total_evidence",
     "refund",
-    "payment",
+    "payments",
     "lines",
     "note",
   ],
   properties: {
+    continues: {
+      anyOf: [{ type: "integer" }, { type: "null" }],
+      description:
+        "The number of the earlier receipt this file carries on (a long receipt's next part); null for a receipt it begins.",
+    },
     payee: text("The business, as a person would name it."),
     date: text("The purchase date, YYYY-MM-DD."),
     currency: text("A three-letter code, only if it isn't the book's."),
-    total: text("What was charged to the payment (or refunded), as printed: a positive decimal."),
+    total: text(
+      "The whole receipt's total, every payment together (or what was refunded): a positive decimal."
+    ),
     total_evidence: text("The receipt's own words where the total was read, as printed."),
     refund: { type: "boolean" },
-    payment: {
-      type: "object",
-      additionalProperties: false,
-      required: ["method", "brand", "last_four"],
-      properties: {
-        method: { anyOf: [{ type: "string", enum: ["card", "cash", "other"] }, { type: "null" }] },
-        brand: { anyOf: [{ type: "string", enum: [...CARD_BRANDS] }, { type: "null" }] },
-        last_four: text("The card's last four digits."),
+    payments: {
+      type: "array",
+      description: "Every payment, as printed: one, or several for a split tender.",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["method", "brand", "last_four", "amount"],
+        properties: {
+          method: {
+            anyOf: [{ type: "string", enum: ["card", "cash", "other"] }, { type: "null" }],
+          },
+          brand: { anyOf: [{ type: "string", enum: [...CARD_BRANDS] }, { type: "null" }] },
+          last_four: text("The card's last four digits."),
+          amount: text("What this payment paid, as printed: a positive decimal."),
+        },
       },
     },
     lines: {
@@ -227,6 +306,14 @@ export const FACTS_JSON_SCHEMA = {
   },
 } as const;
 
+/** A file's answer: the receipts it begins or carries on. */
+export const RECEIPTS_JSON_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["receipts"],
+  properties: { receipts: { type: "array", items: RECEIPT_JSON_SCHEMA } },
+} as const;
+
 /** The proposals' JSON Schema. */
 export const PROPOSALS_JSON_SCHEMA = {
   type: "object",
@@ -238,7 +325,7 @@ export const PROPOSALS_JSON_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "splits", "fallback", "tags", "confidence", "reason"],
+        required: ["id", "splits", "fallback", "tags", "confidence", "reason", "transactions"],
         properties: {
           id: { type: "string" },
           splits: {
@@ -262,6 +349,39 @@ export const PROPOSALS_JSON_SCHEMA = {
           },
           confidence: { type: "number", description: "0 to 1." },
           reason: { type: "string" },
+          transactions: {
+            type: "array",
+            description:
+              "Only when the transaction's instructions change what it is: the transactions to make instead. Usually empty.",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["date", "payee", "narration", "postings"],
+              properties: {
+                date: { type: "string", description: "YYYY-MM-DD." },
+                payee: text(),
+                narration: text(),
+                postings: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    additionalProperties: false,
+                    required: ["account", "amount", "memo", "tags"],
+                    properties: {
+                      account: { type: "string" },
+                      amount: {
+                        type: "string",
+                        description:
+                          "As it moves the account: money spent is positive on its expense and negative on what paid. They sum to zero.",
+                      },
+                      memo: text("The receipt's line, or the card, it stands for."),
+                      tags: { type: "array", items: { type: "string" } },
+                    },
+                  },
+                },
+              },
+            },
+          },
         },
       },
     },

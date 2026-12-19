@@ -185,3 +185,22 @@ export function bankNotifications(
   }
   return found;
 }
+
+/** A batch of receipts that failed (receipt-queue.ts: it stopped twice): its sender's, until
+ * they try it again or discard it. Its files are kept, so nothing has to be sent again. */
+export function receiptNotifications(
+  failed: { id: string; files: number; detail: string; updated_at: string }[]
+): Notification[] {
+  return failed.map((f) => {
+    const them = f.files === 1 ? "it" : "them";
+    return {
+      id: `receipt-failed:${f.id}`,
+      kind: "receipt-failed" as const,
+      added: f.updated_at,
+      dismissable: false,
+      title: f.files === 1 ? "A receipt couldn't be made" : `${f.files} receipts couldn't be made`,
+      detail: `Nothing was made from ${them} yet: ${f.detail}. ${f.files === 1 ? "It's" : "They're"} kept: try again (it carries on from where it stopped), or discard ${them}.`,
+      receipt_batch: f.id,
+    };
+  });
+}

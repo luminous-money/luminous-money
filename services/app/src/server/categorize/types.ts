@@ -28,8 +28,15 @@ export type OpenSplit = {
   description?: string | null;
 };
 
-/** A transaction to categorize: the external API's, and its splits still to place. */
-export type Incoming = IncomingTransaction & { splits: OpenSplit[] };
+/** A transaction to categorize: the external API's, and its splits still to place. From a
+ * receipt: every payment (`known`, its card in `memo`; `account` and `amount` are the first's),
+ * what the person said when they captured it, and which of the batch it is (`from`). */
+export type Incoming = IncomingTransaction & {
+  splits: OpenSplit[];
+  known?: { account: string; amount: Money; memo: string | null }[];
+  instructions?: string | null;
+  from?: string | null;
+};
 
 /** The history, with what each split was (its `memo:`), for item history, and its tags. */
 export type History = (Omit<HistoryTransaction, "postings"> & {
@@ -63,6 +70,17 @@ export type InternalProposal = Proposal & {
   opens?: string[];
   /** The fund it's taken from or put toward, all of it (Funds A): a user's own rule. */
   fund?: string;
+  /** The transactions to make instead, following what the person said (the AI, only for a
+   * transaction with instructions): each balancing, every posting placed. */
+  transactions?: Remade[];
+};
+
+/** A transaction remade by a categorizer, as the person said. */
+export type Remade = {
+  date: string;
+  payee: string | null;
+  narration: string | null;
+  postings: { account: string; amount: Money; memo: string | null; tags?: string[] }[];
 };
 
 export interface Categorizer {
@@ -81,6 +99,8 @@ export type Chosen = InternalProposal & { categorizer: string };
  * different categorizer; and the tags every proposal put on its splits, each with the first
  * categorizer to propose it (tags don't compete: decision 3 of Tags, more, as Kael settled it). */
 export type Decision = {
+  /** The transactions to make instead (a categorizer that remade it, as the person said). */
+  remade?: Chosen;
   category?: Chosen;
   splits?: Map<number, Chosen>;
   payee?: Chosen;

@@ -5,7 +5,8 @@
  * confirmed ones from the same payees, the most recent first; and, with `imported` (a book
  * whose migration turned the reference on), the reference's entries for payees like the
  * batch's, worked out from the imported history and the book's own (migrate/reference.ts).
- * Receipts and Suggest categories call it; imports and bank feeds don't (yet).
+ * Receipts and Suggest categories call it; imports and bank feeds don't (yet). Told what the
+ * person said (a receipt's prompt), it may remake a transaction: its answer's `transactions`.
  *
  * **Tags** (HSA tracking; Tags, more): it's offered the book's tags (its context's) and
  * `hsa-fsa-eligible`, which every book is, and its history carries each split's tags. Only tags
@@ -104,12 +105,18 @@ export function aiCategorizer(
         date: t.date,
         payee: t.payee,
         narration: t.description || null,
-        known: [{ account: t.account, amount: t.amount.number }],
+        known: (t.known ?? [{ account: t.account, amount: t.amount, memo: null }]).map((k) => ({
+          account: k.account,
+          amount: k.amount.number,
+          ...(k.memo ? { memo: k.memo } : {}),
+        })),
         splits: t.splits.map((s) => ({
           index: s.index,
           amount: s.amount.number,
           memo: [s.memo, s.description].filter(Boolean).join(": ") || null,
         })),
+        ...(t.instructions ? { instructions: t.instructions } : {}),
+        ...(t.from ? { from: t.from } : {}),
       })),
       accounts: request.context.accounts
         .filter((a) => a.kind === "leaf" && !a.close && a.name !== UNKNOWN)
@@ -159,13 +166,29 @@ export function aiCategorizer(
             .filter((s) => allowed(s.account))
             .map(({ tags, ...s }) => ({ ...s, ...only(tags) }));
           const fallback = p.fallback && allowed(p.fallback) ? p.fallback : null;
-          const used = [...splits.map((s) => s.account), ...(fallback ? [fallback] : [])];
+          const asked = request.transactions.find((t) => t.id === p.id);
+          const remade = (p.transactions ?? [])
+            .filter((r) => r.postings.every((x) => allowed(x.account)))
+            .map((r) => ({
+              ...r,
+              postings: r.postings.map(({ tags, amount, ...x }) => ({
+                ...x,
+                amount: { number: amount, currency: asked?.amount.currency ?? currency },
+                ...only(tags),
+              })),
+            }));
+          const used = [
+            ...splits.map((s) => s.account),
+            ...(fallback ? [fallback] : []),
+            ...remade.flatMap((r) => r.postings.map((x) => x.account)),
+          ];
           const opening = [...proposed].filter((name) => opens && used.includes(name));
           proposals.push({
             id: p.id,
             ...(splits.length ? { splits } : {}),
             ...(fallback ? { postings: [{ account: fallback }] } : {}),
             ...(opening.length ? { opens: opening } : {}),
+            ...(remade.length ? { transactions: remade } : {}),
             ...only(p.tags),
             confidence: p.confidence,
             reason: p.reason,

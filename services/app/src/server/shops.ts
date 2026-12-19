@@ -1,6 +1,6 @@
 /**
  * The shops service (Amazon orders), as the user: its connection's state, to say in Notifications
- * when Amazon wants a person, and its sync, for the morning's (orders/sync.ts); and an order's
+ * when Amazon wants a person or shows a card the book hasn't chosen about, and its sync, for the morning's (orders/sync.ts); and an order's
  * invoice, to attach (HSA tracking). `shops` hands the charges it reads back through
  * `POST /books/:book/orders` (orders/routes.ts).
  */
@@ -14,6 +14,16 @@ export type ShopConnection = {
   status_detail: string | null;
   last_sync_at: string | null;
   updated_at: string | null;
+  /** Last fours: only charges on these (every card's, if none is), never on those excluded. */
+  include_cards: string[];
+  exclude_cards: string[];
+  /** The cards syncs have seen on Amazon, each with when one first did. */
+  cards: {
+    last4: string;
+    label: string | null;
+    last_seen: string | null;
+    first_seen: string | null;
+  }[];
 };
 
 export interface ShopsPort {
@@ -74,11 +84,39 @@ export function httpShops(baseUrl: string, userId: string): ShopsPort {
   };
 }
 
-/** Amazon wanting a person to log in again (a new code, a captcha, a changed password), as the
- * bell says it: it goes once a sync gets in. */
+/** Amazon wanting a person to log in again (a new code, a captcha, a changed password), which
+ * goes once a sync gets in; and each card Amazon shows that's neither included nor excluded while
+ * some are included (a replacement card, say), whose charges are being left out unseen: it goes
+ * once the card is chosen about on the Amazon page (2026-12-18). */
 export async function shopNotifications(shops: ShopsPort, book: string): Promise<Notification[]> {
   const c = await shops.amazon(book);
-  if (c?.status !== "login") return [];
+  if (!c) return [];
+  return [...loginNotification(c, book), ...newCards(c, book)];
+}
+
+function newCards(c: ShopConnection, book: string): Notification[] {
+  const include = c.include_cards ?? [];
+  const chosen = new Set([...include, ...(c.exclude_cards ?? [])]);
+  // With none included every card's charges are read: nothing's left out.
+  if (include.length === 0) return [];
+  return (c.cards ?? [])
+    .filter((card) => !chosen.has(card.last4))
+    .map((card) => ({
+      id: `shop-card:amazon:${card.last4}`,
+      kind: "shop-card" as const,
+      added: card.first_seen ?? c.last_sync_at ?? new Date().toISOString(),
+      dismissable: false,
+      title: `Amazon shows a new card: ${card.label ?? `the card ending ${card.last4}`}`,
+      detail:
+        `Its charges${card.last_seen ? ` (the latest on ${card.last_seen})` : ""} aren't read into ` +
+        "the book: only the cards included are. Include it if it's this book's (a replacement " +
+        "card, say), and add it to the card account it's paid from; or exclude it.",
+      href: `/books/${book}/amazon`,
+    }));
+}
+
+function loginNotification(c: ShopConnection, book: string): Notification[] {
+  if (c.status !== "login") return [];
   return [
     {
       id: "shop-login:amazon",

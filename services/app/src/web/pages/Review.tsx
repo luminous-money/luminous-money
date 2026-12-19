@@ -75,9 +75,6 @@ export function Review({ book }: { book: string }) {
   const [, navigate] = useLocation();
   // Just one transaction (a receipt just captured, M16): confirming or skipping it goes `back`.
   const only = useParam("only");
-  // Made just now from a receipt (`?new=1`, not read into the bank's copy): it's saved unconfirmed
-  // or cancelled (deleted), not skipped.
-  const fresh = useParam("new") === "1" && !!only;
   // What reading it cost the AI, if it was read (an estimate, from the ai service).
   const aiCost = useParam("ai_cost");
   const back = useBack(`/books/${book}/review`);
@@ -243,7 +240,7 @@ export function Review({ book }: { book: string }) {
               onSelect={() => selection.toggle(t.id)}
               accounts={accounts.data ? postable(accounts.data, t.date) : []}
               create={create}
-              fresh={fresh}
+              fresh={t.meta?.["source"] === "receipt"}
               onSkip={() =>
                 only ? navigate(back) : setSkipped((s) => [...s.filter((x) => x !== t.id), t.id])
               }
@@ -278,7 +275,8 @@ type ItemProps = {
   onSelect: () => void;
   accounts: string[];
   create?: AccountCreation;
-  /** Made just now from a receipt: Cancel (deleting it) and Save (unconfirmed) in place of Skip. */
+  /** Made from a receipt (not read into the bank's copy): Cancel (deleting it, and its receipt)
+   * and Save (unconfirmed) in place of Skip. */
   fresh: boolean;
   onSkip: () => void;
 };

@@ -27,6 +27,8 @@ import type { ReconcileDraft } from "../shared/reconcile.js";
 import type { Occurrence, Rule, TransactionTemplate } from "../shared/schedule.js";
 import type { Loan, LoanAccounts } from "../shared/loans.js";
 import type { TagSource } from "../shared/tags.js";
+import type { AiCost, ExtractStep } from "@luminous-money/ai-api";
+import type { Written } from "./receipts.js";
 
 export type { ReconcileDraft };
 
@@ -497,7 +499,57 @@ export const MIGRATIONS: Migration[] = [
     ]),
     "CREATE INDEX activity_item ON activity (book_id, kind, item, id)",
   ],
+  // 30: the receipt queue (2026-12-18): each batch sent from Capture receipt, with its files,
+  // until every transaction it makes is written and attached. Each file's answer is kept as
+  // it's read (`answer`, JSON), what was written once it is (`written`, JSON), and how many of
+  // those have their files (`attached`), so a batch that fails picks up where it stopped. A
+  // failed batch (`state`, after its retry) waits for its sender to try it again.
+  [
+    createTable("receipt_batch", [
+      "id TEXT PRIMARY KEY",
+      "book_id TEXT NOT NULL",
+      "user_id TEXT NOT NULL",
+      "prompt TEXT",
+      "account TEXT",
+      "state TEXT NOT NULL DEFAULT 'queued'", // queued, failed
+      "detail TEXT",
+      "written TEXT",
+      "attached INTEGER NOT NULL DEFAULT 0",
+      "cost TEXT",
+    ]),
+    "CREATE INDEX receipt_batch_book ON receipt_batch (book_id, user_id, state)",
+    createTable(
+      "receipt_batch_file",
+      [
+        "batch_id TEXT NOT NULL REFERENCES receipt_batch(id) ON DELETE CASCADE",
+        "position INTEGER NOT NULL",
+        "name TEXT NOT NULL",
+        "type TEXT NOT NULL",
+        "bytes BLOB NOT NULL",
+        "answer TEXT",
+      ],
+      ["PRIMARY KEY (batch_id, position)"]
+    ),
+  ],
 ];
+
+/** A batch of receipts in the queue: its files in order (each with what it said when read),
+ * what it's written so far, and how it stands. */
+export type ReceiptBatch = {
+  id: string;
+  book_id: string;
+  user_id: string;
+  prompt: string | null;
+  account: string | null;
+  state: "queued" | "failed";
+  detail: string | null;
+  written: Written[] | null;
+  attached: number;
+  cost: AiCost | null;
+  created_at: string;
+  updated_at: string;
+  files: { name: string; type: string; bytes: Uint8Array; answer: ExtractStep | null }[];
+};
 
 type StoredRow = ImportRow & { fingerprint: string | null };
 
@@ -794,6 +846,132 @@ export class AppDb {
     this.db
       .prepare("DELETE FROM fund_star WHERE user_id = ? AND book_id = ? AND fund = ?")
       .run(user, book, fund);
+  }
+
+  /** Queue a batch of receipts (its files in order), and hand back its ID. */
+  queueReceipts(
+    book: string,
+    user: string,
+    files: { name: string; type: string; bytes: Uint8Array }[],
+    prompt: string | null,
+    account: string | null
+  ): string {
+    const id = randomUUID();
+    const stamp = now();
+    this.db.exec("BEGIN");
+    try {
+      this.db
+        .prepare(
+          `INSERT INTO receipt_batch (id, book_id, user_id, prompt, account, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(id, book, user, prompt, account, stamp, stamp);
+      const insert = this.db.prepare(
+        `INSERT INTO receipt_batch_file (batch_id, position, name, type, bytes, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      );
+      files.forEach((f, i) => insert.run(id, i, f.name, f.type, f.bytes, stamp, stamp));
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+    return id;
+  }
+
+  /** A queued batch, with its files and what's been done, if there is one. */
+  receiptBatch(id: string): ReceiptBatch | undefined {
+    const row = this.db.prepare("SELECT * FROM receipt_batch WHERE id = ?").get(id) as
+      | (Omit<ReceiptBatch, "files" | "written" | "cost"> & {
+          written: string | null;
+          cost: string | null;
+        })
+      | undefined;
+    if (!row) return undefined;
+    const files = this.db
+      .prepare(
+        "SELECT name, type, bytes, answer FROM receipt_batch_file WHERE batch_id = ? ORDER BY position"
+      )
+      .all(id) as { name: string; type: string; bytes: Buffer; answer: string | null }[];
+    return {
+      ...row,
+      written: row.written ? (JSON.parse(row.written) as Written[]) : null,
+      cost: row.cost ? (JSON.parse(row.cost) as AiCost) : null,
+      files: files.map((f) => ({
+        name: f.name,
+        type: f.type,
+        bytes: new Uint8Array(f.bytes),
+        answer: f.answer ? (JSON.parse(f.answer) as ExtractStep) : null,
+      })),
+    };
+  }
+
+  /** The batches waiting to run (on starting up: those a restart cut off). */
+  queuedReceipts(): string[] {
+    return (
+      this.db
+        .prepare("SELECT id FROM receipt_batch WHERE state = 'queued' ORDER BY created_at")
+        .all() as { id: string }[]
+    ).map((r) => r.id);
+  }
+
+  /** The user's batches that failed, oldest first. */
+  failedReceipts(
+    book: string,
+    user: string
+  ): { id: string; files: number; detail: string; updated_at: string }[] {
+    return this.db
+      .prepare(
+        `SELECT b.id, b.detail, b.updated_at,
+                (SELECT COUNT(*) FROM receipt_batch_file f WHERE f.batch_id = b.id) AS files
+         FROM receipt_batch b
+         WHERE b.book_id = ? AND b.user_id = ? AND b.state = 'failed' ORDER BY b.created_at`
+      )
+      .all(book, user) as { id: string; files: number; detail: string; updated_at: string }[];
+  }
+
+  /** What a file said when it was read. */
+  receiptAnswered(id: string, position: number, answer: ExtractStep): void {
+    this.db
+      .prepare(
+        "UPDATE receipt_batch_file SET answer = ?, updated_at = ? WHERE batch_id = ? AND position = ?"
+      )
+      .run(JSON.stringify(answer), now(), id, position);
+  }
+
+  /** Change a batch: its state (and why it failed), what it wrote and attached, what it cost. */
+  updateReceiptBatch(
+    id: string,
+    change: Partial<{
+      state: "queued" | "failed";
+      detail: string | null;
+      written: Written[];
+      attached: number;
+      cost: AiCost | null;
+    }>
+  ): void {
+    const sets: string[] = [];
+    const values: (string | number | null)[] = [];
+    for (const [key, value] of Object.entries(change)) {
+      sets.push(`${key} = ?`);
+      values.push(
+        key === "written" || key === "cost"
+          ? value === null
+            ? null
+            : JSON.stringify(value)
+          : (value as string | number | null)
+      );
+    }
+    if (!sets.length) return;
+    this.db
+      .prepare(`UPDATE receipt_batch SET ${sets.join(", ")}, updated_at = ? WHERE id = ?`)
+      .run(...values, now(), id);
+  }
+
+  /** A batch done (or given up on): it and its files go. */
+  dropReceiptBatch(id: string): void {
+    this.db.prepare("DELETE FROM receipt_batch_file WHERE batch_id = ?").run(id);
+    this.db.prepare("DELETE FROM receipt_batch WHERE id = ?").run(id);
   }
 
   /** The notifications the user has dismissed in the book. */

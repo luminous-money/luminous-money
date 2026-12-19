@@ -77,3 +77,13 @@ def test_kept_the_charge_takes_its_new_date_and_the_double_goes(tmp_path) -> Non
         r["id"] = moves.get(r["id"], r["id"])
     assert db.put_charges("book", listed, merged=list(moves)) == 0
     assert [(c["id"], c["date"]) for c in db.charges("book")] == [("a", "2026-03-11")]
+
+
+def test_a_card_says_when_a_sync_first_saw_it(tmp_path) -> None:
+    db = Db(str(tmp_path / "shops.sqlite"))
+    db.put_cards("book", [row("a", "2026-03-10")])
+    [first] = db.cards("book")
+    db.put_cards("book", [row("b", "2026-03-12")])
+    [card] = db.cards("book")
+    assert card["last4"] == "4242" and card["last_seen"] == "2026-03-12"
+    assert card["first_seen"] == first["first_seen"] and card["first_seen"]

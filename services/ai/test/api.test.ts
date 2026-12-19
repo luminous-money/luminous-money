@@ -12,14 +12,14 @@ import type {
   CategorizeIn,
   CategorizeOut,
   LoanTableOut,
-  ReceiptFacts,
+  ExtractOut,
 } from "@luminous-money/ai-api";
 
 import { createApi, type Role } from "../src/api.js";
 import { AiDb } from "../src/db.js";
 import { claude, type Client } from "../src/providers/claude.js";
 import { fake } from "../src/providers/fake.js";
-import { checkedFacts, checkedProposals, ReadFailed } from "../src/providers/types.js";
+import { checkedProposals, checkedStep, ReadFailed } from "../src/providers/types.js";
 
 const KEY = Buffer.alloc(32, 3).toString("base64");
 let db: AiDb;
@@ -49,7 +49,7 @@ const PHOTO = {
   media_type: "image/jpeg",
   filename: "jewel.jpg",
 };
-const EXTRACT = { file: PHOTO, today: "2026-10-18", currency: "USD" };
+const EXTRACT = { files: [PHOTO], earlier: [], today: "2026-10-18", currency: "USD" };
 const CATEGORIZE: CategorizeIn = {
   transactions: [
     {
@@ -255,7 +255,7 @@ describe("the two operations", () => {
   it("read a loan's amortization schedule into rows", async () => {
     await useFake();
     const response = await call("writer", "/books/b/loans/extract", "POST", {
-      file: EXTRACT.file,
+      file: PHOTO,
       currency: "USD",
     });
     expect(response.status).toBe(200);
@@ -270,9 +270,14 @@ describe("the two operations", () => {
     await useFake();
     const facts = (await (
       await call("writer", "/books/b/receipts/extract", "POST", EXTRACT)
-    ).json()) as ReceiptFacts;
-    expect(facts).toMatchObject({ total: "12.34", payment: { last_four: "4242" } });
-    expect(facts.lines.map((l) => l.amount)).toEqual(["6.17", "6.17"]);
+    ).json()) as ExtractOut;
+    expect(facts.receipts).toHaveLength(1);
+    expect(facts.receipts[0]).toMatchObject({
+      continues: null,
+      total: "12.34",
+      payments: [{ last_four: "4242", amount: "12.34" }],
+    });
+    expect(facts.receipts[0]!.lines.map((l) => l.amount)).toEqual(["6.17", "6.17"]);
 
     const out = (await (
       await call("writer", "/books/b/categorize", "POST", CATEGORIZE)
@@ -317,25 +322,92 @@ describe("the two operations", () => {
     });
   });
 
-  it("check a provider's facts, keeping what's good and saying how far the lines are off", () => {
-    const facts = checkedFacts({
-      payee: "Jewel",
-      date: "yesterday",
-      currency: null,
-      total: "23.50",
-      total_evidence: "TOTAL 23.50",
-      refund: false,
-      payment: { method: "card", brand: "visa", last_four: "94" },
-      lines: [{ text: "EGGS", description: null, amount: "9.99" }, { text: "?" }],
-      note: null,
-    });
-    expect([facts.date, facts.payment, facts.lines.length, facts.difference]).toEqual([
-      null,
-      { method: "card", brand: "visa", last_four: null },
-      1,
-      "13.51",
+  it("check a provider's receipts, keeping what's good and saying how far the lines are off", () => {
+    const { receipts } = checkedStep(
+      {
+        receipts: [
+          {
+            continues: 2,
+            payee: "Jewel",
+            date: "yesterday",
+            currency: null,
+            total: "23.50",
+            total_evidence: "TOTAL 23.50",
+            refund: false,
+            payments: [
+              { method: "card", brand: "visa", last_four: "94", amount: "13.51" },
+              { method: "card", brand: "visa", last_four: "9499", amount: "9.99" },
+              "nonsense",
+            ],
+            lines: [
+              { text: "EGGS", description: null, amount: "9.99" },
+              { text: "WINE", description: null, amount: "1.00" },
+              { text: "?" },
+            ],
+            note: null,
+          },
+          { ...FACTS, continues: 9 },
+          "not a receipt",
+        ],
+      },
+      { receipts: 2 }
+    );
+    const [facts, other] = receipts;
+    expect(receipts).toHaveLength(2);
+    expect(facts).toMatchObject({ continues: 2, date: null, difference: "12.51" });
+    expect(facts!.payments).toEqual([
+      { method: "card", brand: "visa", last_four: null, amount: "13.51" },
+      { method: "card", brand: "visa", last_four: "9499", amount: "9.99" },
     ]);
-    expect(() => checkedFacts("not an object")).toThrow();
+    // One it can't carry on (there's no receipt 9) begins one.
+    expect(other!.continues).toBeNull();
+    expect(() => checkedStep("not an object", { receipts: 0 })).toThrow();
+  });
+
+  it("the fake reads a file a step, by its name: a split tender, two in one, one carried on", async () => {
+    await useFake();
+    const read = async (names: string[], earlier: object[]) =>
+      (
+        (await (
+          await call("writer", "/books/b/receipts/extract", "POST", {
+            ...EXTRACT,
+            files: names.map((filename) => ({ ...PHOTO, filename })),
+            earlier,
+          })
+        ).json()) as ExtractOut
+      ).receipts;
+    const first = await read(["two-split.jpg"], []);
+    expect(first.map((r) => r.payee)).toEqual(["Fake Store", "Second Fake Store"]);
+    expect(first[0]!.payments.map((p) => [p.last_four, p.amount])).toEqual([
+      ["4242", "6.17"],
+      ["9999", "6.17"],
+    ]);
+    const next = await read(["two-split.jpg", "continued.jpg"], [{ receipts: first }]);
+    expect(next).toHaveLength(1);
+    expect(next[0]).toMatchObject({ continues: 2, total: "15.34" });
+    expect(next[0]!.lines).toHaveLength(3);
+
+    expect(
+      (await call("writer", "/books/b/receipts/extract", "POST", { ...EXTRACT, files: [] })).status
+    ).toBe(422);
+    // What was read from each file before the last goes with it.
+    expect(
+      (
+        await call("writer", "/books/b/receipts/extract", "POST", {
+          ...EXTRACT,
+          files: [PHOTO, PHOTO],
+        })
+      ).status
+    ).toBe(422);
+    expect(
+      (
+        await call("writer", "/books/b/receipts/extract", "POST", {
+          ...EXTRACT,
+          files: Array(11).fill(PHOTO),
+          earlier: Array(10).fill({ receipts: [] }),
+        })
+      ).status
+    ).toBe(413);
   });
 });
 
@@ -372,39 +444,125 @@ function scripted(...answers: (object | "refusal" | Error)[]) {
 }
 
 const FACTS = {
+  continues: null,
   payee: "Jewel-Osco",
   date: "2026-01-24",
   currency: null,
   total: "23.50",
   total_evidence: "TOTAL 23.50",
   refund: false,
-  payment: { method: "card", brand: "visa", last_four: "9499" },
+  payments: [{ method: "card", brand: "visa", last_four: "9499", amount: "23.50" }],
   lines: [
-    { text: "EGGS HPPY 18", description: "Happy Egg Co. eggs, 18 count", amount: "9.99" },
+    {
+      text: "EGGS HPPY 18",
+      description: "Happy Egg Co. eggs, 18 count",
+      amount: "9.99",
+    },
     { text: "MILK FRD ORG GAL", description: null, amount: "9.99" },
   ],
   note: null,
 };
+const ANSWER = { receipts: [FACTS] };
 const TAX = { text: "TAX", description: null, amount: "3.52" };
 const models = { extractModel: "claude-sonnet-5", categorizeModel: "claude-opus-5" };
 
 describe("Claude", () => {
   it("takes a second look, in the same conversation, when the lines don't add up", async () => {
-    const { client, asked } = scripted(FACTS, { ...FACTS, lines: [...FACTS.lines, TAX] });
-    const facts = await claude({ ...models, client: () => client }).extract(EXTRACT, "sk-key");
+    const { client, asked } = scripted(ANSWER, {
+      receipts: [{ ...FACTS, lines: [...FACTS.lines, TAX] }],
+    });
+    const {
+      receipts: [facts],
+    } = await claude({ ...models, client: () => client }).extract(EXTRACT, "sk-key");
 
-    expect(facts.difference).toBeNull();
-    expect(facts.lines).toHaveLength(3);
+    expect(facts!.difference).toBeNull();
+    expect(facts!.lines).toHaveLength(3);
     expect(asked.map((p) => p.model)).toEqual(["claude-sonnet-5", "claude-sonnet-5"]);
     const second = asked[1]!.messages as { role: string; content: unknown }[];
     expect(second.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
-    expect(second[2]!.content).toContain("Your lines add up to 19.98, but the total is 23.50");
+    expect(second[2]!.content).toContain(
+      "Jewel-Osco's lines add up to 19.98, but its total is 23.50"
+    );
   });
 
   it("says how far off it is if the second look doesn't help, and only looks twice", async () => {
-    const { client, asked } = scripted(FACTS, FACTS);
-    const facts = await claude({ ...models, client: () => client }).extract(EXTRACT, "sk-key");
-    expect([facts.difference, asked.length]).toEqual(["3.52", 2]);
+    const { client, asked } = scripted(ANSWER, ANSWER);
+    const {
+      receipts: [facts],
+    } = await claude({ ...models, client: () => client }).extract(EXTRACT, "sk-key");
+    expect([facts!.difference, asked.length]).toEqual(["3.52", 2]);
+  });
+
+  it("reads a batch as one conversation: each earlier file, what it said, then the next", async () => {
+    const { client, asked } = scripted({ receipts: [] });
+    await claude({ ...models, client: () => client }).extract(
+      {
+        ...EXTRACT,
+        files: [PHOTO, { ...PHOTO, media_type: "application/pdf" }],
+        earlier: [{ receipts: [{ ...FACTS, lines: [...FACTS.lines, TAX] }] }],
+      },
+      "sk-key"
+    );
+    const messages = asked[0]!.messages as {
+      role: string;
+      content: string | { type: string; text?: string; cache_control?: object }[];
+    }[];
+    expect(messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+    const said = (m: (typeof messages)[number]) =>
+      typeof m.content === "string" ? [m.content] : m.content.map((b) => b.text ?? b.type);
+    expect(said(messages[0]!)).toEqual([
+      "Today is 2026-10-18, and the book's currency is USD.",
+      "File 1:",
+      "image",
+      "No receipts so far. Report the receipts file 1 begins or carries on.",
+    ]);
+    expect(JSON.parse(said(messages[1]!)[0]!)).toMatchObject({
+      receipts: [{ payee: "Jewel-Osco" }],
+    });
+    expect(said(messages[2]!)).toEqual([
+      "File 2:",
+      "document",
+      "Receipts so far: 1 (Jewel-Osco). Report the receipts file 2 begins or carries on.",
+    ]);
+    // The conversation so far is cached for the next file.
+    expect((messages[2]!.content as { cache_control?: object }[]).at(-1)!.cache_control).toEqual({
+      type: "ephemeral",
+    });
+    expect(JSON.stringify(asked[0]!.system)).toContain("One photo may hold several receipts");
+  });
+
+  it("is told to remake a transaction only when its instructions call for it, and keeps what balances", () => {
+    const remade = {
+      date: "2026-12-15",
+      payee: "Costco",
+      narration: null,
+      postings: [
+        { account: "Liabilities:Visa", amount: "-20.00", memo: "Visa ••5051", tags: [] },
+        { account: "Expenses:Groceries", amount: "20.00", memo: "MILK", tags: [] },
+      ],
+    };
+    const out = checkedProposals({
+      proposals: [
+        {
+          id: "t1",
+          splits: [],
+          fallback: null,
+          tags: [],
+          confidence: 0.8,
+          reason: "As you said",
+          transactions: [
+            remade,
+            {
+              ...remade,
+              postings: [remade.postings[0], { ...remade.postings[1], amount: "19.00" }],
+            },
+          ],
+        },
+      ],
+      new_accounts: [],
+    });
+    // The one that doesn't balance is dropped.
+    expect(out.proposals[0]!.transactions).toEqual([remade]);
   });
 
   it("categorizes with the fallback on Opus, and a refusal is a failure to read", async () => {

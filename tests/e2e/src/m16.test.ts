@@ -1,7 +1,8 @@
-/** M16 through the real stack: a book's AI settings (its key kept secret); receipts extracted
- * and categorized by the fake provider into unconfirmed transactions, paid by the account
- * holding their card, with the receipt attached, or made without AI; accounts' cards; and split
- * flags, from staging to confirming. */
+/** M16 through the real stack: a book's AI settings (its key kept secret); receipts read a file
+ * at a time and categorized by the fake provider into unconfirmed transactions, paid by the
+ * account holding their card, with the receipt attached, or made without AI; the receipt queue
+ * (a failed batch tried again or discarded); accounts' cards; and split flags, from staging to
+ * confirming. */
 import assert from "node:assert/strict";
 import { before, describe, it } from "node:test";
 
@@ -37,13 +38,42 @@ async function bookFor(user: User) {
   return ((await created.json()) as { id: string }).id;
 }
 
-async function capture(user: User, book: string, hints: Record<string, string> = {}) {
+type Batch = {
+  transactions: { transaction_id: string; read: boolean; matched: boolean; note: string | null }[];
+  ai_cost: number | null;
+};
+
+/** Capture receipts (one photo, by default; the fake reads each by its name), waiting for what
+ * they made. */
+async function captureAll(
+  user: User,
+  book: string,
+  fields: Record<string, string> = {},
+  names = ["receipt-1.jpg"]
+): Promise<Batch> {
   const form = new FormData();
-  form.set("file", new Blob([PHOTO], { type: "image/jpeg" }), "jewel.jpg");
-  for (const [k, v] of Object.entries(hints)) form.set(k, v);
+  for (const name of names) form.append("file", new Blob([PHOTO], { type: "image/jpeg" }), name);
+  for (const [k, v] of Object.entries(fields)) form.set(k, v);
   const response = await user.app(`/books/${book}/receipts`, { method: "POST", body: form });
   assert.equal(response.status, 201);
-  return (await response.json()) as { transaction_id: string; read: boolean; note: string | null };
+  return (await response.json()) as Batch;
+}
+
+/** Capture one photo; what its first receipt made. */
+const capture = async (user: User, book: string, fields: Record<string, string> = {}) =>
+  (await captureAll(user, book, fields)).transactions[0]!;
+
+/** The book's AI on, with the fake provider. */
+async function fakeAi(user: User, book: string, more: object = {}) {
+  const settings = (await (await ai(user, `/books/${book}/settings`)).json()) as {
+    updated_at: string | null;
+  };
+  await ai(user, `/books/${book}/settings`, "PATCH", {
+    updated_at: settings.updated_at,
+    enabled: true,
+    provider: "fake",
+    ...more,
+  });
 }
 
 /** Set an account's cards; the response. */
@@ -203,20 +233,14 @@ describe("M16: receipt capture", () => {
     );
   });
 
-  it("reads in the background when asked (Prefer: respond-async), so no proxy's timeout cuts it off", async () => {
+  it("queues a batch in the background, and keeps one that failed to be tried again or discarded", async () => {
     const user = await newUser();
     const book = await bookFor(user);
-    const settings = (await (await ai(user, `/books/${book}/settings`)).json()) as {
-      updated_at: string | null;
-    };
-    await ai(user, `/books/${book}/settings`, "PATCH", {
-      updated_at: settings.updated_at,
-      enabled: true,
-      provider: "fake",
-    });
-    const start = async (file: Blob, name: string) => {
+    await fakeAi(user, book);
+    const send = async (names: string[]) => {
       const form = new FormData();
-      form.set("file", file, name);
+      for (const name of names)
+        form.append("file", new Blob([PHOTO], { type: "image/jpeg" }), name);
       form.set("account", CARD);
       return user.app(`/books/${book}/receipts`, {
         method: "POST",
@@ -224,56 +248,128 @@ describe("M16: receipt capture", () => {
         headers: { prefer: "respond-async" },
       });
     };
-    type Job = {
-      id: string;
-      state: string;
-      step?: string | null;
-      result?: { transaction_id: string; read: boolean };
-      status?: number;
-      detail?: string;
-    };
-    const finished = async (id: string) => {
-      for (let i = 0; i < 60; i++) {
-        const job = (await (await user.app(`/books/${book}/jobs/${id}`)).json()) as Job;
-        if (job.state !== "running") return job;
+    const made = async () =>
+      (
+        await user.ledger.GET("/api/ledger/v1/books/{book_id}/transactions", {
+          params: { path: { book_id: book } },
+        })
+      ).data!.length;
+    type Note = { id: string; kind: string; detail: string; receipt_batch?: string };
+    const failed = async () =>
+      ((await (await user.app(`/books/${book}/notifications`)).json()) as Note[]).filter(
+        (n) => n.kind === "receipt-failed"
+      );
+    const until = async (check: () => Promise<boolean>) => {
+      for (let i = 0; i < 80; i++) {
+        if (await check()) return;
         await new Promise((resolve) => setTimeout(resolve, 250));
       }
-      throw new Error("the job never finished");
+      throw new Error("it never happened");
     };
 
-    const started = await start(new Blob([PHOTO], { type: "image/jpeg" }), "jewel.jpg");
+    const started = await send(["jewel.jpg"]);
     assert.equal(started.status, 202);
-    const { id } = (await started.json()) as Job;
-    assert.equal(started.headers.get("location"), `/api/app/v1/books/${book}/jobs/${id}`);
-    const done = await finished(id);
-    assert.equal(done.state, "done");
-    assert.equal(done.result!.read, true);
-    assert.equal((await transaction(user, book, done.result!.transaction_id)).flag, "!");
+    assert.equal(((await started.json()) as { state: string }).state, "queued");
+    await until(async () => (await made()) === 1);
 
-    // Only whoever started it can ask after it.
+    // A file the AI can't read, twice: nothing made, and the batch waits in the bell.
+    const nonce = crypto.randomUUID();
+    assert.equal((await send(["fine.jpg", `fails-4-${nonce}.jpg`])).status, 202);
+    await until(async () => (await failed()).length === 1);
+    const [note] = await failed();
+    assert.match(note!.detail, /file 2 couldn't be read: the fake provider couldn't read/);
+    assert.equal(await made(), 1);
+    const retry = (id: string) =>
+      user.app(`/books/${book}/receipts/batches/${id}/retry`, { method: "POST" });
+    // Tried again (and again at once), it fails a third and fourth time, and waits again.
+    assert.equal((await retry(note!.receipt_batch!)).status, 502);
+    // The fifth time it reads: from where it stopped, both files made.
+    const again = await retry(note!.receipt_batch!);
+    assert.equal(again.status, 201);
+    assert.equal(((await again.json()) as Batch).transactions.length, 2);
+    assert.equal(await made(), 3);
+    assert.deepEqual(await failed(), []);
+
+    // One given up on goes, files and all; only its sender can.
+    assert.equal((await send([`fails-${nonce}.jpg`])).status, 202);
+    await until(async () => (await failed()).length === 1);
+    const [gone] = await failed();
     const stranger = await newUser();
-    assert.equal((await stranger.app(`/books/${book}/jobs/${id}`)).status, 404);
+    const discard = (u: User) =>
+      u.app(`/books/${book}/receipts/batches/${gone!.receipt_batch}`, { method: "DELETE" });
+    assert.equal((await discard(stranger)).status, 404);
+    assert.equal((await discard(user)).status, 204);
+    assert.deepEqual(await failed(), []);
 
-    // What would have been refused at once says why when asked after.
-    const refused = await start(new Blob(["not a receipt"], { type: "text/plain" }), "notes.txt");
-    assert.equal(refused.status, 202);
-    const failed = await finished(((await refused.json()) as Job).id);
-    assert.deepEqual([failed.state, failed.status], ["failed", 415]);
-    assert.match(failed.detail!, /a photo or a PDF/);
+    // What isn't a receipt is refused at once, before anything's queued, saying which.
+    const form = new FormData();
+    form.set("file", new Blob(["not a receipt"], { type: "text/plain" }), "notes.txt");
+    const refused = await user.app(`/books/${book}/receipts`, { method: "POST", body: form });
+    assert.equal(refused.status, 415);
+    assert.match(((await refused.json()) as { detail: string }).detail, /a photo or a PDF/);
   });
 
-  it("makes one from what you typed when the book has no AI", async () => {
+  it("reads a batch a file at a time: two in a photo, one carried on into the next, a split tender's payments", async () => {
+    const user = await newUser();
+    const book = await bookFor(user);
+    await setCards(user, book, CARD, [{ brand: "visa", last_four: "4242" }]);
+    await fakeAi(user, book, { itemize: true });
+
+    // The fake acts these out: two receipts in file 1, each half paid with another card (••9999),
+    // the second carried on in file 2.
+    const { transactions } = await captureAll(user, book, {}, ["two-split.jpg", "continued.jpg"]);
+    const made = await Promise.all(
+      transactions.map((t) => transaction(user, book, t.transaction_id))
+    );
+    assert.deepEqual(
+      made.map((t) => [t.payee, t.attachments]),
+      [
+        ["Fake Store", 1],
+        ["Second Fake Store", 2],
+      ]
+    );
+    // Both payments, the other card's waiting on Assets:Unknown; every item.
+    assert.deepEqual(
+      made[0]!.postings.map((p) => [p.account, p.units?.number, p.meta?.memo ?? null]),
+      [
+        [CARD, "-6.17", "Visa ••4242"],
+        ["Assets:Unknown", "-6.17", "Visa ••9999"],
+        ["Expenses:Groceries", "6.17", "FIRST ITEM"],
+        ["Expenses:Groceries", "6.17", "SECOND ITEM"],
+      ]
+    );
+    assert.deepEqual(
+      made[1]!.postings.map((p) => [p.account, p.units?.number]),
+      [
+        [CARD, "-15.34"],
+        ["Expenses:Groceries", "6.17"],
+        ["Expenses:Groceries", "6.17"],
+        ["Expenses:Groceries", "3.00"],
+      ]
+    );
+
+    // Told to keep only the book's card's part, the categorizer remakes it.
+    const told = await captureAll(user, book, { prompt: "only my card's part" }, ["split.jpg"]);
+    const remade = await transaction(user, book, told.transactions[0]!.transaction_id);
+    assert.deepEqual(
+      remade.postings.map((p) => [p.account, p.units?.number, p.meta?.memo ?? null]),
+      [
+        [CARD, "-6.17", "Visa ••4242"],
+        ["Expenses:Groceries", "6.17", "FIRST ITEM"],
+      ]
+    );
+  });
+
+  it("makes one from each file when the book has no AI, keeping what was said", async () => {
     const user = await newUser();
     const book = await bookFor(user);
 
-    const captured = await capture(user, book, { account: CARD, total: "-8.50", payee: "Cafe" });
+    const captured = await capture(user, book, { account: CARD, prompt: "Coffee, $8.50" });
 
     assert.equal(captured.read, false);
+    assert.match(captured.note!, /You said: Coffee, \$8\.50/);
     const t = await transaction(user, book, captured.transaction_id);
-    assert.deepEqual(
-      [t.payee, t.postings[0]!.account, t.postings[0]!.units?.number],
-      ["Cafe", CARD, "-8.50"]
-    );
+    assert.deepEqual([t.postings[0]!.account, t.postings[0]!.units?.number], [CARD, "0"]);
     assert.equal(t.attachments, 1);
   });
 });

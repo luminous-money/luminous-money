@@ -570,37 +570,41 @@ export const LU_TOOLS: LuTool[] = [
   {
     name: "write_capture_receipt",
     description:
-      "Make a transaction from a receipt the person sent (a photo or PDF), as Capture receipt " +
-      "does: read by the book's AI if it has one set up, staged for review with the receipt " +
-      "attached, read into the bank's copy if that's already here. Hints are optional.",
+      "Make transactions from receipts the person sent (photos or PDFs), as Capture receipt " +
+      "does: the files read in order by the book's AI if it has one set up (a photo may hold " +
+      "several receipts, a long one may span photos), each receipt staged for review with its " +
+      "files attached, each payment read into the bank's copy if that's already here. It takes " +
+      "a minute or more; what it made is in its answer. If the AI fails, the batch waits in the " +
+      "person's notifications to be tried again (its files are kept).",
     input: {
       book: BOOK,
-      file: FILE,
-      account: { ...ACCOUNT, description: "The account that paid, if known." },
-      itemize: bool("A split per line."),
-      payee: str("Who was paid."),
-      date: str("YYYY-MM-DD."),
-      total: str("What was charged, as a decimal."),
-      note: str("A note for review."),
+      files: {
+        type: "array",
+        items: FILE,
+        description: 'The files\' IDs, in order: the prompt can say "the 2nd".',
+      },
+      prompt: str(
+        "What the person said about them, for the categorizer: which card paid, what to leave out, which file is which."
+      ),
+      account: { ...ACCOUNT, description: "The account that paid, if nothing else says." },
     },
-    required: ["book", "file"],
+    required: ["book", "files"],
     write: true,
-    summarize: () => "Captured a receipt",
-    run: async (ctx, { book, file, itemize, ...hints }) => {
-      const found = fileOf(ctx, file);
-      if (KINDS[found.type]?.what === "text") throw refuse(422, "a receipt is a photo or a PDF");
-      return ctx.app.post(
-        `/books/${encodeURIComponent(String(book))}/receipts`,
-        form(
-          {
-            ...(Object.fromEntries(
-              Object.entries(hints).map(([k, v]) => [k, v === undefined ? undefined : String(v)])
-            ) as Record<string, string>),
-            itemize: itemize === undefined ? undefined : itemize ? "yes" : "no",
-          },
-          found
-        )
-      );
+    summarize: (args) =>
+      Array.isArray(args.files) && args.files.length > 1
+        ? `Captured ${args.files.length} receipts`
+        : "Captured a receipt",
+    run: async (ctx, { book, files, prompt, account }) => {
+      const found = (Array.isArray(files) ? files : [files]).map((id) => fileOf(ctx, id));
+      if (!found.length) throw refuse(422, "send at least one file");
+      if (found.some((f) => KINDS[f.type]?.what === "text"))
+        throw refuse(422, "a receipt is a photo or a PDF");
+      const body = new FormData();
+      for (const f of found)
+        body.append("file", new Blob([new Uint8Array(f.bytes)], { type: f.type }), f.name);
+      if (typeof prompt === "string" && prompt.trim()) body.set("prompt", prompt.trim());
+      if (typeof account === "string" && account) body.set("account", account);
+      return ctx.app.post(`/books/${encodeURIComponent(String(book))}/receipts`, body);
     },
   },
   {

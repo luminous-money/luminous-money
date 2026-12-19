@@ -5,7 +5,12 @@ import { join } from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { AppDb } from "./db.js";
-import { bankNotifications, needsFund, notifications } from "./notifications.js";
+import {
+  bankNotifications,
+  needsFund,
+  notifications,
+  receiptNotifications,
+} from "./notifications.js";
 import { parseAccountSet, type SfAccount } from "./simplefin/client.js";
 import { SimplefinStore } from "./simplefin/store.js";
 import { FakeLedger } from "./testing.js";
@@ -315,5 +320,32 @@ describe("a bank feed's problems", () => {
       starts_on: "2026-01-01",
     });
     expect(news()).toEqual([]); // linked
+  });
+});
+
+describe("a batch of receipts that failed", () => {
+  it("is its sender's, says how many and why, and offers to try it again until it's made", () => {
+    const db = new AppDb(join(mkdtempSync(join(tmpdir(), "app-")), "app.sqlite"));
+    const photo = { name: "a.jpg", type: "image/jpeg", bytes: new Uint8Array([1]) };
+    const kael = db.queueReceipts("b", "kael", [photo, photo, photo], null, null);
+    const jess = db.queueReceipts("b", "jess", [photo], null, null);
+    db.queueReceipts("b", "kael", [photo], null, null); // still going: not in the bell
+    db.updateReceiptBatch(kael, {
+      state: "failed",
+      detail: "file 2 couldn't be read: Claude declined",
+    });
+    db.updateReceiptBatch(jess, { state: "failed", detail: "something else" });
+    const [n, ...rest] = receiptNotifications(db.failedReceipts("b", "kael"));
+    expect(rest).toEqual([]);
+    expect(n).toMatchObject({
+      id: `receipt-failed:${kael}`,
+      kind: "receipt-failed",
+      dismissable: false,
+      title: "3 receipts couldn't be made",
+      detail:
+        "Nothing was made from them yet: file 2 couldn't be read: Claude declined. They're kept: try again (it carries on from where it stopped), or discard them.",
+      receipt_batch: kael,
+    });
+    expect(receiptNotifications(db.failedReceipts("other", "kael"))).toEqual([]);
   });
 });

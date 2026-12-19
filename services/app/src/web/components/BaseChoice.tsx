@@ -4,7 +4,7 @@
  * confirmed.
  */
 import { baseAccounts, UNKNOWN } from "../../shared/accounts.js";
-import { isNegative } from "../lib/decimal.js";
+import { isNegative, isZero } from "../lib/decimal.js";
 import { useAccounts } from "../lib/queries.js";
 import { AccountPicker } from "./AccountPicker.js";
 
@@ -24,7 +24,10 @@ export function BaseChoice<P extends Posting>({
   const index = postings.findIndex((p) => p.account === UNKNOWN);
   if (index < 0) return null;
   const posting = postings[index]!;
-  const out = posting.units ? isNegative(posting.units.number) : true;
+  // Money out unless it came in: a receipt not read yet (a zero total) is most likely a purchase.
+  const out = posting.units
+    ? isNegative(posting.units.number) || isZero(posting.units.number)
+    : true;
   return (
     <div className="category needs">
       <AccountPicker

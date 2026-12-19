@@ -373,8 +373,11 @@ class Db:
                 )
 
     def cards(self, book: str) -> list[dict[str, Any]]:
+        """The cards syncs have seen, the latest used first; `first_seen` is when a sync first did
+        (a new card's notification, in app, keeps its place by it)."""
         rows = self.conn.execute(
-            "SELECT last4, label, charges, last_seen FROM amazon_card WHERE book_id = ? ORDER BY last_seen DESC",
+            "SELECT last4, label, charges, last_seen, created_at AS first_seen FROM amazon_card "
+            "WHERE book_id = ? ORDER BY last_seen DESC",
             (book,),
         ).fetchall()
         return [dict(r) for r in rows]

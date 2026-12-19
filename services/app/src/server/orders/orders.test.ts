@@ -282,6 +282,9 @@ describe("the morning's shop sync, and Amazon wanting a person", () => {
           status_detail: null,
           last_sync_at: null,
           updated_at: "2026-03-01T00:00:00.000000Z",
+          include_cards: [],
+          exclude_cards: [],
+          cards: [],
           ...connection,
         },
       sync: async (book) => void synced.push(book),
@@ -333,6 +336,44 @@ describe("the morning's shop sync, and Amazon wanting a person", () => {
       href: "/books/b/amazon",
     });
     expect(n!.detail).toMatch(/picture puzzle/);
+  });
+
+  it("says in Notifications when Amazon shows a card neither included nor excluded", async () => {
+    const card = (last4: string, first_seen = "2026-03-02T15:00:00Z") => ({
+      last4,
+      label: `Visa ****${last4}`,
+      last_seen: "2026-03-05",
+      first_seen,
+    });
+    const cards = [card("4242"), card("1111"), card("9999", "2026-03-04T15:00:00Z")];
+    // Every card's read when none is included: nothing's left out.
+    expect(await shopNotifications(shops({ exclude_cards: ["1111"], cards }).port, "b")).toEqual(
+      []
+    );
+    const [n, ...rest] = await shopNotifications(
+      shops({ include_cards: ["4242"], exclude_cards: ["1111"], cards }).port,
+      "b"
+    );
+    expect(rest).toEqual([]);
+    expect(n).toEqual({
+      id: "shop-card:amazon:9999",
+      kind: "shop-card",
+      added: "2026-03-04T15:00:00Z",
+      dismissable: false,
+      title: "Amazon shows a new card: Visa ****9999",
+      detail: expect.stringMatching(/latest on 2026-03-05.*Include it/),
+      href: "/books/b/amazon",
+    });
+    // Alongside Amazon wanting a person.
+    const both = await shopNotifications(
+      shops({ status: "login", include_cards: ["4242"], cards }).port,
+      "b"
+    );
+    expect(both.map((x) => x.id)).toEqual([
+      "shop-login:amazon",
+      "shop-card:amazon:1111",
+      "shop-card:amazon:9999",
+    ]);
   });
 });
 

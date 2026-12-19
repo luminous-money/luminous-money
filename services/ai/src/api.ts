@@ -44,6 +44,8 @@ const atLeast = (role: Role | null, need: Role) =>
 
 /** At most 5 MB of receipt, as base64 (a third more). */
 const MAX_BASE64 = Math.ceil((5 * 1024 * 1024 * 4) / 3) + 4;
+/** A batch of receipts is at most 10 files (`app` keeps them to 18 MB together). */
+const MAX_FILES = 10;
 
 export function createApi({
   db,
@@ -445,15 +447,34 @@ export function createApi({
     return c.json(db.usage(c.req.param("book"), month));
   });
 
-  /** What a receipt says: its facts, nothing about the book. */
+  /** One step of reading a batch of receipts: what its last file adds (the receipts it begins
+   * or carries on), read in the conversation of the files before it and what they said. */
   api.post("/books/:book/receipts/extract", async (c) => {
     const use = await ready(c);
     if (use.refused) return use.refused;
     const input = (await c.req.json().catch(() => null)) as ExtractIn | null;
-    if (!input?.file?.data || !input.file.media_type || !input.today || !input.currency)
-      return c.json({ detail: "send the receipt, today and the currency" }, 422);
-    if (input.file.data.length > MAX_BASE64)
-      return c.json({ detail: "a receipt is at most 5 MB" }, 413);
+    const files = Array.isArray(input?.files) ? input.files : [];
+    const earlier = Array.isArray(input?.earlier) ? input.earlier : null;
+    if (
+      !files.length ||
+      files.some((f) => !f?.data || !f.media_type) ||
+      !earlier ||
+      earlier.length !== files.length - 1 ||
+      earlier.some((step) => !Array.isArray(step?.receipts)) ||
+      !input?.today ||
+      !input.currency
+    )
+      return c.json(
+        {
+          detail:
+            "send the batch's files so far, what was read from each but the last, today and the currency",
+        },
+        422
+      );
+    if (files.length > MAX_FILES)
+      return c.json({ detail: `at most ${MAX_FILES} files to a batch` }, 413);
+    if (files.some((f) => f.data.length > MAX_BASE64))
+      return c.json({ detail: "a receipt's file is at most 5 MB" }, 413);
     return answer(c, "extract", (meter) => use.provider.extract(input, use.credential, meter));
   });
 

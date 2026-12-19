@@ -464,21 +464,40 @@ async function awaited<T>(
 const inBackground = { headers: { prefer: "respond-async" } };
 
 export const receipts = {
-  capture: async (
+  /** Send a batch of receipts (in order) and what the person said about them. The server
+   * checks the files and answers at once, reading them in the background; what it makes lands
+   * in review, and a failure in Notifications. */
+  send: async (
     book: string,
-    file: Blob,
-    filename: string,
-    hints: Record<string, string | null | undefined>,
-    onStep?: (step: ReceiptStep) => void
-  ): Promise<Captured> => {
+    files: { blob: Blob; name: string }[],
+    prompt: string | null,
+    account: string | null
+  ): Promise<void> => {
     const form = new FormData();
-    form.set("file", file, filename);
-    for (const [key, value] of Object.entries(hints)) if (value) form.set(key, value);
-    return awaited(
-      book,
-      await apiFetch(`${base(book)}/receipts`, { method: "POST", body: form, ...inBackground }),
-      onStep
+    for (const f of files) form.append("file", f.blob, f.name);
+    if (prompt) form.set("prompt", prompt);
+    if (account) form.set("account", account);
+    const response = await apiFetch(`${base(book)}/receipts`, {
+      method: "POST",
+      body: form,
+      ...inBackground,
+    });
+    if (response.status !== 202) await json<unknown>(response);
+  },
+  /** Try a failed batch again, from where it stopped (in the background). */
+  retry: async (book: string, batch: string): Promise<void> => {
+    const response = await apiFetch(
+      `${base(book)}/receipts/batches/${encodeURIComponent(batch)}/retry`,
+      { method: "POST", ...inBackground }
     );
+    if (response.status !== 202) await json<unknown>(response);
+  },
+  /** Give up on a failed batch: its files go. */
+  discard: async (book: string, batch: string): Promise<void> => {
+    const response = await apiFetch(`${base(book)}/receipts/batches/${encodeURIComponent(batch)}`, {
+      method: "DELETE",
+    });
+    if (response.status !== 204) await json<unknown>(response);
   },
   /** Read a receipt the transaction holds into it, sending it back to review. */
   readInto: async (

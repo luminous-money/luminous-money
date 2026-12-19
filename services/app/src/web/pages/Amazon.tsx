@@ -118,6 +118,10 @@ function Settings({
   const [rewards, setRewards] = useState(c.rewards ?? "");
   const [choices, setChoices] = useState(() => choicesOf(c));
   const [newCard, setNewCard] = useState("");
+  // A card neither included nor excluded, while some are included: its charges aren't read (the
+  // bell says so of a new one).
+  const leftOut = (last4: string) =>
+    choices.get(last4) === "" && [...choices.values()].includes("include");
   const choose = (last4: string, choice: Choice) =>
     setChoices((m) => new Map(m).set(last4, choice));
   const addCard = () => {
@@ -235,6 +239,7 @@ function Settings({
                         {card.last_seen && `, latest ${formatFullDay(card.last_seen)}`}
                       </span>
                     )}
+                    {leftOut(last4) && <span className="small warning"> · left out</span>}
                   </span>
                   <select
                     aria-label={label}

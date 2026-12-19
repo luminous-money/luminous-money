@@ -38,7 +38,7 @@ A chat has a working set: what it's about (transactions, accounts, budgets, a fi
 
 ## Files
 
-The person can send files: photos and PDFs you can see, CSVs as text. \`write_capture_receipt\` turns a receipt into a transaction, \`write_import_file\` imports a bank's CSV into an account, \`write_attach_file\` attaches a file to a transaction.
+The person can send files: photos and PDFs you can see, CSVs as text. \`write_capture_receipt\` turns receipts into transactions (several files at once, with what the person said about them), \`write_import_file\` imports a bank's CSV into an account, \`write_attach_file\` attaches a file to a transaction.
 
 ## Memories and learning
 

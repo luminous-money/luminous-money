@@ -118,26 +118,16 @@ export function planMerge(
   };
 }
 
-/** Merge `transactions` (as read, so a stale one refuses all of it): see the top. */
-export async function merge(
+/** Point the bank's `rows` at the transaction that stays (`keep`, as it is now), as matches:
+ * final when it's confirmed, proposed for review otherwise. */
+export function relink(
   db: AppDb,
-  ledger: LedgerPort,
-  book: string,
-  transactions: Transaction[],
-  options?: Staging
-): Promise<Merged> {
-  const { keep, absorb, rows, edit } = planMerge(db, book, transactions);
-  await ledger.applyChanges(
-    book,
-    {
-      create: [],
-      update: Object.keys(edit).length > 2 ? [edit] : [],
-      delete: absorb.map((t) => ({ id: t.id, updated_at: t.updated_at })),
-    },
-    options
-  );
-  const date = edit.date ?? keep.date;
-  const flag = edit.flag ?? keep.flag;
+  rows: HeldRow[],
+  keep: Pick<Transaction, "id" | "date" | "flag" | "payee" | "narration"> & {
+    postings: { account: string; units?: { number: string; currency: string } | null }[];
+  }
+): void {
+  const { date, flag } = keep;
   db.setRows(
     rows.map((row) => {
       const units = keep.postings.find((p) => p.account === row.account)?.units;
@@ -164,5 +154,30 @@ export async function merge(
       };
     })
   );
+}
+
+/** Merge `transactions` (as read, so a stale one refuses all of it): see the top. */
+export async function merge(
+  db: AppDb,
+  ledger: LedgerPort,
+  book: string,
+  transactions: Transaction[],
+  options?: Staging
+): Promise<Merged> {
+  const { keep, absorb, rows, edit } = planMerge(db, book, transactions);
+  await ledger.applyChanges(
+    book,
+    {
+      create: [],
+      update: Object.keys(edit).length > 2 ? [edit] : [],
+      delete: absorb.map((t) => ({ id: t.id, updated_at: t.updated_at })),
+    },
+    options
+  );
+  relink(db, rows, {
+    ...keep,
+    date: edit.date ?? keep.date,
+    flag: edit.flag ?? keep.flag,
+  });
   return { kept: keep.id, merged: absorb.length, rows: rows.length };
 }

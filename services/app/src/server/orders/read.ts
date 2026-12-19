@@ -171,7 +171,6 @@ export async function readCharge(
   } else {
     if (!charge.card) return waiting("Paid without a card, so there's no account it came from.");
     const card = paidWith(accounts, {
-      method: "card",
       brand: null,
       last_four: charge.card.last_four,
     });

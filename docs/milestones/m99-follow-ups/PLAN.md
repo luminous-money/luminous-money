@@ -126,6 +126,20 @@ Mobile usability is [M20](../m20-design-polish/PLAN.md)'s.
 - [ ] **An Assign button for a waiting Amazon charge:** the route is there
       (`…/orders/{shop}/{id}/assign`), the Amazon page has no button
       ([Amazon orders](../.archived/amazon-orders/PLAN.md#still-open), still open 4).
+- [x] **A new card on Amazon is said in the bell** (Kael, 2026-12-18): a card neither included
+      nor excluded, while some are, had its charges left out unseen (a card's
+      replacement). Notifications says so until it's chosen about; the Amazon page marks it
+      "left out" (design.md, "A new card is said, not guessed at"). `v1.28.0`.
+- [x] **Receipt capture, a batch with a prompt** (Kael, 2026-12-18): several photos or files at
+      once (numbered, each shown full size to remove), one optional prompt for the categorizer
+      in place of the form's inputs (it may remake a transaction as told), the reader reading
+      a file at a time in one conversation (several receipts to a photo, one carried on across
+      files), a split tender's payments each a posting, each matched to its own bank copy, and
+      capture going back at once with a toast (design.md, "Capture is a batch with a prompt,
+      and it doesn't wait" and the four after). `v1.28.0`.
+- [x] **A failed batch's files are kept** (Kael, 2026-12-18): the receipt queue keeps every
+      batch until it's made, all or nothing, picking up where it stopped; one that fails twice
+      waits in the bell with Try again and Discard (design.md, "The receipt queue"). `v1.28.0`.
 
 ## By area
 
@@ -143,7 +157,7 @@ Mobile usability is [M20](../m20-design-polish/PLAN.md)'s.
 ### Receipts, shops and the AI
 
 - **Receipts, more** (M16): tuning the reading (prompts, evals), other providers, a cheaper
-  model per book, several receipts at once, receipts by email; OAuth for Claude when there is
+  model per book, ~~several receipts at once~~ (built 2026-12-18), receipts by email; OAuth for Claude when there is
   one for third-party apps.
 - **Real Claude calls aren't exercised in tests** (no key in the repo); the only real ones are
   Kael's.
@@ -289,8 +303,9 @@ Left over from [its milestone](../.archived/mcp-server/PLAN.md) (2026-11-18):
 - **Background validation in `ledger`,** once a screen needs Beancount's full booking (lots,
   balance assertions, BQL) and it's too slow on the target hardware; plain balances come from
   SQL. Likewise cached running balances, if a ledger page is slow on a Pi (M1's decision 4).
-- **Jobs live in memory** (`server/jobs.ts`): a restart loses a receipt being read, and the PWA
-  can only say the work may have finished.
+- **Jobs live in memory** (`server/jobs.ts`): a restart loses a receipt being read into a
+  transaction (Read receipt) or a brokerage read again, and the PWA can only say the work may
+  have finished. Capture's batches don't: they're in the receipt queue.
 - **Richer synthetic data** as milestones need it.
 
 ### The desktop app

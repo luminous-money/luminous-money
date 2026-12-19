@@ -3308,8 +3308,8 @@ main a.largest-row,
   margin: 0;
 }
 
-/* Receipts and attachments (M16). Capture receipt: the camera (or the photo) on top, the form
-   in a drawer below, opened and closed by its handle. */
+/* Receipts and attachments (M16). Capture receipt: the camera on top, the shots below it in a
+   numbered strip (each shown full size on a tap), then the prompt and Send. */
 
 .receipt-button,
 .camera-button {
@@ -3351,16 +3351,105 @@ main a.largest-row,
   text-align: center;
 }
 
-.retake {
+.capture-form {
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+  border-radius: 1rem 1rem 0 0;
+  margin-top: -1rem;
+  padding: 0.75rem 1rem max(1rem, env(safe-area-inset-bottom));
+  position: relative;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.capture-form .editor {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.receipt-thumbs {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0.25rem;
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+}
+
+.receipt-thumbs button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: #000;
+}
+
+.receipt-thumbs img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.receipt-thumb-file {
+  color: #fff;
+}
+
+.receipt-thumb-number {
   position: absolute;
-  top: 0.75rem;
-  right: 0.75rem;
+  bottom: 0.2rem;
+  left: 0.2rem;
+  min-width: 1.3rem;
+  height: 1.3rem;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 70%);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3rem;
+  text-align: center;
+}
+
+.receipt-full {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: #000;
+  padding: max(3.5rem, env(safe-area-inset-top)) 0.5rem max(1rem, env(safe-area-inset-bottom));
+}
+
+.receipt-full img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.receipt-full > button {
+  position: absolute;
+  top: max(0.75rem, env(safe-area-inset-top));
+  display: grid;
+  place-items: center;
   width: 2.75rem;
   height: 2.75rem;
   border-radius: 999px;
+  border: 0;
   background: rgb(0 0 0 / 55%);
   color: #fff;
-  font-size: 1.4rem;
+}
+
+.receipt-full-close {
+  left: 0.75rem;
+}
+
+.receipt-full > .receipt-full-remove {
+  right: 0.75rem;
+  background: #b83c32;
 }
 
 .camera {
@@ -3398,56 +3487,12 @@ main a.largest-row,
   background: #fff;
 }
 
-.drawer {
-  background: var(--paper);
-  border-top: 1px solid var(--line);
-  border-radius: 1rem 1rem 0 0;
-  margin-top: -1rem;
-  padding: 0 1rem max(1rem, env(safe-area-inset-bottom));
-  position: relative;
-}
-
-.drawer-handle {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  min-height: 2.25rem;
-  border: 0;
-  background: none;
-  padding: 0;
-}
-
-.drawer-handle span {
-  width: 2.75rem;
-  height: 0.3rem;
-  border-radius: 999px;
-  background: var(--line);
-}
-
-.drawer .editor {
-  display: grid;
-  gap: 0.6rem;
-}
-
 .check-row {
   border: 0;
   padding: 0;
   margin: 0;
   display: grid;
   gap: 0.3rem;
-}
-
-.receipt-hints > label + label {
-  margin-top: 0.6rem;
-}
-
-.receipt-hints summary {
-  cursor: pointer;
-  color: var(--accent);
-  font-weight: 600;
-  min-height: 2.75rem;
-  display: flex;
-  align-items: center;
 }
 
 .attachments {
@@ -5337,7 +5382,6 @@ button.link-button,
 button.star,
 button.select-overlay,
 button.shutter,
-button.drawer-handle,
 .segmented button,
 .menu-item,
 .nav-item,

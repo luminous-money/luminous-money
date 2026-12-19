@@ -4,7 +4,9 @@
  * dismissed (a bank feed's problem, which its accounts' pages and Bank connections go on saying;
  * Unallocated covering a budget, which Take it from… replaces with a move from another fund; a
  * goal overspent, which Move money in… brings back);
- * others go once what's wrong is fixed (a sale that needs a fund, a shop's login).
+ * others go once what's wrong is fixed (a sale that needs a fund, a shop's login). A batch of
+ * receipts that failed is kept in the queue: Try again carries on from where it stopped, Discard
+ * gives up on it.
  */
 import type { Notification } from "../../shared/notifications.js";
 import { useState } from "react";
@@ -19,6 +21,7 @@ import {
   explain,
   useAccounts,
   useDismissNotification,
+  useFailedBatch,
   useFunds,
   useNotifications,
 } from "../lib/queries.js";
@@ -28,6 +31,7 @@ import { Crumbs } from "../components/Crumbs.js";
 export function NotificationsPage({ book }: { book: string }) {
   const queue = useNotifications(book);
   const dismiss = useDismissNotification(book);
+  const batch = useFailedBatch(book);
   const here = `/books/${book}/notifications`;
   const items = queue.data ?? [];
   const [replacing, setReplacing] = useState<Notification | null>(null);
@@ -98,6 +102,34 @@ export function NotificationsPage({ book }: { book: string }) {
                 </p>
               ) : n.kind === "bank-feed" ? (
                 <BankFeedLinks book={book} here={here} notification={n} />
+              ) : n.kind === "receipt-failed" && n.receipt_batch ? (
+                <p className="small">
+                  <button
+                    type="button"
+                    disabled={batch.retry.isPending || batch.discard.isPending}
+                    onClick={() => batch.retry.mutate(n.receipt_batch!)}
+                  >
+                    Try again
+                  </button>{" "}
+                  <button
+                    type="button"
+                    disabled={batch.retry.isPending || batch.discard.isPending}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          "Discard these receipts? Their photos go, and nothing is made from them."
+                        )
+                      )
+                        batch.discard.mutate(n.receipt_batch!);
+                    }}
+                  >
+                    Discard
+                  </button>
+                </p>
+              ) : n.kind === "shop-card" && n.href ? (
+                <p className="small">
+                  <Link href={withBack(n.href, here)}>Include or exclude it ›</Link>
+                </p>
               ) : n.kind === "bank-account" && n.href ? (
                 <p className="small">
                   <Link href={withBack(n.href, here)}>Link it ›</Link>
@@ -132,7 +164,7 @@ export function NotificationsPage({ book }: { book: string }) {
                     Dismiss
                   </button>
                 </div>
-              ) : (
+              ) : n.kind === "receipt-failed" ? null : (
                 <p className="small muted">Goes once it&apos;s fixed.</p>
               )}
             </li>
@@ -140,6 +172,9 @@ export function NotificationsPage({ book }: { book: string }) {
         </ol>
       )}
       {dismiss.error && <p className="card error">{explain(dismiss.error)}</p>}
+      {(batch.retry.error ?? batch.discard.error) && (
+        <p className="card error">{explain(batch.retry.error ?? batch.discard.error)}</p>
+      )}
       {replacing?.cover && (
         <MoveMoneyDialog
           book={book}

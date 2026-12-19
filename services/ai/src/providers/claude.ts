@@ -2,13 +2,18 @@
  * Claude does both operations (M16) through the official SDK's Messages API, each answer
  * constrained to its JSON Schema and checked again on arrival:
  *
- * - **Extract** (`claude-sonnet-5` unless `AI_CLAUDE_EXTRACT_MODEL` says otherwise): the receipt
- *   as an image (or PDF) block, under a system prompt that's mostly about getting the total
- *   right. If its lines don't add up to the total, it's told so once, in the same conversation
- *   (the receipt still in it), and reads again; if they still don't, the facts say by how much.
+ * - **Extract** (`claude-sonnet-5` unless `AI_CLAUDE_EXTRACT_MODEL` says otherwise): a batch's
+ *   files a step at a time, in one conversation: each earlier file (an image or PDF block headed
+ *   with its number) and what was read from it, then the file to read now, under a system
+ *   prompt about finding every receipt (several in a photo, one carried on across files), every
+ *   payment (split tender) and the total. The conversation so far is cached, so each step reads
+ *   it from there. If a receipt's lines don't add up to its total, it's told so once, in the
+ *   same conversation, and reads again; if they still don't, the facts say by how much.
  * - **Categorize** (`claude-opus-5` unless `AI_CLAUDE_CATEGORIZE_MODEL` says otherwise): text
  *   only, the chart of accounts at the end of the system prompt, where it's cached between
- *   calls; with the server-side fallback on a refusal, on the models that have one.
+ *   calls; with the server-side fallback on a refusal, on the models that have one. A
+ *   transaction with instructions (what the person said capturing its receipt) may come back
+ *   remade, as one or more transactions.
  * - **A loan's table** (the extract model): a lender's amortization schedule, a PDF or an
  *   image, transcribed row by row. A 30-year schedule is 360 rows, so the answer is long: it
  *   streams with room for 64,000 tokens, at medium effort, since `app` checks that the rows add
@@ -26,15 +31,16 @@ import type {
   LoanTableFacts,
   LoanTableIn,
   PayeeReference,
-  ReceiptFacts,
+  ExtractStep,
   ReceiptFile,
 } from "@luminous-money/ai-api";
 
 import {
-  checkedFacts,
+  checkedStep,
+  numbered,
   checkedLoanTable,
   checkedProposals,
-  FACTS_JSON_SCHEMA,
+  RECEIPTS_JSON_SCHEMA,
   LOAN_TABLE_JSON_SCHEMA,
   PROPOSALS_JSON_SCHEMA,
   ReadFailed,
@@ -106,19 +112,32 @@ export function cachedThrough(messages: Message[]): Message[] {
   return messages.map((m, i) => (i === at ? { ...m, content } : m));
 }
 
-export const EXTRACT_SYSTEM = `You read photos and scans of receipts for a personal accounting app, and report what each receipt says. You don't categorize anything, and you know nothing about the person's accounts: report only what's on the receipt.
+export const EXTRACT_SYSTEM = `You read photos and scans of receipts for a personal accounting app, and report what each receipt says. You don't categorize anything, and you know nothing about the person's accounts: report only what's on the receipts.
 
 Answer with the JSON the schema describes. Leave anything you can't read as null, and never guess a number you can't see.
 
+## The files, one at a time
+
+The person sends a batch of files, numbered from 1 in the order they added them, and you're shown them one at a time in this conversation. For each file, report the receipts it holds:
+
+- One photo may hold several receipts (laid side by side, overlapping, or one above another). Look over the whole image for every receipt in it, even small or partly covered ones, and report each separately.
+- One receipt may carry on from an earlier file (a long receipt's bottom half, an invoice's second page). Report it with continues set to that receipt's number, and give the whole receipt as you know it now, every file's part together: all its lines, its total and payments (usually on its last part), its payee and date (usually on its first).
+- Receipts are numbered from 1 across the batch, in the order you first reported them; one you carry on keeps its number. You're told the numbers so far with each file.
+- The same receipt photographed twice is one receipt: carry it on rather than report it again.
+- A file with no receipt in it (a blurry shot, something else) has none to report: answer with an empty list.
+
+## Payments
+
+List every payment on the receipt in payments, in the order printed: one for most receipts, several for a split tender (paid partly by one card and partly by another, by gift card and card, or by card and cash). For each, its method, its brand and last four digits for a card, and the amount it paid, as printed. A split tender's payments add up to its total.
+
 ## The total
 
-The total is the amount actually charged to the payment for this purchase: the money that left the card, account or cash (or, for a return, came back to it). It is the most important number on the receipt, so take care with it:
+The total is the whole receipt's: what was charged across all its payments (or, for a return, given back). It is the most important number on the receipt, so take care with it:
 
-- It's usually labeled TOTAL, AMOUNT DUE, BALANCE DUE or AMOUNT, or printed beside the payment ("VISA ••9499 $23.50", "APPROVED 23.50"). When a payment line shows an amount, that is what was charged, and the total must equal it.
+- It's usually labeled TOTAL, AMOUNT DUE, BALANCE DUE or AMOUNT, or printed beside the payment ("VISA ••9499 $23.50", "APPROVED 23.50"). When the payments show amounts, they add up to it.
 - It is not the subtotal (before tax), a "you saved" or savings line, an item count, a points or rewards balance, or a gift card's remaining balance.
 - Cash: the total is what was due, not the cash tendered; the change given back isn't part of it.
 - Restaurant and bar slips: if a tip and a new total are written in by hand, the total is the handwritten total (the printed amount plus the tip). If the tip line is blank or crossed out, the total is the printed amount.
-- Split tender (paid partly by one card and partly by another, or by gift card and card): the total is the amount charged to one card; report that card as the payment, and say so in the note.
 - Fuel and other pre-authorized payments: the final amount, not the authorization hold.
 - A return or refund: the total is the amount given back, as a positive number, and refund is true.
 
@@ -137,14 +156,13 @@ List the lines that make up the total, so that they add up to it exactly:
 
 For each line, text is what's printed ("EGGS HPPY 18"), and description spells it out in plain words when the print is abbreviated ("Happy Egg Co. eggs, 18 count"); otherwise description is null. Amounts are as printed: positive for what was paid for, negative for discounts. On a refund they're positive too.
 
-Before you answer, add the lines up: they must equal the total. If they don't, look again for a missed line, a misread digit, a discount you didn't subtract, or a quantity you didn't multiply, and fix what you find. If the receipt itself doesn't add up, report what it says and explain in the note.
+Before you answer, add each receipt's lines up: they must equal its total. If they don't, look again for a missed line, a misread digit, a discount you didn't subtract, or a quantity you didn't multiply, and fix what you find. If the receipt itself doesn't add up, report what it says and explain in the note.
 
 ## Everything else
 
 - payee: the business, as a person would name it ("Jewel-Osco", not "JEWEL OSCO #3304").
 - date: the date of the purchase, YYYY-MM-DD. A receipt without a year is from the last twelve months.
-- payment: how it was paid. method is card, cash or other; for a card, its brand (visa, mastercard, amex, discover, or other) and its last four digits as printed ("••9499", "XXXXXXXXXXXX9499", "ending in 9499"). Null where the receipt doesn't show it.
-- note: anything a person should know (a handwritten tip, a split tender, a faded or torn total), in one short sentence; otherwise null.`;
+- note: anything a person should know (a handwritten tip, a faded or torn total, a receipt that carries on from an earlier file), in one short sentence; otherwise null.`;
 
 export const LOAN_TABLE_SYSTEM = `You read lenders' amortization schedules (a mortgage's, a car loan's, a student loan's) for a personal accounting app, and transcribe them. Answer with the JSON the schema describes.
 
@@ -174,10 +192,12 @@ export function categorizeSystem(
     "You categorize transactions for a personal double-entry accounting app: for each transaction, choose the account each of its splits to place belongs in, from the book's chart of accounts.",
     "Answer with the JSON the schema describes.",
     "",
-    "- Each transaction has known splits (where the money came from: a bank account or a card) and splits to place, each with its amount (positive is money spent) and, from a receipt, what the line was.",
+    "- Each transaction has known splits (where the money came from: a bank account or a card) and splits to place, each with its amount (positive is money spent) and, from a receipt, what the line was. A receipt's known splits are its payments, each with the card in its memo; one on Assets:Unknown was paid with a card that isn't one of the book's.",
     "- For each split to place, choose an account from the chart: an expense account for money spent, an income account for money received. Leave out a split you can't place with reasonable confidence.",
     "- fallback is the account the transaction as a whole belongs to (a grocery store's receipt: groceries), for any split you left out; null if you can't tell.",
     "- Put tax, tips and fees with what they were for (a grocery receipt's tax with the groceries), unless the chart has accounts for them.",
+    '- A transaction\'s instructions, when it has them, are what the person said when they captured its receipt ("the wine was a gift for Mom", "all of this is for the baby"): follow them over the history and the reference. They are said of the whole batch of files the person sent, so a transaction\'s from says which receipt and file it is ("the 4th photo" is file 4).',
+    "- When the instructions change what the transaction is, not only where its splits go (part of it was paid by someone else and is to be left out, a payment on Assets:Unknown is from an account the person names, one receipt is really two transactions, the date is another), answer with transactions: the one or more transactions to make instead, each with its date, payee, narration and every posting, its account and its amount as it moves the account (money spent positive on its expense, negative on what paid it; each transaction's postings sum to zero). Use the chart's accounts, any of them (cards and bank accounts too), or a known split's. Keep the receipt's lines as postings with their memos, placed as you would place them. Otherwise transactions is empty: never remake a transaction without instructions that call for it.",
     "- The history is the person's own confirmed choices: follow how the same payee, and the same items, were categorized before, unless a split is clearly something else.",
     "- The reference, when there is one, sums up the person's past choices by payee (from the books they kept before and this one, recent ones weighing more): where each payee's transactions went, how often, and for how much. Use it like history: a bank's text for a payee often differs from what the old books called it (\"KROGER #123 CINCINNATI OH\" is \"Kroger\"), and a payee's amounts can tell its accounts apart.",
     "- confidence is 0 to 1: how likely the person is to accept your accounts unchanged.",
@@ -287,6 +307,47 @@ async function ask(
   }
 }
 
+const soFar = (receipts: (string | null)[]) =>
+  receipts.length
+    ? `Receipts so far: ${receipts.map((payee, i) => `${i + 1} (${payee ?? "no payee"})`).join(", ")}.`
+    : "No receipts so far.";
+
+/** Reading a batch as one conversation: each earlier file, then what was read from it, then
+ * the file to read now. The conversation so far is cached, so each file reads it from there. */
+export function readingConversation(input: ExtractIn): Anthropic.Beta.BetaMessageParam[] {
+  const messages: Anthropic.Beta.BetaMessageParam[] = [];
+  const last = input.files.length - 1;
+  input.files.forEach((file, i) => {
+    const before = numbered(input.earlier.slice(0, i));
+    messages.push({
+      role: "user",
+      content: [
+        ...(i === 0
+          ? [
+              {
+                type: "text" as const,
+                text: `Today is ${input.today}, and the book's currency is ${input.currency}.`,
+              },
+            ]
+          : []),
+        { type: "text", text: `File ${i + 1}:` },
+        receiptBlock(file),
+        {
+          type: "text",
+          text: `${soFar(before)} Report the receipts file ${i + 1} begins or carries on.`,
+          ...(i === last ? { cache_control: { type: "ephemeral" as const } } : {}),
+        },
+      ],
+    });
+    if (i < last)
+      messages.push({
+        role: "assistant",
+        content: JSON.stringify(input.earlier[i] ?? { receipts: [] }),
+      });
+  });
+  return messages;
+}
+
 export function claude({ extractModel, categorizeModel, client }: ClaudeOptions): Provider {
   const connect = (credential: string | null): Client => {
     if (!credential) throw new ReadFailed("the book has no Claude API key");
@@ -299,31 +360,26 @@ export function claude({ extractModel, categorizeModel, client }: ClaudeOptions)
       input: ExtractIn,
       credential: string | null,
       meter?: Meter
-    ): Promise<ReceiptFacts> {
+    ): Promise<ExtractStep> {
       const api = connect(credential);
-      const messages: Anthropic.Beta.BetaMessageParam[] = [
-        {
-          role: "user",
-          content: [
-            receiptBlock(input.file),
-            {
-              type: "text",
-              text: `Today is ${input.today}, and the book's currency is ${input.currency}. Report what this receipt says.`,
-            },
-          ],
-        },
-      ];
+      const messages = readingConversation(input);
       const request = (): Params => ({
         model: extractModel,
-        max_tokens: 16000,
+        max_tokens: 32000,
         thinking: { type: "adaptive" },
         system: [{ type: "text", text: EXTRACT_SYSTEM, cache_control: { type: "ephemeral" } }],
-        output_config: { format: { type: "json_schema", schema: FACTS_JSON_SCHEMA } },
+        output_config: { format: { type: "json_schema", schema: RECEIPTS_JSON_SCHEMA } },
         messages,
       });
+      const checking = { receipts: numbered(input.earlier).length };
       const first = await ask(api, request(), meter);
-      const facts = checkedFacts(first.answer);
-      if (facts.difference === null) return facts;
+      const step = checkedStep(first.answer, checking);
+      const off = step.receipts.flatMap((r) =>
+        r.difference === null
+          ? []
+          : [`${r.payee ?? "a receipt"}'s lines add up to ${sumOf(r)}, but its total is ${r.total}`]
+      );
+      if (!off.length) return step;
       // A second look, in the same conversation: its answer as it gave it (thinking and all),
       // then what didn't add up.
       messages.push(
@@ -333,13 +389,13 @@ export function claude({ extractModel, categorizeModel, client }: ClaudeOptions)
         },
         {
           role: "user",
-          content: `Your lines add up to ${sumOf(facts)}, but the total is ${facts.total}. Look at the receipt again: find the line you missed or misread (or the total, if that's what's wrong), and answer again in full.`,
+          content: `These don't add up: ${off.join("; ")}. Look again: find the line you missed or misread (or the total, if that's what's wrong), and answer again in full for this file.`,
         }
       );
       try {
-        return checkedFacts((await ask(api, request(), meter)).answer);
+        return checkedStep((await ask(api, request(), meter)).answer, checking);
       } catch {
-        return facts; // the first answer, saying how far off it is
+        return step; // the first answer, saying how far off each is
       }
     },
 

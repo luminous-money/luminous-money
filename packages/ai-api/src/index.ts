@@ -32,7 +32,7 @@ export type AiSettings = {
   };
   /** Enabled, with a provider the service has and a credential: receipts can be read. */
   ready: boolean;
-  /** Receipt capture's "Itemize receipt?" default. */
+  /** Whether receipts are itemized: each line a split (capture's, and Read receipt's unless it says). */
   itemize: boolean;
   /** May the AI open accounts it thinks a transaction needs? */
   create_accounts: boolean;
@@ -68,19 +68,6 @@ export type AiCredential = {
   books: string[];
 };
 
-/** What the person capturing a receipt said (all optional): hints, not answers. */
-export type ReceiptHints = {
-  /** The base account: where the money came from (or went to). */
-  account?: string | null;
-  /** As stored for the base account: negative is money out (a purchase). */
-  total?: string | null;
-  date?: string | null;
-  payee?: string | null;
-  note?: string | null;
-  /** Itemize it into categorized splits (default: the book's setting). */
-  itemize?: boolean | null;
-};
-
 /** An account in the chart, as categorizing sees it: the leaves it may choose from. */
 export type ChartAccount = {
   name: string;
@@ -93,9 +80,13 @@ export type ChartAccount = {
 /** A receipt as `app` sends it: base64, and its type (an image, or a PDF). */
 export type ReceiptFile = { data: string; media_type: string; filename?: string | null };
 
-/** `POST /api/ai/v1/books/:book/receipts/extract`. */
+/** `POST /api/ai/v1/books/:book/receipts/extract`: one step of reading a batch, a file at a
+ * time in one conversation, so a receipt can carry on from one file into the next. The files
+ * are the batch's so far, in the order the person added them: the last is the one to read now,
+ * and `earlier` is what was read from each one before it, as it was answered then. */
 export type ExtractIn = {
-  file: ReceiptFile;
+  files: ReceiptFile[];
+  earlier: ExtractStep[];
   /** The book's today (a receipt without a year is from the last 12 months) and currency. */
   today: string;
   currency: string;
@@ -114,23 +105,29 @@ export type ReceiptLine = {
   amount: string;
 };
 
-/** What a receipt says, and nothing about the book. Every part may be unknown. */
+/** One way a receipt was paid: a card, cash, a gift card. */
+export type ReceiptPayment = {
+  method: "card" | "cash" | "other" | null;
+  brand: CardBrand | null;
+  last_four: string | null;
+  /** What it paid, as printed: positive. Null when the receipt doesn't say. */
+  amount: string | null;
+};
+
+/** What one receipt says, and nothing about the book. Every part may be unknown. */
 export type ReceiptFacts = {
   payee: string | null;
   date: string | null;
   /** Only when the receipt's differs from the book's. */
   currency: string | null;
-  /** What was charged to the payment (or refunded), as printed: positive. */
+  /** The whole receipt's total, every payment together (or what was refunded): positive. */
   total: string | null;
   /** The receipt's own words where the total was read ("TOTAL 23.50"). */
   total_evidence: string | null;
   /** Money back: a return. */
   refund: boolean;
-  payment: {
-    method: "card" | "cash" | "other" | null;
-    brand: CardBrand | null;
-    last_four: string | null;
-  };
+  /** Every payment, in the order printed: one, or several for a split tender. */
+  payments: ReceiptPayment[];
   /** The lines making up the total (not subtotals), summing to it. */
   lines: ReceiptLine[];
   /** The total less the lines' sum, when they still disagree after a second look; else null. */
@@ -139,6 +136,14 @@ export type ReceiptFacts = {
   note: string | null;
 };
 
+/** A receipt as one file shows it: one it begins, or one an earlier file began that it carries
+ * on (`continues`: that receipt's number, counting every receipt the batch has reported from 1,
+ * in order), with the whole receipt's facts as they're known now. */
+export type ReceiptRead = ReceiptFacts & { continues: number | null };
+
+/** What one file adds to a batch: the receipts it begins or carries on (none: it holds none). */
+export type ExtractStep = { receipts: ReceiptRead[] };
+
 /** A transaction with splits still to place, as `app` asks about it. */
 export type CategorizeTransaction = {
   /** Opaque, unique within the request. */
@@ -146,10 +151,18 @@ export type CategorizeTransaction = {
   date: string;
   payee: string | null;
   narration: string | null;
-  /** Its splits already known (where the money came from), as they move their accounts. */
-  known: { account: string; amount: string | null }[];
+  /** Its splits already known (where the money came from), as they move their accounts; a
+   * receipt's say which card paid (`memo`), and a card that isn't one of the book's is on
+   * `Assets:Unknown`. */
+  known: { account: string; amount: string | null; memo?: string | null }[];
   /** The splits to place, by index, as they move their accounts (an expense is positive). */
   splits: { index: number; amount: string; memo: string | null }[];
+  /** What the person said when they captured it (a receipt's prompt), if anything: it wins,
+   * and may reshape the transaction (`SplitProposal.transactions`). */
+  instructions?: string | null;
+  /** Which of the batch the instructions cover it is, when they cover several ("receipt 2 of
+   * 3, from file 4 of 5"): so "the 4th photo" can be told apart. */
+  from?: string | null;
 };
 
 /** A confirmed transaction from the book that bears on the ones asked about. */
@@ -213,6 +226,18 @@ export type SplitProposal = {
   confidence: number;
   /** One short sentence the person sees in review. */
   reason: string;
+  /** Only for a transaction with instructions that change what it is (part of it left out, a
+   * payment that was someone else's, one receipt made two): the transactions to make instead,
+   * each balancing to zero, every posting with its account and amount. Empty otherwise. */
+  transactions?: RewrittenTransaction[];
+};
+
+/** A transaction as the categorizer would make it, following what the person said. */
+export type RewrittenTransaction = {
+  date: string;
+  payee: string | null;
+  narration: string | null;
+  postings: { account: string; amount: string; memo: string | null; tags?: string[] }[];
 };
 
 export type CategorizeOut = {
@@ -223,9 +248,9 @@ export type CategorizeOut = {
   cost?: AiCost;
 };
 
-/** `POST /api/ai/v1/books/:book/receipts/extract`'s answer: the facts, and what reading them
- * cost. */
-export type ExtractOut = ReceiptFacts & { cost?: AiCost };
+/** `POST /api/ai/v1/books/:book/receipts/extract`'s answer: what the file adds, and what reading
+ * it cost. */
+export type ExtractOut = ExtractStep & { cost?: AiCost };
 
 /** `POST /api/ai/v1/books/:book/loans/extract`: a lender's amortization schedule (a PDF or an
  * image), to read into rows. */

@@ -2,14 +2,20 @@
  * The fake provider (test stacks only): answers without a model, so everything around reading
  * and categorizing can be exercised end to end.
  *
- * - **Extract:** "Fake Store", today, 12.34 charged to the Visa ending 4242, in two lines that
- *   add up to it.
+ * - **Extract** reads a batch's last file by its name: "Fake Store", today, 12.34 charged to
+ *   the Visa ending 4242, in two lines that add up to it. A name with "split" pays half of it
+ *   with another card (••9999); "two" holds a second receipt, "Second Fake Store"; "continued"
+ *   carries on the batch's last receipt with a third line (3.00); "blank" holds none; and
+ *   "fails-N" fails the first N times that file is read (by its name and bytes), "fails"
+ *   every time.
  * - **Categorize:** every split to the chart's first expense account that isn't uncategorized
  *   (with account creation on, the first split to `Expenses:Fake-Store`, proposed to open), and
  *   that account as the fallback. A transaction whose payee or narration contains a reference
  *   entry's payee (ignoring case) goes to that entry's most usual account instead, with "From
  *   the reference" as its reason. With `hsa-fsa-eligible` offered, a split whose memo says
- *   bandage, thermometer or first aid is tagged with it.
+ *   bandage, thermometer or first aid is tagged with it. A transaction whose instructions say
+ *   "only" is remade: its payments not on `Assets:Unknown`, and its first splits that balance
+ *   them.
  * - **A loan's table:** twelve payments of a made-up $12,000 loan at 6%, first due on the 1st
  *   of next January, with $100.00 of escrow each.
  * - **A chat step of Lu's** plays the person's last message as a script, so tests can drive Lu
@@ -24,14 +30,19 @@
  * - **Cost:** each operation (or chat step) is one made-up call, `FAKE_CALL` ($0.0042), so costs
  *   can be shown and summed in tests.
  */
+import { createHash } from "node:crypto";
+
 import type {
   CategorizeOut,
   ExtractIn,
+  ExtractStep,
   LoanTableFacts,
-  ReceiptFacts,
+  ReceiptRead,
+  RewrittenTransaction,
 } from "@luminous-money/ai-api";
 
 import {
+  numbered,
   ReadFailed,
   type CategorizeInput,
   type ChatAnswer,
@@ -108,6 +119,11 @@ export function fakeChat(messages: Message[]): Omit<ChatAnswer, "model"> {
 
 export const FAKE_CARD = { brand: "visa", last_four: "4242" } as const;
 
+/** How many times each "fails-N" file has been read, by its bytes' hash. */
+const failed = new Map<string, number>();
+
+const cents = (d: string) => Math.round(Number(d) * 100);
+
 export const FAKE_CALL = {
   model: "fake",
   input_tokens: 1000,
@@ -119,27 +135,58 @@ export const FAKE_CALL = {
 
 export const fake: Provider = {
   name: "fake",
-  async extract(
-    input: ExtractIn,
-    _credential: string | null,
-    meter?: Meter
-  ): Promise<ReceiptFacts> {
+  async extract(input: ExtractIn, _credential: string | null, meter?: Meter): Promise<ExtractStep> {
     meter?.(FAKE_CALL);
-    return {
-      payee: "Fake Store",
+    const file = input.files.at(-1)!;
+    const name = file.filename ?? "";
+    const failing = /fails(?:-(\d+))?/.exec(name);
+    if (failing) {
+      const key = createHash("sha256").update(name).update(file.data).digest("hex");
+      const tries = (failed.get(key) ?? 0) + 1;
+      failed.set(key, tries);
+      if (!failing[1] || tries <= Number(failing[1]))
+        throw new ReadFailed(`the fake provider couldn't read ${name}, as asked`);
+    }
+    if (/blank/.test(name)) return { receipts: [] };
+    const split = /split/.test(name);
+    const receipt = (payee = "Fake Store"): ReceiptRead => ({
+      continues: null,
+      payee,
       date: input.today,
       currency: null,
       total: "12.34",
       total_evidence: "TOTAL 12.34",
       refund: false,
-      payment: { method: "card", ...FAKE_CARD },
+      payments: split
+        ? [
+            { method: "card", ...FAKE_CARD, amount: "6.17" },
+            { method: "card", brand: "visa", last_four: "9999", amount: "6.17" },
+          ]
+        : [{ method: "card", ...FAKE_CARD, amount: "12.34" }],
       lines: [
         { text: "FIRST ITEM", description: "First item", amount: "6.17" },
         { text: "SECOND ITEM", description: "Second item", amount: "6.17" },
       ],
       difference: null,
       note: "Read by the fake provider",
-    };
+    });
+    const so = numbered(input.earlier).length;
+    if (/continued/.test(name) && so) {
+      const whole = receipt(numbered(input.earlier)[so - 1] ?? "Fake Store");
+      return {
+        receipts: [
+          {
+            ...whole,
+            continues: so,
+            total: "15.34",
+            total_evidence: "TOTAL 15.34",
+            payments: [{ method: "card", ...FAKE_CARD, amount: "15.34" }],
+            lines: [...whole.lines, { text: "THIRD ITEM", description: null, amount: "3.00" }],
+          },
+        ],
+      };
+    }
+    return { receipts: [receipt(), ...(/two/.test(name) ? [receipt("Second Fake Store")] : [])] };
   },
   async categorize(
     input: CategorizeInput,
@@ -164,8 +211,42 @@ export const fake: Provider = {
       eligible && /bandage|thermometer|first aid/i.test(memo ?? "")
         ? { tags: ["hsa-fsa-eligible"] }
         : {};
+    /** Told "only": its payments on the book's accounts, and the first splits that pay them. */
+    const remade = (t: CategorizeInput["transactions"][number]): RewrittenTransaction[] => {
+      if (!/\bonly\b/i.test(t.instructions ?? "")) return [];
+      const paying = (t.known ?? []).filter((k) => k.account !== "Assets:Unknown" && k.amount);
+      const owed = -paying.reduce((n, k) => n + cents(k.amount!), 0);
+      const postings: RewrittenTransaction["postings"] = paying.map((k) => ({
+        account: k.account,
+        amount: k.amount!,
+        memo: k.memo ?? null,
+      }));
+      let sum = 0;
+      for (const split of t.splits) {
+        if (sum >= owed) break;
+        sum += cents(split.amount);
+        postings.push({
+          account: category ?? "Expenses:Uncategorized",
+          amount: split.amount,
+          memo: split.memo,
+        });
+      }
+      return sum === owed
+        ? [{ date: t.date, payee: t.payee, narration: t.narration, postings }]
+        : [];
+    };
     return {
       proposals: input.transactions.map((t) => {
+        const transactions = remade(t);
+        if (transactions.length)
+          return {
+            id: t.id,
+            splits: [],
+            fallback: category,
+            confidence: 0.8,
+            reason: "Remade as the person said",
+            transactions,
+          };
         const known = referenced(`${t.payee ?? ""} ${t.narration ?? ""}`);
         if (known)
           return {
