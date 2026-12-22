@@ -72,8 +72,11 @@ invoice; and rules), then their push on the first build:
   across a reload, then the real failure, as the stack runs no `shops`). `pnpm test` passed; `pnpm e2e`:
   API and the command passed, browser 178 of 180: the known "going to a date", and brokerage
   under load (it, camera, hsa and m4 then passed 14 of 14 alone).
+- **`v1.29.0` is released:** CI on `feb8738` passed, and the Release workflow passed whole:
+  the images, the command, the AppImage and the dmg. Emmer takes it nightly.
 
-**Next:** commit and release; Kael tries Attach invoice on the transaction that started it. Then, as
+**Next:** once Emmer has `v1.29.0`, Kael tries Attach invoice on the transaction that started
+it, and a photo at High. Then, as
 before, Special Home Maintenance and Repair.
 
 ## Before that (2026-12-18): receipt capture as a batch with a prompt, through a queue
