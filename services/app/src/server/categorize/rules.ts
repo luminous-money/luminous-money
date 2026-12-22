@@ -6,8 +6,13 @@
  */
 import type { IncomingTransaction } from "../../shared/categorizer-api.js";
 import { add, isNegative, negate } from "../../shared/decimal.js";
-import { payeeKey } from "../../shared/payees.js";
-import { specificity, type CategoryRule, type CategoryRuleIn } from "../../shared/rules.js";
+import {
+  patternProblem,
+  specificity,
+  textMatches,
+  type CategoryRule,
+  type CategoryRuleIn,
+} from "../../shared/rules.js";
 import type { Account } from "@luminous-money/ledger-client";
 import type { Categorizer, Request } from "./types.js";
 
@@ -18,8 +23,8 @@ export function matches(rule: CategoryRule, t: IncomingTransaction): boolean {
   const c = rule.conditions;
   if (specificity(c) === 0) return false;
   if (c.account && c.account !== t.account) return false;
-  if (c.key && c.key !== payeeKey(t.description)) return false;
-  if (c.contains && !t.description.toLowerCase().includes(c.contains.toLowerCase())) return false;
+  if (c.payee && !textMatches(t.payee ?? "", c.payee, c.payee_regex, true)) return false;
+  if (c.contains && !textMatches(t.description, c.contains, c.contains_regex, false)) return false;
   if (c.min && !atMost(c.min, t.amount.number)) return false;
   if (c.max && !atMost(t.amount.number, c.max)) return false;
   return true;
@@ -75,6 +80,10 @@ export function ruleProblem(
   if (!rule?.name?.trim()) return "Name the rule";
   const c = rule.conditions;
   if (!c || specificity(c) === 0) return "Give the rule at least one condition";
+  for (const mark of [c.payee_regex, c.contains_regex])
+    if (mark !== undefined && typeof mark !== "boolean") return "A regex mark is true or false";
+  const pattern = patternProblem(c);
+  if (pattern) return pattern;
   for (const bound of [c.min, c.max])
     if (bound && !DECIMAL.test(bound)) return "Amounts are numbers, like -25.00";
   const leaves = new Set(

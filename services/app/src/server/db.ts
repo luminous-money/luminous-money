@@ -22,7 +22,12 @@ import type {
 } from "../shared/imports.js";
 import type { FetchResult, TransactionIn } from "@luminous-money/ledger-client";
 
-import type { CategoryRule, CategoryRuleIn, RuleConditions } from "../shared/rules.js";
+import {
+  keyPattern,
+  type CategoryRule,
+  type CategoryRuleIn,
+  type RuleConditions,
+} from "../shared/rules.js";
 import type { ReconcileDraft } from "../shared/reconcile.js";
 import type { Occurrence, Rule, TransactionTemplate } from "../shared/schedule.js";
 import type { Loan, LoanAccounts } from "../shared/loans.js";
@@ -531,7 +536,74 @@ export const MIGRATIONS: Migration[] = [
       ["PRIMARY KEY (batch_id, position)"]
     ),
   ],
+  // 31: the rule a proposal came from, if one did (2026-12-21): review links to it ("View the
+  // rule") where it would offer to make one.
+  ["ALTER TABLE proposal ADD COLUMN rule_id TEXT"],
+  // 32: an Amazon order's invoice being fetched for a transaction, on demand (2026-12-21): kept
+  // so its card and page say "Fetching invoice…" across a reload, and a restart carries on; one
+  // that failed keeps why, until it's tried again. Done, it's gone.
+  [
+    createTable("invoice_fetch", [
+      "transaction_id TEXT PRIMARY KEY",
+      "book_id TEXT NOT NULL",
+      "user_id TEXT NOT NULL",
+      "orders TEXT NOT NULL", // JSON: the order numbers
+      "state TEXT NOT NULL DEFAULT 'fetching'", // fetching, failed
+      "detail TEXT",
+    ]),
+    "CREATE INDEX invoice_fetch_book ON invoice_fetch (book_id)",
+  ],
+  // 33: rules match the payee and the description, not the payee key (Kael, 2026-12-21: "less
+  // confusing"). Each key becomes a description pattern of its words in order (`keyPattern`),
+  // beside any text the rule had (both must hold).
+  [
+    (db: DatabaseSync) => {
+      const rules = db.prepare("SELECT id, conditions FROM category_rule").all() as {
+        id: string;
+        conditions: string;
+      }[];
+      for (const r of rules) {
+        const { key, key_regex, ...c } = JSON.parse(r.conditions) as Record<string, unknown> & {
+          key?: string | null;
+          key_regex?: boolean;
+          contains?: string | null;
+          contains_regex?: boolean;
+        };
+        if (key === undefined && key_regex === undefined && "payee" in c) continue;
+        const pattern = key ? (key_regex ? key : keyPattern(key)) : null;
+        const text = c.contains
+          ? c.contains_regex
+            ? c.contains
+            : c.contains.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+          : null;
+        const conditions = {
+          ...c,
+          payee: null,
+          ...(pattern
+            ? {
+                contains: text ? `^(?=.*(?:${pattern}))(?=.*(?:${text}))` : pattern,
+                contains_regex: true,
+              }
+            : {}),
+        };
+        db.prepare("UPDATE category_rule SET conditions = ? WHERE id = ?").run(
+          JSON.stringify(conditions),
+          r.id
+        );
+      }
+    },
+  ],
 ];
+
+/** An order's invoice being fetched for a transaction, or one that failed (and why). */
+export type InvoiceFetch = {
+  transaction_id: string;
+  book_id: string;
+  user_id: string;
+  orders: string[];
+  state: "fetching" | "failed";
+  detail: string | null;
+};
 
 /** A batch of receipts in the queue: its files in order (each with what it said when read),
  * what it's written so far, and how it stands. */
@@ -608,6 +680,8 @@ export type StoredProposal = {
   payee: string | null;
   payee_categorizer: string | null;
   proposal: unknown;
+  /** The rule its category came from, if one did. */
+  rule_id: string | null;
   /** The tags it put on splits, and who proposed each (a categorizer, or a shop). */
   tags: TagSource[] | null;
   accepted: boolean | null;
@@ -1912,6 +1986,7 @@ export class AppDb {
         "DELETE FROM loan WHERE book_id = ?",
         "DELETE FROM category_rule WHERE book_id = ?",
         "DELETE FROM proposal WHERE book_id = ?",
+        "DELETE FROM invoice_fetch WHERE book_id = ?",
         "DELETE FROM price_fetch WHERE book_id = ?",
         "DELETE FROM book_setting WHERE book_id = ?",
         "DELETE FROM simplefin_link WHERE book_id = ?",
@@ -2236,19 +2311,66 @@ export class AppDb {
     transaction(this.db, () => uses.forEach((n, id) => bump.run(n, id)));
   }
 
+  // Invoices fetched on demand
+
+  /** Start fetching a transaction's invoices (over one that failed); false if it's fetching. */
+  startInvoiceFetch(book: string, transaction: string, user: string, orders: string[]): boolean {
+    const stamp = now();
+    const changed = this.db
+      .prepare(
+        `INSERT INTO invoice_fetch (transaction_id, book_id, user_id, orders, state, detail, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 'fetching', NULL, ?, ?)
+         ON CONFLICT (transaction_id) DO UPDATE SET user_id = excluded.user_id,
+           orders = excluded.orders, state = 'fetching', detail = NULL,
+           updated_at = excluded.updated_at
+         WHERE invoice_fetch.state != 'fetching'`
+      )
+      .run(transaction, book, user, JSON.stringify(orders), stamp, stamp);
+    return changed.changes > 0;
+  }
+
+  /** A book's invoice fetches (or, with no book, every one still fetching: to carry on). */
+  invoiceFetches(book?: string): InvoiceFetch[] {
+    const rows = (
+      book
+        ? this.db.prepare("SELECT * FROM invoice_fetch WHERE book_id = ?").all(book)
+        : this.db.prepare("SELECT * FROM invoice_fetch WHERE state = 'fetching'").all()
+    ) as (Omit<InvoiceFetch, "orders"> & { orders: string })[];
+    return rows.map((r) => ({
+      transaction_id: r.transaction_id,
+      book_id: r.book_id,
+      user_id: r.user_id,
+      orders: JSON.parse(r.orders) as string[],
+      state: r.state,
+      detail: r.detail,
+    }));
+  }
+
+  /** A fetch that's done (gone), or failed (with why). */
+  endInvoiceFetch(transaction: string, failed?: string): void {
+    if (failed === undefined)
+      this.db.prepare("DELETE FROM invoice_fetch WHERE transaction_id = ?").run(transaction);
+    else
+      this.db
+        .prepare(
+          "UPDATE invoice_fetch SET state = 'failed', detail = ?, updated_at = ? WHERE transaction_id = ?"
+        )
+        .run(failed, now(), transaction);
+  }
+
   // Proposals
 
   saveProposals(proposals: Omit<StoredProposal, "accepted" | "payee_accepted">[]): void {
     const stamp = now();
     const insert = this.db.prepare(
       `INSERT INTO proposal (transaction_id, book_id, request_id, incoming_id, categorizer, confidence, reason,
-         postings, payee, payee_categorizer, proposal, tags, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         postings, payee, payee_categorizer, proposal, rule_id, tags, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (transaction_id) DO UPDATE SET request_id = excluded.request_id,
          incoming_id = excluded.incoming_id, categorizer = excluded.categorizer,
          confidence = excluded.confidence, reason = excluded.reason, postings = excluded.postings,
          payee = excluded.payee, payee_categorizer = excluded.payee_categorizer,
-         proposal = excluded.proposal, tags = excluded.tags, accepted = NULL, payee_accepted = NULL,
+         proposal = excluded.proposal, rule_id = excluded.rule_id, tags = excluded.tags, accepted = NULL, payee_accepted = NULL,
          updated_at = excluded.updated_at`
     );
     transaction(this.db, () => {
@@ -2265,6 +2387,7 @@ export class AppDb {
           p.payee,
           p.payee_categorizer,
           p.proposal ? JSON.stringify(p.proposal) : null,
+          p.rule_id ?? null,
           p.tags?.length ? JSON.stringify(p.tags) : null,
           stamp,
           stamp
@@ -2294,6 +2417,10 @@ export class AppDb {
       payee: p.payee,
       confidence: p.confidence,
       reason: p.reason,
+      // Only while the rule's still there to view.
+      ...(p.rule_id && this.db.prepare("SELECT 1 FROM category_rule WHERE id = ?").get(p.rule_id)
+        ? { rule_id: p.rule_id }
+        : {}),
       ...(p.tags ? { tags: p.tags } : {}),
     };
   }

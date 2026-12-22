@@ -21,3 +21,24 @@ export function BrokerageNote({ meta }: { meta: Record<string, unknown> | null |
     </p>
   );
 }
+
+/** The shop's order a transaction was read from (Amazon orders: `order:`, `order-url:`), linked
+ * to the order's page at the shop (Kael, 2026-12-21). */
+export function OrderNote({ meta }: { meta: Record<string, unknown> | null | undefined }) {
+  const order = meta?.order;
+  if (typeof order !== "string" || !order) return null;
+  const url = meta?.["order-url"];
+  const safe = typeof url === "string" && /^https:\/\//.test(url) ? url : null;
+  return (
+    <p className="small muted receipt-note" aria-label="The order">
+      Order:{" "}
+      {safe ? (
+        <a href={safe} target="_blank" rel="noreferrer">
+          {order}
+        </a>
+      ) : (
+        order
+      )}
+    </p>
+  );
+}

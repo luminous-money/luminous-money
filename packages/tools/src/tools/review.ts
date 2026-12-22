@@ -19,18 +19,30 @@ const RULE: Record<string, JsonSchema> = {
   conditions: obj(
     {
       account: { type: ["string", "null"], description: "The account imported into." },
-      key: { type: ["string", "null"], description: "The description's payee key equals this." },
+      payee: {
+        type: ["string", "null"],
+        description:
+          "The payee (as the bank gave it) is this, ignoring case; with payee_regex, matches it.",
+      },
       contains: {
         type: ["string", "null"],
-        description: "The description contains this (ignoring case).",
+        description:
+          "The description contains this (ignoring case); with contains_regex, matches it.",
       },
+      payee_regex: bool(
+        "`payee` is a JavaScript regular expression, found anywhere in the payee unless anchored."
+      ),
+      contains_regex: bool(
+        "`contains` is a JavaScript regular expression, found anywhere in the description " +
+          "(ignoring case) unless anchored."
+      ),
       min: {
         type: ["string", "null"],
         description: "The amount (negative is money out) is at least this.",
       },
       max: { type: ["string", "null"], description: "The amount is at most this." },
     },
-    ["account", "key", "contains", "min", "max"],
+    ["account", "payee", "contains", "min", "max"],
     "Every condition is optional (null), but a rule needs one; all must hold."
   ),
   account: str("The category: the account on the other side."),

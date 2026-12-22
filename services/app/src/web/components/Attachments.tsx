@@ -3,9 +3,12 @@
  * to open or remove, and the camera button to add one: Open camera (grayed out without one) or
  * Upload. A transaction not saved yet holds what's added (`pending`) until it is. With the
  * book's AI set up, a photo or PDF it holds can be read into it as its receipt (Read receipt):
- * its splits become the receipt's, and it's back in review, where this goes.
+ * its splits become the receipt's, and it's back in review, where this goes. One read from an
+ * Amazon order, tagged HSA or FSA eligible and holding nothing, has Attach invoice: the order's
+ * invoice, fetched from Amazon in the background (InvoiceButton; Kael, 2026-12-21).
  */
 import { useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
 
 import { receiptStepWords, type ReceiptStep } from "../lib/appApi.js";
@@ -20,6 +23,7 @@ import {
   useReceiptsReady,
 } from "../lib/queries.js";
 import { CameraView, prepared, useHasCamera } from "./Camera.js";
+import { InvoiceButton } from "./InvoiceButton.js";
 
 export type Pending = { blob: Blob; name: string };
 
@@ -29,6 +33,7 @@ export function Attachments({
   canWrite,
   pending,
   onPending,
+  invoice,
 }: {
   book: string;
   /** The saved transaction, or "" for a new one. */
@@ -37,6 +42,8 @@ export function Attachments({
   /** A new transaction's files, held until it's saved. */
   pending?: Pending[];
   onPending?: (files: Pending[]) => void;
+  /** Whether it can have its Amazon order's invoice (from one, eligible: `invoiceOffered`). */
+  invoice?: boolean;
 }) {
   const saved = useAttachments(book, transaction);
   const attach = useAttach(book, transaction);
@@ -71,6 +78,7 @@ export function Attachments({
       setError(explain(e));
     }
   };
+  const invoiceShown = invoice && canWrite && !!transaction && saved.data?.length === 0;
   // Saved ones and held ones, shown alike.
   const items = transaction
     ? (saved.data ?? []).map((a: Attachment) => ({
@@ -99,6 +107,7 @@ export function Attachments({
         {canWrite && <AddAttachment onFile={(f) => void add(f)} busy={attach.isPending} />}
       </div>
       {items.length === 0 && <p className="small muted">None yet.</p>}
+      {invoiceShown && <InvoiceButton book={book} transaction={transaction} />}
       <ul className="attachment-list">
         {items.map((a) => (
           <li key={a.key} className="attachment">
@@ -143,13 +152,17 @@ export function Attachments({
   );
 }
 
-/** The camera button: a choice of Open camera (if there is one) or Upload. */
+/** The camera button (or, given `label`, a text button saying it): a choice of Open camera (if
+ * there is one) or Upload. The camera covers the page from `body`, so a card it's on (a review
+ * card, which moves as it's swiped) neither holds it nor takes its taps and drags. */
 export function AddAttachment({
   onFile,
   busy,
+  label,
 }: {
   onFile: (file: Pending) => void;
   busy?: boolean;
+  label?: string;
 }) {
   const [choosing, setChoosing] = useState(false);
   const [shooting, setShooting] = useState(false);
@@ -157,16 +170,28 @@ export function AddAttachment({
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
-      <button
-        type="button"
-        className="icon camera-button"
-        aria-label="Add an attachment"
-        aria-expanded={choosing}
-        disabled={busy}
-        onClick={() => setChoosing(!choosing)}
-      >
-        <CameraIcon />
-      </button>
+      {label ? (
+        <button
+          type="button"
+          className="plain small"
+          aria-expanded={choosing}
+          disabled={busy}
+          onClick={() => setChoosing(!choosing)}
+        >
+          {busy ? "Attaching…" : label}
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="icon camera-button"
+          aria-label="Add an attachment"
+          aria-expanded={choosing}
+          disabled={busy}
+          onClick={() => setChoosing(!choosing)}
+        >
+          <CameraIcon />
+        </button>
+      )}
       <input
         ref={input}
         type="file"
@@ -194,19 +219,28 @@ export function AddAttachment({
           </button>
         </div>
       )}
-      {shooting && (
-        <div className="camera-dialog" role="dialog" aria-label="Camera">
-          <CameraView
-            onShot={(photo) => {
-              setShooting(false);
-              onFile({ blob: photo, name: `photo-${Date.now()}.jpg` });
-            }}
-          />
-          <button type="button" onClick={() => setShooting(false)}>
-            Cancel
-          </button>
-        </div>
-      )}
+      {shooting &&
+        createPortal(
+          // React's events still reach the card through the portal: stop them here.
+          <div
+            className="camera-dialog"
+            role="dialog"
+            aria-label="Camera"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <CameraView
+              onShot={(photo) => {
+                setShooting(false);
+                onFile({ blob: photo, name: `photo-${Date.now()}.jpg` });
+              }}
+            />
+            <button type="button" onClick={() => setShooting(false)}>
+              Cancel
+            </button>
+          </div>,
+          document.body
+        )}
     </>
   );
 }

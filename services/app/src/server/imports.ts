@@ -238,6 +238,7 @@ export function summarize({ category, payee, tags }: Decision): ProposalSummary 
     payee: payee?.payee ?? null,
     confidence: category?.confidence ?? null,
     reason: category?.reason ?? payee?.reason ?? null,
+    ...(category?.rule_id ? { rule_id: category.rule_id } : {}),
     ...(tags?.length ? { tags } : {}),
   };
 }

@@ -3460,6 +3460,21 @@ main a.largest-row,
   place-items: center;
 }
 
+/* The photo size, over the live view's top corner (Camera.tsx). */
+.photo-size {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+}
+
+.photo-size select {
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 999px;
+  padding: 0.3rem 0.7rem;
+}
+
 .camera-error {
   color: #fff;
   padding: 1rem;

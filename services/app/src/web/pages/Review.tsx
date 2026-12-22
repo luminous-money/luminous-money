@@ -4,7 +4,7 @@ import { Link, useLocation, useSearch } from "wouter";
 
 import { AccountName, AccountPicker, type AccountCreation } from "../components/AccountPicker.js";
 import { SelectBar } from "../components/SelectBar.js";
-import { BrokerageNote, ReceiptNote } from "../components/ReceiptNote.js";
+import { BrokerageNote, OrderNote, ReceiptNote } from "../components/ReceiptNote.js";
 import { TagChips, TagInput } from "../components/Tags.js";
 import { filteredLabel, ListTools, useLedgerView } from "../components/LedgerFilter.js";
 import { useBulkActions, useBulkRun } from "../lib/bulk.js";
@@ -24,6 +24,7 @@ import { selectClick, useSelection } from "../lib/selection.js";
 import { similarUnconfirmed } from "../lib/similar.js";
 import {
   explain,
+  useAttach,
   readSkipped,
   useAccountCreation,
   useAccounts,
@@ -57,6 +58,9 @@ import { typeOf } from "../../shared/funds.js";
 import type { ShortTransaction } from "../lib/ledger.js";
 import { Loading } from "../components/Loading.js";
 import { Crumbs } from "../components/Crumbs.js";
+import { InvoiceButton } from "../components/InvoiceButton.js";
+import { AddAttachment } from "../components/Attachments.js";
+import { amazonOrders } from "../../shared/orders.js";
 
 /**
  * The review queue: unconfirmed transactions to categorize and confirm, and imported rows matched
@@ -464,6 +468,7 @@ function QueueItem({
           />
 
           <ReceiptNote meta={t.meta} />
+          <OrderNote meta={t.meta} />
           <BrokerageNote meta={t.meta} />
 
           <BaseChoice
@@ -515,13 +520,24 @@ function QueueItem({
                   </button>
                 </p>
               )}
-              {view.counterpart.account !== UNCATEGORIZED && (
+              {/* A saved rule's category, still chosen: its rule to view, not another to make
+                  (Kael, 2026-12-21). */}
+              {proposal?.rule_id && proposal.accounts[0] === view.counterpart.account ? (
                 <Link
                   className="small remember"
-                  href={withBack(`/books/${book}/rules/new?from=${t.id}`, here)}
+                  href={withBack(`/books/${book}/rules/${proposal.rule_id}`, here)}
                 >
-                  Remember as a rule…
+                  View the rule
                 </Link>
+              ) : (
+                view.counterpart.account !== UNCATEGORIZED && (
+                  <Link
+                    className="small remember"
+                    href={withBack(`/books/${book}/rules/new?from=${t.id}`, here)}
+                  >
+                    Remember as a rule…
+                  </Link>
+                )
               )}
             </div>
           ) : (
@@ -564,7 +580,12 @@ function QueueItem({
           )}
 
           <TagSources sources={proposal?.tags} postings={t.postings} />
-          <NeedsReceipt book={book} transaction={t} here={here} />
+          <NeedsReceipt
+            book={book}
+            transaction={t}
+            here={here}
+            tagged={tags.includes(HSA_FSA_ELIGIBLE)}
+          />
 
           <PairedTransfer book={book} transaction={t} />
 
@@ -782,26 +803,48 @@ function TagSources({
 /**
  * HSA tracking: spending an HSA or FSA can pay back needs its documentation, so a card with an
  * `#hsa-fsa-eligible` split and no file attached says so, with a way to attach one (the
- * transaction's page) and to see every other still without one. Worked out, not stored: attaching
- * a file, or taking the tag off, is all it takes.
+ * transaction's page) and to see every other still without one; one read from an Amazon order
+ * fetches its invoice right here (Attach invoice, Kael 2026-12-21: tagged in review, done before
+ * confirming). Worked out, not stored: attaching a file, or taking the tag off, is all it takes.
+ * `tagged` is the card's tags as they are this moment, so it shows as the tag's added.
  */
 function NeedsReceipt({
   book,
   transaction: t,
   here,
+  tagged,
 }: {
   book: string;
   transaction: Transaction;
   here: string;
+  tagged: boolean;
 }) {
-  if (t.attachments || !t.postings.some((p) => p.tags?.includes(HSA_FSA_ELIGIBLE))) return null;
+  const attach = useAttach(book, t.id);
+  if (t.attachments || !tagged) return null;
   const all = `/books/${book}/transactions?tag=${HSA_FSA_ELIGIBLE}&receipt=no`;
   return (
-    <p className="small needs-receipt">
+    <div className="small needs-receipt">
       HSA or FSA eligible, without a receipt to claim it with.{" "}
-      <Link href={withBack(`/books/${book}/transactions/${t.id}`, here)}>Attach one</Link>
+      {amazonOrders(t.meta).length > 0 && (
+        <>
+          <InvoiceButton book={book} transaction={t.id} />{" "}
+        </>
+      )}
+      {/* Attached here, from the card (Kael, 2026-12-21: a link to the transaction's page read
+          as the card taking the tap). */}
+      <AddAttachment
+        label="Attach one"
+        busy={attach.isPending}
+        onFile={(f) => attach.mutate({ file: f.blob, filename: f.name })}
+      />
       {" · "}
       <Link href={withBack(all, here)}>All without one</Link>
-    </p>
+      {attach.error && (
+        <span role="alert" className="error">
+          {" "}
+          {explain(attach.error)}
+        </span>
+      )}
+    </div>
   );
 }

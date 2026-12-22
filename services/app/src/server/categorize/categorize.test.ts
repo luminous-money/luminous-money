@@ -7,8 +7,9 @@ import { guessProfile } from "@luminous-money/csv-import";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { CategorizeRequest, HistoryTransaction } from "../../shared/categorizer-api.js";
-import type { RuleConditions } from "../../shared/rules.js";
-import { AppDb } from "../db.js";
+import { keyPattern, specificity, type RuleConditions } from "../../shared/rules.js";
+import { open, migrate } from "@luminous-money/db";
+import { AppDb, MIGRATIONS } from "../db.js";
 import { decidedPostings } from "../funds.js";
 import { importFile } from "../imports.js";
 import { FakeLedger } from "../testing.js";
@@ -16,7 +17,7 @@ import { categorize, placed, SETTLE } from "./chain.js";
 import { external, providersFrom } from "./external.js";
 import { history, historyCategorizer } from "./history.js";
 import { items } from "./items.js";
-import { rules } from "./rules.js";
+import { matches, ruleProblem, rules } from "./rules.js";
 import { applyRule, coveredBy, settle, suggestUnconfirmed } from "./service.js";
 import type { Categorizer, Incoming, Request } from "./types.js";
 
@@ -237,7 +238,7 @@ describe("rules", () => {
     id,
     book_id: "b",
     name: id,
-    conditions: { account: null, key: null, contains: null, min: null, max: null, ...conditions },
+    conditions: { account: null, payee: null, contains: null, min: null, max: null, ...conditions },
     account,
     payee: null,
     auto_confirm: false,
@@ -269,14 +270,133 @@ describe("rules", () => {
     });
   });
 
-  it("matches payee keys exactly", async () => {
-    const all = [rule("k", { key: "corner cafe chicago" }, "Expenses:Food:Coffee")];
+  it("matches the payee as the bank gave it, whole, ignoring case", async () => {
+    const all = [rule("p", { payee: "costco gas" }, "Expenses:Auto:Fuel")];
     const r = rules(() => all);
+    const paid = (payee: string | null) => ({ ...row("COSTCO GAS #0388 BOLINGBROOK IL"), payee });
 
+    expect((await r.categorize(request([paid("Costco Gas")]))).proposals).toHaveLength(1);
+    expect((await r.categorize(request([paid("Costco Gas Station")]))).proposals).toHaveLength(0);
+    expect((await r.categorize(request([paid(null)]))).proposals).toHaveLength(0);
+  });
+
+  it("a payee key matched by before is its words in the description, in order", async () => {
+    expect(keyPattern("corner cafe chicago")).toBe("\\bcorner\\b.*\\bcafe\\b.*\\bchicago\\b");
+    const all = [
+      rule(
+        "k",
+        { contains: keyPattern("corner cafe chicago"), contains_regex: true },
+        "Expenses:Food:Coffee"
+      ),
+    ];
+    const r = rules(() => all);
     expect(
       (await r.categorize(request([row("POS CORNER CAFE #1 CHICAGO IL")]))).proposals
     ).toHaveLength(1);
     expect((await r.categorize(request([row("CORNER CAFE EVANSTON")]))).proposals).toHaveLength(0);
+    expect((await r.categorize(request([row("CORNERSTONE CAFE CHICAGO")]))).proposals).toHaveLength(
+      0
+    );
+  });
+
+  it("reads a pattern as typed when marked a regular expression, and literally when not", async () => {
+    const hits = async (conditions: Partial<RuleConditions>, description: string) =>
+      (
+        await rules(() => [rule("r", conditions, "Expenses:Food:Coffee")]).categorize(
+          request([row(description)])
+        )
+      ).proposals.length === 1;
+
+    // Plain, nothing in it is special.
+    expect(await hits({ contains: "amzn.com" }, "AMZN.COM/BILL WA")).toBe(true);
+    expect(await hits({ contains: "amzn.com" }, "AMZNXCOM/BILL WA")).toBe(false);
+    expect(await hits({ contains: "(tip)" }, "CAFE (TIP) 4.00")).toBe(true);
+    // A regular expression: `\s`, `\.` and `\t` work as typed, anywhere, ignoring case.
+    expect(await hits({ contains: "amzn\\s+mktp", contains_regex: true }, "AMZN  Mktp US*2X")).toBe(
+      true
+    );
+    expect(await hits({ contains: "amzn\\.com", contains_regex: true }, "AMZNXCOM/BILL")).toBe(
+      false
+    );
+    expect(await hits({ contains: "a\\tb", contains_regex: true }, "A\tB")).toBe(true);
+    expect(await hits({ contains: "^cafe", contains_regex: true }, "POS CAFE")).toBe(false);
+    // The payee's, against the payee: anywhere unless anchored.
+    const paid = async (pattern: string, payee: string) =>
+      (
+        await rules(() => [
+          rule("r", { payee: pattern, payee_regex: true }, "Expenses:Food:Coffee"),
+        ]).categorize(request([{ ...row("POS 1234"), payee }]))
+      ).proposals.length === 1;
+    expect(await paid("^corner\\s+cafe", "Corner Cafe Chicago")).toBe(true);
+    expect(await paid("cafe$", "Corner Cafe Chicago")).toBe(false);
+    // One that won't compile matches nothing (and can't be saved).
+    expect(await hits({ contains: "caf(", contains_regex: true }, "CAF(")).toBe(false);
+  });
+
+  it("a rule kept with a payee key matches its words in the description after (migration 33)", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "app-")), "app.sqlite");
+    const old = open(path);
+    migrate(old, MIGRATIONS.slice(0, 32));
+    const keep = (id: string, conditions: object) =>
+      old
+        .prepare(
+          `INSERT INTO category_rule (id, book_id, name, conditions, account, payee, auto_confirm, created_at, updated_at)
+           VALUES (?, 'b', ?, ?, 'Expenses:Auto:Fuel', NULL, 0, 't', 't')`
+        )
+        .run(id, id, JSON.stringify(conditions));
+    keep("key", { account: null, key: "costco gas", contains: null, min: null, max: null });
+    keep("both", { account: null, key: "costco gas", contains: "#0388", min: null, max: null });
+    keep("text", { account: null, key: null, contains: "google fi", min: null, max: null });
+    old.close();
+
+    const db = new AppDb(path);
+    expect(db.rule("b", "key")!.conditions).toEqual({
+      account: null,
+      payee: null,
+      contains: "\\bcostco\\b.*\\bgas\\b",
+      contains_regex: true,
+      min: null,
+      max: null,
+    });
+    expect(db.rule("b", "text")!.conditions).toEqual({
+      account: null,
+      payee: null,
+      contains: "google fi",
+      min: null,
+      max: null,
+    });
+    const both = db.rule("b", "both")!;
+    const fits = (description: string) =>
+      matches(both, { ...row(description), payee: null } as never);
+    expect(fits("COSTCO GAS #0388 BOLINGBROOK IL")).toBe(true);
+    expect(fits("COSTCO GAS #0412 BOLINGBROOK IL")).toBe(false);
+  });
+
+  it("refuses a regular expression that won't compile; the marks aren't conditions", () => {
+    const accounts = [{ name: "Expenses:Food:Coffee", kind: "leaf" }] as never;
+    const conditions = { account: null, payee: null, contains: "caf(", min: null, max: null };
+    const saving = (c: RuleConditions) =>
+      ruleProblem(
+        {
+          name: "x",
+          conditions: c,
+          account: "Expenses:Food:Coffee",
+          payee: null,
+          auto_confirm: false,
+        },
+        accounts
+      );
+    expect(saving(conditions)).toBeNull();
+    expect(saving({ ...conditions, contains_regex: true })).toMatch(
+      /^caf\( isn't a regular expression/
+    );
+    expect(
+      specificity({ ...conditions, contains: null, payee_regex: true, contains_regex: false })
+    ).toBe(0);
+    // A field left out isn't a condition (one sent with no payee isn't a rule for everything).
+    const { payee: _payee, ...noPayee } = { ...conditions, contains: null };
+    expect(specificity(noPayee as RuleConditions)).toBe(0);
+    expect(saving(noPayee as RuleConditions)).toBe("Give the rule at least one condition");
   });
 });
 
@@ -424,7 +544,7 @@ describe("importing with categorization", () => {
   it("a rule that confirms automatically stages the transaction confirmed, and counts its use", async () => {
     const id = db.addRule("b", {
       name: "Mystery",
-      conditions: { account: null, key: null, contains: "mystery", min: null, max: null },
+      conditions: { account: null, payee: null, contains: "mystery", min: null, max: null },
       account: "Expenses:Food:Coffee",
       payee: "Mystery Shop",
       auto_confirm: true,
@@ -441,7 +561,7 @@ describe("importing with categorization", () => {
   it("a rule's fund goes on the category split of what it stages", async () => {
     db.addRule("b", {
       name: "Mystery",
-      conditions: { account: null, key: null, contains: "mystery", min: null, max: null },
+      conditions: { account: null, payee: null, contains: "mystery", min: null, max: null },
       account: "Expenses:Food:Coffee",
       payee: null,
       fund: "Emergency",
@@ -569,7 +689,7 @@ describe("unconfirmed transactions", () => {
     const open = unconfirmed("TEA HOUSE");
     const id = db.addRule("b", {
       name: "Tea",
-      conditions: { account: null, key: null, contains: "tea", min: null, max: null },
+      conditions: { account: null, payee: null, contains: "tea", min: null, max: null },
       account: "Expenses:Food:Coffee",
       payee: "Tea House",
       auto_confirm: true,
@@ -583,6 +703,10 @@ describe("unconfirmed transactions", () => {
       "Expenses:Food:Coffee",
     ]);
     expect(db.rule("b", id)!.applied).toBe(1);
+    // Review links to the rule, while it's there.
+    expect(db.proposalOf(open.id)?.rule_id).toBe(id);
+    db.deleteRule("b", id, db.rule("b", id)!.updated_at);
+    expect(db.proposalOf(open.id)).not.toHaveProperty("rule_id");
   });
 
   it("a rule re-applied with a fund names it where no split names one yet", async () => {
@@ -592,7 +716,7 @@ describe("unconfirmed transactions", () => {
     ledger.fundList = [{ name: "Treats" }, { name: "Household" }];
     const id = db.addRule("b", {
       name: "Tea",
-      conditions: { account: null, key: null, contains: "tea", min: null, max: null },
+      conditions: { account: null, payee: null, contains: "tea", min: null, max: null },
       account: "Expenses:Food:Coffee",
       payee: null,
       fund: "Household",

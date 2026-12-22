@@ -1135,6 +1135,38 @@ export function useCreateAccount(book: string) {
   });
 }
 
+/** The book's invoice fetches (Attach invoice), asked every 2 seconds while one's fetching; when
+ * one's done, the transaction (and review) are read again, holding its file. */
+export function useInvoiceFetches(book: string) {
+  const client = useQueryClient();
+  const fetches = useQuery({
+    queryKey: ["book", book, "invoice-fetches"],
+    queryFn: () => appApi.invoiceFetches(book),
+    refetchInterval: (query) =>
+      query.state.data?.some((f) => f.state === "fetching") ? 2000 : false,
+  });
+  const fetching = (fetches.data ?? [])
+    .filter((f) => f.state === "fetching")
+    .map((f) => f.transaction_id);
+  const was = useRef<string[]>([]);
+  useEffect(() => {
+    const ended = was.current.filter((id) => !fetching.includes(id));
+    was.current = fetching;
+    for (const id of ended) void client.invalidateQueries({ queryKey: keys.transaction(book, id) });
+    if (ended.length) void client.invalidateQueries({ queryKey: keys.queue(book) });
+  }, [book, client, fetching.join(" ")]);
+  return fetches;
+}
+
+/** Start fetching a transaction's invoice (Attach invoice). */
+export function useFetchInvoice(book: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (transaction: string) => appApi.fetchInvoice(book, transaction),
+    onSettled: () => client.invalidateQueries({ queryKey: ["book", book, "invoice-fetches"] }),
+  });
+}
+
 /** The book's migration from another system (null: not started), checked every 2 seconds while
  * it's suggesting categories in the background. */
 export function useMigration(book: string) {
@@ -1585,7 +1617,11 @@ export function useAttach(book: string, transaction: string) {
   return useMutation({
     mutationFn: ({ file, filename }: { file: Blob; filename: string }) =>
       appAttachments.add(book, transaction, file, filename),
-    onSuccess: () => client.invalidateQueries({ queryKey: keys.transaction(book, transaction) }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: keys.transaction(book, transaction) });
+      // A review card says when it has none (an HSA one's receipt).
+      void client.invalidateQueries({ queryKey: keys.queue(book) });
+    },
   });
 }
 

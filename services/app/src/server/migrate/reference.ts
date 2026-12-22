@@ -17,7 +17,7 @@ import type { PayeeReference } from "@luminous-money/ai-api";
 import { isUncategorized } from "../../shared/accounts.js";
 import { keySimilarity, payeeKey } from "../../shared/payees.js";
 import type { RuleSuggestion } from "../../shared/migration.js";
-import type { CategoryRule } from "../../shared/rules.js";
+import { textMatches, type CategoryRule } from "../../shared/rules.js";
 import type { History, Incoming } from "../categorize/types.js";
 
 export const HALF_LIFE = 180;
@@ -157,7 +157,7 @@ export function entriesFor(
 
 /**
  * Rules from the reference: a payee seen at least `least` times, at least `share` of them to one
- * account, that no rule already matches by its key (or contains it). Each matches by key, or by
+ * account, that no rule's description condition already finds. Each matches by key, or by
  * containing the key if that catches more of what's `waiting` (a single word only if it's at
  * least 4 letters). The most waiting, then most seen, first.
  */
@@ -167,15 +167,19 @@ export function suggestRules(
   waiting: Incoming[],
   { least = 3, share = 0.9 } = {}
 ): RuleSuggestion[] {
-  const covered = new Set(
-    rules.flatMap((r) => [r.conditions.key, r.conditions.contains?.toLowerCase()]).filter(Boolean)
-  );
+  // A key's covered when a rule's description condition already finds it.
+  const coveredBy = (key: string) =>
+    rules.some(
+      (r) =>
+        !!r.conditions.contains &&
+        textMatches(key, r.conditions.contains, r.conditions.contains_regex, false)
+    );
   const keys = waiting.map((t) => payeeKey(t.description));
   const texts = waiting.map((t) => t.description.toLowerCase());
   return reference
     .flatMap((e): RuleSuggestion[] => {
       const [top] = e.accounts;
-      if (!top || e.seen < least || top.seen / e.seen < share || covered.has(e.key)) return [];
+      if (!top || e.seen < least || top.seen / e.seen < share || coveredBy(e.key)) return [];
       if (e.key.length < 3 || isUncategorized(top.account)) return [];
       const byKey = keys.filter((k) => k === e.key).length;
       const containable = e.key.includes(" ") || e.key.length >= 4;

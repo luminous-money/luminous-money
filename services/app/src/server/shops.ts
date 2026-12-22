@@ -33,16 +33,19 @@ export interface ShopsPort {
   sync(book: string): Promise<void>;
   /** An order's invoice as its shop's reader keeps it (a PDF); null if it has none. */
   invoice(book: string, shop: string, order: string): Promise<FileIn | null>;
+  /** An order's invoice, read from the shop now if it isn't kept (Attach invoice): a login and
+   * a page or two, so up to a few minutes. Throws with the reader's reason. */
+  fetchInvoice(book: string, shop: string, order: string): Promise<FileIn>;
   /** Forget the user's shop sign-ins (their account is being deleted). */
   forgetUser(): Promise<void>;
 }
 
 export function httpShops(baseUrl: string, userId: string): ShopsPort {
-  const call = (path: string, init: RequestInit = {}) =>
+  const call = (path: string, init: RequestInit = {}, timeout = 10_000) =>
     fetch(`${baseUrl}/api/shops/v1${path}`, {
       ...init,
       headers: { "X-User-Id": userId, ...init.headers },
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(timeout),
     });
   return {
     async amazon(book) {
@@ -66,6 +69,34 @@ export function httpShops(baseUrl: string, userId: string): ShopsPort {
     async forgetUser() {
       const response = await call("/me", { method: "DELETE" });
       if (!response.ok) throw new Error(`shops said ${response.status}`);
+    },
+    async fetchInvoice(book, shop, order) {
+      if (shop !== "amazon") throw new Error(`invoices come from Amazon only, not ${shop}`);
+      let response: Response;
+      try {
+        response = await call(
+          `/books/${encodeURIComponent(book)}/amazon/orders/${encodeURIComponent(order)}/invoice`,
+          { method: "POST" },
+          5 * 60_000
+        );
+      } catch (error) {
+        throw new Error(
+          error instanceof Error && error.name === "TimeoutError"
+            ? "Amazon took too long; try again"
+            : "Amazon's reader couldn't be reached"
+        );
+      }
+      if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as { detail?: unknown };
+        throw new Error(
+          typeof body.detail === "string" ? body.detail : `Amazon's reader said ${response.status}`
+        );
+      }
+      return {
+        name: `Amazon order ${order}.pdf`,
+        type: "application/pdf",
+        bytes: new Uint8Array(await response.arrayBuffer()),
+      };
     },
     async invoice(book, shop, order) {
       if (shop !== "amazon") return null;

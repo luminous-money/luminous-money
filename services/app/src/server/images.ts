@@ -2,7 +2,8 @@
  * Files as they're kept (M16): the server makes every image it's given one that any browser shows
  * and Claude reads (JPEG, PNG, WebP, GIF), so no client has to. An iPhone's HEIC (whatever type
  * the browser said: often none) or any other image becomes a JPEG at most MAX_SIDE a side, and
- * one too big to keep is shrunk the same way. Receipts and attachments both come through here.
+ * one too big to keep is shrunk the same way. MAX_SIDE is the camera's High photo size (4,000 px,
+ * Camera.tsx); a JPEG still over KEPT_LIMIT steps down to 3,000 then 2,000 px. Receipts and attachments both come through here.
  * Anything else (a PDF, or an image it can't decode) is kept as it is.
  */
 import sharp, { type Sharp } from "sharp";
@@ -13,7 +14,9 @@ export type FileIn = { name: string; type: string; bytes: Uint8Array };
 export const UPLOAD_LIMIT = 25 * 1024 * 1024;
 /** What's kept: the ledger's limit for an attachment. */
 export const KEPT_LIMIT = 5 * 1024 * 1024;
-export const MAX_SIDE = 2000;
+export const MAX_SIDE = 4000;
+/** The sides tried in turn until the JPEG is small enough to keep. */
+const SIDES = [MAX_SIDE, 3000, 2000];
 
 const SHOWN = /^image\/(jpeg|png|gif|webp)$/;
 // An ISO media file's brands for a HEIF image (HEVC-coded, as an iPhone's are, or not).
@@ -40,12 +43,17 @@ export function isHeif(bytes: Uint8Array): boolean {
 const jpegName = (name: string) => `${name.replace(/\.[^./]+$/, "") || "photo"}.jpg`;
 
 async function jpeg(image: Sharp, name: string): Promise<FileIn> {
-  const bytes = await image
-    .rotate() // as it was taken (its EXIF orientation)
-    .resize({ width: MAX_SIDE, height: MAX_SIDE, fit: "inside", withoutEnlargement: true })
-    .flatten({ background: "#ffffff" })
-    .jpeg({ quality: 85 })
-    .toBuffer();
+  let bytes: Buffer = Buffer.alloc(0);
+  for (const side of SIDES) {
+    bytes = await image
+      .clone()
+      .rotate() // as it was taken (its EXIF orientation)
+      .resize({ width: side, height: side, fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "#ffffff" })
+      .jpeg({ quality: 85 })
+      .toBuffer();
+    if (bytes.length <= KEPT_LIMIT) break;
+  }
   return { name: jpegName(name), type: "image/jpeg", bytes: new Uint8Array(bytes) };
 }
 

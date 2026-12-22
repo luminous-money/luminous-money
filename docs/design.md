@@ -1342,8 +1342,9 @@ date>` on each posting it covers. On the posting, not the transaction: a transfe
   attaches through `app` (`POST /api/app/v1/books/{b}/transactions/{t}/attachments`, the same
   shape), which, like a receipt, goes through `normalized` (`server/images.ts`) first. An
   iPhone's HEIC (known by its bytes: browsers often give it no type) or any image that isn't
-  JPEG, PNG, WebP or GIF becomes a JPEG at most 2,000 px a side, and so does one over 5 MB;
-  anything else is kept as it is. HEIC is decoded by libheif in WASM (`heic-decode`), since
+  JPEG, PNG, WebP or GIF becomes a JPEG at most 4,000 px a side (the camera's High photo
+  size), and so does one over 5 MB, stepping down to 3,000 then 2,000 px until it's under 5 MB
+  (2,000 before 2026-12-21); anything else is kept as it is. HEIC is decoded by libheif in WASM (`heic-decode`), since
   sharp's own build has no HEVC; sharp does the rest. Uploads may be 25 MB before that. The PWA
   still shrinks a big JPEG, PNG or WebP before sending it, only to send less.
 - **Only images and PDFs open in the browser; anything else is downloaded** (scale readiness,
@@ -1467,6 +1468,17 @@ date>` on each posting it covers. On the posting, not the transaction: a transfe
     a WebAPK, which is what registers the share target. Brave and Firefox only add a home-screen
     shortcut, and Safari has no share target, so iPhones can't. An installed app picks the
     manifest up when Chrome updates its WebAPK (within a day or so), or at once if reinstalled.
+- **A photo is the camera's most, up to the photo size chosen in the camera** (Kael,
+  2026-12-21: "the resolution is super low… give the user some say"). Asked for nothing,
+  `getUserMedia` gives a camera's 640×480 video, and a photo was a frame of that, so the 2,000 px
+  limit never mattered. The camera (`Camera.tsx`) now asks for 4096×3072 ("ideal", so it gets
+  the camera's most), takes a still with `ImageCapture.takePhoto()` where there is one (Chrome
+  on Android: the sensor's photo, not a video frame), else a frame, and shrinks it to the
+  **Photo size** chosen over the live view: High (4,000 px a side, the default) or Standard
+  (2,000). It's on the camera rather than in settings so it's there when a receipt's hard to
+  read, and it's kept per device (`localStorage`), since it's about that phone's camera and
+  its connection. A photo's JPEG quality steps down (0.88 to 0.6) to stay under what an
+  attachment may be; an upload the PWA shrinks follows the same size.
 - **Capture is a batch with a prompt, and it doesn't wait** (Kael, 2026-12-18). The camera stays
   live; each shot (or file uploaded) joins a numbered strip, in order, so the prompt can say
   "the 4th"; a tap shows one full size, × (top left) to go back, the red trash (top right) to
@@ -1558,11 +1570,14 @@ date>` on each posting it covers. On the posting, not the transaction: a transfe
 - **A sync runs in the background** (Emmer's nginx gives up at 60 seconds), one per book, and
   says its step; its outcome is the connection's status (`ok`, `login`, `failed`), which isn't
   an edit, so it doesn't move the settings' version.
-- **It reads gently:** Amazon's Transactions page back to `sync_from` the first time, after
-  that only 15 days before the last sync (Kael: "it's not the end of the world if we miss one or
-  two Amazon orders"), then the orders behind new charges (and the last 14 days' again), one at
-  a time, a second apart. Changing `sync_from`, the cards or the account owes a full read again
-  (`read_back_to` is cleared), so charges a narrower window would miss come back.
+- **It reads gently:** Amazon's Transactions page back to `sync_from` on the first sweep, after
+  that only two weeks before the last sync (`BACK_READ_DAYS`; Kael, 2026-12-21: "the daily sweep
+  should only go back two weeks"; before: "it's not the end of the world if we miss one or two
+  Amazon orders"), then the orders behind new charges (and the last 14 days' again), one at a
+  time, a second apart. From the last sync rather than today, so days without one aren't lost.
+  Only a new sign-in or a changed `sync_from` is a first sweep again (`read_back_to` cleared);
+  including or excluding a card isn't (Kael, same day: one reached back months on 2026-12-18),
+  so a newly included card's charges come from two weeks back.
 - **A bot check on a page read after signing in is an error that says so,** rather than a page
   read as having no charges.
 - **A charge is the book's by its card** (Kael, 2026-11-07): only the cards included (every
@@ -1615,7 +1630,9 @@ pages: a shop's reader hands it charges (`shared/orders.ts`), and `server/orders
   window, nothing read into it yet, a clear match), else **made as its own** (`source: "order"`),
   which the bank's copy is matched to when it comes in, as a receipt's is. Its marks:
   `order:` (the shop and order numbers), `order-url:`, `order-read:`, `order-note:`. A
-  transaction with an order read into it isn't matched by another charge, nor a receipt.
+  transaction with an order read into it isn't matched by another charge, nor a receipt. Its
+  card in review and its page say its order, linked to the shop's page for it (`OrderNote`,
+  Kael, 2026-12-21; only an `https:` link).
 - **One with no account holding its card waits** (it's likely a card that isn't this book's),
   shown on the shop's page with why; it's tried again whenever the shop sends charges and after
   each bank feed sync (`synced`), and can be read into a transaction by hand
@@ -1820,6 +1837,26 @@ proposing tags. Rules', schedules' and receipts' Tags are still Tags, more's.
   already there documents it too), on reading the charge or when one already read gets its
   invoice later (`refresh`). Only eligible orders' (Kael): each is one more Amazon page, and
   every one counts toward its bot score. The invoice shows Amazon's own eligible amount.
+- **An invoice on demand where the book says eligible and Amazon didn't** (Kael, 2026-12-21:
+  a medicine the AI tagged, which Amazon left unmarked, came with no invoice). A transaction
+  read from an Amazon order, with an `#hsa-fsa-eligible` split (whoever tagged it, whenever) and
+  no file, has **Attach invoice** on its review card (beside "without a receipt", showing as the
+  tag's added there: Kael tags in review and finishes before confirming) and on its page
+  (`InvoiceButton`, `invoiceOffered`). It's a background job in `app` (`invoices.ts`,
+  `POST …/transactions/:id/invoice`, 202): `app` asks `shops` for each order's invoice
+  (`POST /api/shops/v1/books/:book/amazon/orders/:number/invoice`, which returns the one kept,
+  else logs in as the book's sign-in after any sync with it, reads and prints it as
+  `save_invoices` does, and keeps it) and attaches it. Kael's call over the reader asking the
+  book at each sync: `shops` stays as it was and never calls `app`, and Amazon is asked only when
+  a person wants one; only the book's own orders. Amazon's marked orders are still kept and
+  attached at the sync.
+  - **"Fetching invoice…" is kept, not shown from memory** (`invoice_fetch`, app migration 32):
+    the button says it and waits across a reload (`GET …/invoice-fetches`, polled while one's
+    fetching), a restart carries on, and one that failed keeps why (shown, the button back)
+    until it's tried again; done, it's gone and the card reads again, holding the file. Kept
+    beside the transaction rather than in its meta (as Kael first put it): writing the
+    transaction would change its version under an edit being made in review (a 409), and
+    attaching a file doesn't.
 - **Needing a receipt is worked out, not stored** (Kael, over a `#needs-receipt` tag): a
   transaction with an `#hsa-fsa-eligible` split and no file attached. A stored tag would have to
   be kept right by every path that tags or attaches (review, Select mode, the MCP server,
@@ -1829,8 +1866,10 @@ proposing tags. Rules', schedules' and receipts' Tags are still Tags, more's.
   balances, as for tags), a general filter that composes with the tag: every list's filter
   (Transactions, review, an account's ledger: 2026-11-21) has **Receipt** (`?receipt=no`), a
   review card says "HSA or FSA eligible, without a
-  receipt to claim it with" with links to attach one and to all without one
-  (`?tag=hsa-fsa-eligible&receipt=no`), and the MCP server's `read_transactions` and
+  receipt to claim it with", with **Attach one** (Open camera or Upload, attached right there:
+  it was a link to the transaction's page, which Kael read as the card taking the tap,
+  2026-12-21; the camera covers the page from `body`, out of the swiped card) and a link to all
+  without one (`?tag=hsa-fsa-eligible&receipt=no`), and the MCP server's `read_transactions` and
   `read_account_ledger` have `attached`.
   Only eligible spending is flagged (Kael); the filter works with any tag.
 
@@ -2534,8 +2573,20 @@ The default chain:
      Polish to-do.
 
 2. **Categorizers** (built in M4), after matching and assignment, for the rows to be staged:
-   - **`rules`:** the user's own rules (account, payee key, description text, amount range →
+   - **`rules`:** the user's own rules (account, payee, description text, amount range →
      category, optional payee, optionally confirm automatically). The most specific match wins.
+     The payee is the bank's (SimpleFIN's own field), matched whole; the description's text is
+     found anywhere; both ignoring case, and literal. Either may be marked a regular expression
+     (`payee_regex`, `contains_regex`; Kael, 2026-12-21): JavaScript's, as typed (`\s`, `\t`,
+     `\.` work without escaping again), found anywhere unless anchored; one that won't compile
+     can't be saved and matches nothing. The marks aren't conditions (`specificity` counts the
+     five, and a field left out isn't one: a rule sent without `payee` was once taken as having
+     a condition, matching everything). **No payee key** (Kael, same day: "less confusing"): rules once matched the
+     description made plain (`payeeKey`), which read as the payee and wasn't; app migration 33
+     made each key a description pattern of its words in order (`keyPattern`: `costco gas` is
+     `\bcostco\b.*\bgas\b`; looser, never missing what it caught), as are a migration's
+     suggested rules and "Remember as a rule…" for a transaction with no payee (one with a payee
+     gets "Its payee is"). History and "similar" still go by the key, unseen.
    - **`history`:** what the same payee (by payee key, exact then similar; same account first)
      was confirmed as in the last 14 months, with a confidence from agreement and volume, and
      the payee the user last gave it.
@@ -2549,6 +2600,9 @@ The default chain:
    weak ones get corrected. Only a user's rule can confirm automatically. Proposals are kept in
    `app`, shown in review with their source, and settled on confirm (accepted unchanged or
    not), which gives an acceptance rate per categorizer; providers can get that as feedback.
+   A rule's proposal keeps which rule (`proposal.rule_id`, app migration 31), and a card whose
+   category is still that rule's links to it ("View the rule") where it would offer "Remember
+   as a rule…" (Kael, 2026-12-21: there's a rule already); the link goes with the rule.
 
 Resolution only proposes. Everything lands in the review queue (new transactions as `!`, matches
 as proposed), with the match or proposal shown and confirmable with one tap, except what a

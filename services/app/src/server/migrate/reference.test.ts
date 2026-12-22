@@ -105,7 +105,9 @@ describe("the reference", () => {
         waiting: 2,
       },
     ]);
-    const ruled = [{ conditions: { key: "corner cafe" } }] as CategoryRule[];
+    const ruled = [
+      { conditions: { contains: "\\bcorner\\b.*\\bcafe\\b", contains_regex: true } },
+    ] as CategoryRule[];
     expect(suggestRules(buildReference(steady, options), ruled, waiting)).toEqual([]);
 
     // The bank's text for it has more in its key (the city): the rule goes by "contains".

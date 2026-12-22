@@ -4,6 +4,7 @@ import { Activity } from "../components/Attribution.js";
 
 import { UNALLOCATED } from "../../shared/funds.js";
 import { payeeKey } from "../../shared/payees.js";
+import { keyPattern, patternProblem } from "../../shared/rules.js";
 import { AccountPicker } from "../components/AccountPicker.js";
 import { alphabetical, postable, shortName } from "../lib/accounts.js";
 import type { CategoryRule, CategoryRuleIn } from "../lib/appApi.js";
@@ -28,7 +29,7 @@ import { Crumbs } from "../components/Crumbs.js";
 
 const BLANK: CategoryRuleIn = {
   name: "",
-  conditions: { account: null, key: null, contains: null, min: null, max: null },
+  conditions: { account: null, payee: null, contains: null, min: null, max: null },
   account: "",
   payee: null,
   fund: null,
@@ -49,10 +50,20 @@ export function RuleEditor({ book, id }: { book: string; id?: string }) {
   const t = source.data;
   const view = t && simple(t);
   if (!existing.data && t && view) {
-    const key = payeeKey(t.narration || t.payee || "");
+    // Its payee, if it has one; else its description's words, in order (`keyPattern`), so the
+    // same shop with another store number or date matches too.
+    const key = payeeKey(t.narration || "");
     initial = {
       name: t.payee || key || "New rule",
-      conditions: { ...BLANK.conditions, account: view.anchor.account, key: key || null },
+      conditions: {
+        ...BLANK.conditions,
+        account: view.anchor.account,
+        ...(t.payee
+          ? { payee: t.payee }
+          : key
+            ? { contains: keyPattern(key), contains_regex: true }
+            : {}),
+      },
       account: view.counterpart.account,
       payee: t.payee ?? null,
       // The fund its category split named: a rule names it on the category split.
@@ -102,8 +113,10 @@ function Form({
   const apply = useApplyRule(book);
   const [name, setName] = useState(initial.name);
   const [account, setAccount] = useState(initial.conditions.account ?? "");
-  const [key, setKey] = useState(initial.conditions.key ?? "");
+  const [payeeIs, setPayeeIs] = useState(initial.conditions.payee ?? "");
   const [contains, setContains] = useState(initial.conditions.contains ?? "");
+  const [payeeRegex, setPayeeRegex] = useState(!!initial.conditions.payee_regex);
+  const [containsRegex, setContainsRegex] = useState(!!initial.conditions.contains_regex);
   const [min, setMin] = useState(initial.conditions.min ?? "");
   const [max, setMax] = useState(initial.conditions.max ?? "");
   const [category, setCategory] = useState(initial.account);
@@ -131,20 +144,31 @@ function Form({
 
   const conditions = {
     account: account || null,
-    key: key.trim() || null,
+    payee: payeeIs.trim() || null,
     contains: contains.trim() || null,
     min: min.trim() || null,
     max: max.trim() || null,
+    // Only where there's a pattern to read so.
+    ...(payeeIs.trim() && payeeRegex ? { payee_regex: true } : {}),
+    ...(contains.trim() && containsRegex ? { contains_regex: true } : {}),
   };
   const problem = !name.trim()
     ? "Name the rule"
-    : !Object.values(conditions).some(Boolean)
+    : ![
+          conditions.account,
+          conditions.payee,
+          conditions.contains,
+          conditions.min,
+          conditions.max,
+        ].some(Boolean)
       ? "Give the rule at least one condition"
-      : [conditions.min, conditions.max].some((v) => v && !isDecimal(v))
-        ? "Amounts are numbers, like -25.00"
-        : !category
-          ? "Choose the category"
-          : null;
+      : patternProblem(conditions)
+        ? patternProblem(conditions)
+        : [conditions.min, conditions.max].some((v) => v && !isDecimal(v))
+          ? "Amounts are numbers, like -25.00"
+          : !category
+            ? "Choose the category"
+            : null;
 
   const submit = async () => {
     setError(null);
@@ -225,20 +249,40 @@ function Form({
           </select>
         </label>
         <label>
-          Has the payee key <span className="muted">(optional)</span>
+          Its payee is <span className="muted">(optional)</span>
           <input
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-            placeholder="e.g. corner cafe chicago"
+            value={payeeIs}
+            onChange={(e) => setPayeeIs(e.target.value)}
+            placeholder={payeeRegex ? "e.g. ^costco" : "e.g. Costco Gas"}
           />
+        </label>
+        <p className="muted small">
+          The payee as the bank gave it, ignoring case.{" "}
+          {payeeRegex ? "Found anywhere in it; ^ and $ anchor it." : "All of it must match."}
+        </p>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={payeeRegex}
+            onChange={(e) => setPayeeRegex(e.target.checked)}
+          />
+          Interpret the payee as a regular expression
         </label>
         <label>
           Its description contains <span className="muted">(optional)</span>
           <input
             value={contains}
             onChange={(e) => setContains(e.target.value)}
-            placeholder="e.g. cafe"
+            placeholder={containsRegex ? "e.g. amzn\\s+mktp" : "e.g. cafe"}
           />
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={containsRegex}
+            onChange={(e) => setContainsRegex(e.target.checked)}
+          />
+          Interpret the description as a regular expression
         </label>
         <div className="pair">
           <label>
@@ -273,7 +317,7 @@ function Form({
           onChange={setCategory}
         />
         <label>
-          Payee <span className="muted">(optional)</span>
+          Give it the payee <span className="muted">(optional)</span>
           <input
             value={payee}
             onChange={(e) => setPayee(e.target.value)}

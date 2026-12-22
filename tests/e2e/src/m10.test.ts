@@ -69,7 +69,7 @@ describe("M10: the chart of accounts", () => {
     await app(`/stars/${encodeURIComponent("Expenses:Food:Coffee")}`, "PUT");
     await app("/rules", "POST", {
       name: "Cafe",
-      conditions: { account: null, key: null, contains: "CAFE", min: null, max: null },
+      conditions: { account: null, payee: null, contains: "CAFE", min: null, max: null },
       account: "Expenses:Food:Coffee",
       payee: null,
       auto_confirm: false,

@@ -9,8 +9,8 @@ import { Loading } from "../components/Loading.js";
 export function conditionsInWords(rule: Pick<CategoryRule, "conditions">): string {
   const c = rule.conditions;
   return [
-    c.key && `payee like "${c.key}"`,
-    c.contains && `contains "${c.contains}"`,
+    c.payee && (c.payee_regex ? `payee matches /${c.payee}/` : `payee is "${c.payee}"`),
+    c.contains && (c.contains_regex ? `matches /${c.contains}/` : `contains "${c.contains}"`),
     c.account && `in ${shortName(c.account)}`,
     c.min && `at least ${c.min}`,
     c.max && `at most ${c.max}`,

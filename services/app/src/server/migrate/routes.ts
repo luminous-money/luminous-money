@@ -8,7 +8,7 @@
 import type { Context, Hono } from "hono";
 
 import { batchOrder, planChart, type ChartChoice, type ChartPlan } from "../../shared/chart.js";
-import type { CategoryRule } from "../../shared/rules.js";
+import { keyPattern, type CategoryRule } from "../../shared/rules.js";
 import { LedgerError, type LedgerPort } from "../ledger.js";
 import { openToCategorizing } from "../categorize/service.js";
 import { CONTEXT_MONTHS, monthsBefore } from "../categorize/context.js";
@@ -292,22 +292,23 @@ export function migrationRoutes(api: Hono<Env>, deps: MigrationDeps) {
     const leaves = new Set(
       accounts.filter((a) => a.kind === "leaf" && !a.implicit && !a.close).map((a) => a.name)
     );
-    const have = new Set(
-      db.rules(book).flatMap((r: CategoryRule) => [r.conditions.key, r.conditions.contains])
-    );
+    // A key is matched as its words in the description (`keyPattern`), "contains" as the text.
+    const condition = (r: { key: string; match?: string }) =>
+      r.match === "contains"
+        ? { contains: r.key }
+        : { contains: keyPattern(r.key), contains_regex: true };
+    const have = new Set(db.rules(book).map((r: CategoryRule) => r.conditions.contains));
     const usable = rules.filter(
-      (r) => r?.key && typeof r.key === "string" && leaves.has(r.account) && !have.has(r.key)
+      (r) =>
+        r?.key &&
+        typeof r.key === "string" &&
+        leaves.has(r.account) &&
+        !have.has(condition(r).contains)
     );
     for (const r of usable)
       db.addRule(book, {
         name: String(r.payee || r.key).slice(0, 100),
-        conditions: {
-          account: null,
-          key: r.match === "contains" ? null : r.key,
-          contains: r.match === "contains" ? r.key : null,
-          min: null,
-          max: null,
-        },
+        conditions: { account: null, payee: null, min: null, max: null, ...condition(r) },
         account: r.account,
         payee: null,
         auto_confirm: false,

@@ -218,7 +218,7 @@ describe("migrating from another system", () => {
     expect(made.json.added).toBe(1);
     expect(db.rules("b")[0]).toMatchObject({
       name: "Corner Cafe",
-      conditions: { contains: "corner cafe", key: null },
+      conditions: { contains: "corner cafe", payee: null },
       account: "Expenses:Dining-Out",
     });
 

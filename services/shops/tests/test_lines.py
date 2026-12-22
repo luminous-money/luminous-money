@@ -117,7 +117,7 @@ def test_after_the_first_sync_it_reads_back_15_days_before_the_last() -> None:
     first = {"sync_from": "2026-07-25", "read_back_to": None, "last_sync_at": None}
     assert read_window(first, today) == (datetime.date(2026, 7, 25), datetime.date(2026, 7, 25))
     later = {**first, "read_back_to": "2026-07-25", "last_sync_at": "2026-11-13T06:00:00.000000Z"}
-    assert read_window(later, today)[1] == datetime.date(2026, 10, 29)
+    assert read_window(later, today)[1] == datetime.date(2026, 10, 30)  # two weeks before the last
     assert read_window({**later, "sync_from": "2026-11-01"}, today)[1] == datetime.date(2026, 11, 1)
     assert read_window({"sync_from": None, "read_back_to": None, "last_sync_at": None}, today)[1] == datetime.date(2026, 10, 21)
 

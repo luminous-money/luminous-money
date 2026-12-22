@@ -140,6 +140,24 @@ Mobile usability is [M20](../m20-design-polish/PLAN.md)'s.
 - [x] **A failed batch's files are kept** (Kael, 2026-12-18): the receipt queue keeps every
       batch until it's made, all or nothing, picking up where it stopped; one that fails twice
       waits in the bell with Try again and Discard (design.md, "The receipt queue"). `v1.28.0`.
+- [x] **Attach invoice, on demand** (Kael, 2026-12-21: a medicine the AI tagged, Amazon
+      unmarked, came with none): a transaction from an Amazon order, tagged eligible and holding
+      no file, has Attach invoice on its review card (as the tag's added) and its page; the
+      fetch runs in the background, "Fetching invoice…" across a reload, its error shown if it
+      fails (design.md, "An invoice on demand where the book says eligible and Amazon didn't").
+- [x] **The daily Amazon sweep reads two weeks back** (Kael, 2026-12-21): only a first sweep (a
+      new sign-in, a changed start) reads back to the start; choosing cards no longer does.
+- [x] **An order's link on its transaction** (Kael, 2026-12-21): its card in review and its
+      page say "Order: Amazon 112-…", linked to Amazon's page for it.
+- [x] **Rules match the payee and the description, either as a regular expression** (Kael,
+      2026-12-21): the payee key is gone (migration 33 made each a description pattern).
+- [x] **"View the rule" where a rule placed it** (Kael, 2026-12-21): a review card whose
+      category is still a saved rule's links to that rule instead of "Remember as a rule…".
+- [x] **Sharper photos, and a say in their size** (Kael, 2026-12-21): the camera asks for its
+      most (it was 640×480), takes a still where it can, and offers High (4,000 px) or Standard
+      (2,000) over the live view, kept per device.
+- [x] **Attach one attaches from the review card** (Kael, 2026-12-21): it linked to the
+      transaction's page; now it's Open camera or Upload, right there.
 
 ## By area
 

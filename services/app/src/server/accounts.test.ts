@@ -20,7 +20,7 @@ beforeEach(() => {
     name: "Coffee",
     conditions: {
       account: "Assets:Bank:Checking",
-      key: null,
+      payee: null,
       contains: "CAFE",
       min: null,
       max: null,

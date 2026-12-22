@@ -327,8 +327,9 @@ def create_app(db: Db, data_dir: str, role_of: RoleOf, send_orders: SendOrders |
                 if any(not re.fullmatch(r"\d{2,6}", c) for c in cards):
                     raise HTTPException(422, "A card is its last four digits, like 1234")
                 changes[name] = json.dumps(cards) if cards else None
-        if given & {"sync_from", "include_cards", "exclude_cards"}:
-            # What a sync keeps changed: the next reads back to `sync_from` again.
+        if "sync_from" in given:
+            # A new start: the next sync is a first sweep, back to it. Not for a card included or
+            # excluded (Kael, 2026-12-21: only the first sweep goes back; daily, two weeks).
             changes["read_back_to"] = None
         try:
             saved = db.set_connection(book, changes, patch.updated_at)
@@ -444,6 +445,32 @@ def create_app(db: Db, data_dir: str, role_of: RoleOf, send_orders: SendOrders |
         path = amazon.invoice_path(data_dir, book, number)
         if path is None or not os.path.exists(path):
             raise HTTPException(404, "that order's invoice isn't kept")
+        return FileResponse(path, media_type="application/pdf", filename=f"Amazon order {number}.pdf")
+
+    @api.post("/books/{book}/amazon/orders/{number}/invoice")
+    def fetch_invoice(book: str, number: str, caller: str = Depends(user)) -> FileResponse:
+        """An order's invoice on demand, for the book's "Attach invoice" (HSA tracking, Kael
+        2026-12-21): the one kept, else read from Amazon now (logging in as the book's sign-in,
+        after any sync with it), kept and returned."""
+        need(caller, book, "write")
+        login = book_login(book, caller)
+        with jobs_lock:
+            lock = sessions.setdefault(login["id"] if login and login["id"] else f"book:{book}", threading.Lock())
+        if not lock.acquire(timeout=120):
+            raise HTTPException(409, "Amazon is busy with a sync; try again in a minute")
+        try:
+            path = amazon.fetch_invoice(db, data_dir, book, login, number)
+        except LookupError as e:
+            raise HTTPException(404, str(e))
+        except (amazon.NeedsPerson, AmazonOrdersAuthError) as e:
+            log.warning("book %s: Amazon login, for an invoice: %s", book, e)
+            db.set_status(book, "login", str(e))
+            raise HTTPException(409, f"Amazon wants you to log in again: {e}")
+        except AmazonOrdersError as e:
+            log.warning("book %s: order %s's invoice: %s", book, number, e)
+            raise HTTPException(502, f"Amazon didn't give the invoice: {e}")
+        finally:
+            lock.release()
         return FileResponse(path, media_type="application/pdf", filename=f"Amazon order {number}.pdf")
 
     @api.get("/books/{book}/amazon/charges")

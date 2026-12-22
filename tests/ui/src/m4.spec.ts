@@ -82,14 +82,57 @@ test("Remember as a rule makes a rule from a card, and offers to apply it", asyn
 
   await first.getByRole("link", { name: "Remember as a rule…" }).click();
   await expect(page.getByRole("heading", { name: "New rule" })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: /Has the payee key/ })).toHaveValue("tea house");
+  // No payee from the bank: its description's words, in order, as a regular expression.
+  const pattern = "\\btea\\b.*\\bhouse\\b";
+  await expect(page.getByRole("textbox", { name: /Its description contains/ })).toHaveValue(
+    pattern
+  );
+  await expect(
+    page.getByRole("checkbox", { name: /description as a regular expression/ })
+  ).toBeChecked();
+  await expect(page.getByRole("textbox", { name: /Its payee is/ })).toHaveValue("");
   await page.getByRole("button", { name: "Save" }).click();
   await page.getByRole("button", { name: "Apply to 1" }).click();
 
   await expect(page.getByRole("article").filter({ hasText: "Food:Tea" })).toHaveCount(2);
+  // The one the rule placed links to it, rather than offering another.
+  await expect(first.getByRole("link", { name: "Remember as a rule…" })).toBeVisible();
+  const placed = page.getByRole("article").nth(1);
+  await expect(placed.getByRole("link", { name: "Remember as a rule…" })).toHaveCount(0);
+  await placed.getByRole("link", { name: "View the rule" }).click();
+  await expect(page.getByRole("heading", { name: "Edit rule" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: /Its description contains/ })).toHaveValue(
+    pattern
+  );
   await page.goto(`/ui/books/${book.id}/rules`);
   await expect(page.getByRole("region", { name: "Your rules" })).toContainText(
-    'payee like "tea house"'
+    `matches /${pattern}/`
+  );
+});
+
+test("a rule's description can be a regular expression, read as typed", async ({ page }) => {
+  const { book } = await withUnconfirmed(page, ["TEA   HOUSE #1", "TEAXHOUSE"]);
+  await page.goto(`/ui/books/${book.id}/rules/new`);
+  await page.getByRole("textbox", { name: "Name" }).fill("Tea");
+  await page.getByRole("textbox", { name: /Its description contains/ }).fill("tea\\s+house(");
+  await page.getByRole("checkbox", { name: /description as a regular expression/ }).check();
+  await expect(page.getByText(/isn't a regular expression/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+
+  await page.getByRole("textbox", { name: /Its description contains/ }).fill("tea\\s+house");
+  await page.getByRole("button", { name: /^Category:/ }).click();
+  await page.getByRole("combobox", { name: "Category" }).fill("tea");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Apply to 1" }).click();
+  await expect(page.getByRole("region", { name: "Apply the rule" })).toHaveCount(0);
+
+  await page.goto(`/ui/books/${book.id}/review`);
+  await expect(page.getByRole("article").filter({ hasText: "Food:Tea" })).toHaveCount(1);
+  await expect(page.getByRole("article", { name: /TEAXHOUSE/ })).not.toContainText("Food:Tea");
+  await page.goto(`/ui/books/${book.id}/rules`);
+  await expect(page.getByRole("region", { name: "Your rules" })).toContainText(
+    "matches /tea\\s+house/"
   );
 });
 

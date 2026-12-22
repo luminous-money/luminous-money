@@ -35,7 +35,9 @@ class Stack:
         path, _, query = path.partition("?")
 
         async def receive():
-            return events.pop(0) if events else {"type": "http.disconnect"}
+            if events:
+                return events.pop(0)
+            await asyncio.Event().wait()  # a client stays until the response is sent (a file streams)
 
         async def send(event):
             sent.append(event)
@@ -57,7 +59,12 @@ class Stack:
         asyncio.run(self.app(scope, receive, send))
         status = sent[0]["status"]
         content = b"".join(e.get("body", b"") for e in sent[1:])
-        return status, json.loads(content) if content else None
+        if not content:
+            return status, None
+        try:
+            return status, json.loads(content)
+        except ValueError:  # a file (an invoice)
+            return status, content
 
     def amazon(self, user: str, book: str = "b") -> dict[str, Any]:
         status, body = self.call(user, "GET", f"/api/shops/v1/books/{book}/amazon")
@@ -176,3 +183,34 @@ def test_theyre_forgotten_with_their_owners_account(tmp_path) -> None:
     assert s.call("kael", "GET", "/api/shops/v1/amazon/logins")[1] == []
     assert s.amazon("jess")["login"] is None
     assert not os.path.exists(os.path.join(s.data, "amazon", "logins", kaels["id"]))
+
+
+def test_an_invoice_on_demand_is_the_books_own_order_and_one_kept_needs_no_amazon(tmp_path) -> None:
+    from shops.amazon import invoice_path
+
+    s = Stack(tmp_path)
+    kaels = s.login("kael")
+    s.patch("kael", {"login_id": kaels["id"]})
+    s.db.put_order("b", "111-1", "2026-03-02", {"order_number": "111-1", "items": []})
+    s.db.put_order("other", "222-1", "2026-03-02", {"order_number": "222-1", "items": []})
+    path = invoice_path(s.data, "b", "111-1")
+    os.makedirs(os.path.dirname(path))
+    with open(path, "wb") as f:
+        f.write(b"%PDF-1.4 made up")
+
+    url = "/api/shops/v1/books/b/amazon/orders/{}/invoice"
+    assert s.call("kael", "POST", url.format("111-1")) == (200, b"%PDF-1.4 made up")
+    assert s.call("reader", "POST", url.format("111-1"))[0] == 403  # attaching is writing
+    assert s.call("kael", "POST", url.format("222-1"))[0] == 404  # another book's
+    assert s.call("kael", "POST", url.format("..%2Fx"))[0] == 404
+
+
+def test_choosing_cards_doesnt_send_the_next_sync_back_to_the_start(tmp_path) -> None:
+    s = Stack(tmp_path)
+    kaels = s.login("kael")
+    s.patch("kael", {"login_id": kaels["id"]})
+    s.db.set_read_back("b", "2026-01-01")
+    assert s.patch("kael", {"include_cards": ["1234"]})[0] == 200
+    assert s.db.connection("b")["read_back_to"] == "2026-01-01"
+    assert s.patch("kael", {"sync_from": "2026-02-01"})[0] == 200
+    assert s.db.connection("b")["read_back_to"] is None

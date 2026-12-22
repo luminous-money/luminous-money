@@ -72,6 +72,7 @@ export function proposalRecord(
     payee: payee?.payee ?? null,
     payee_categorizer: payee?.categorizer ?? null,
     proposal: lead ? given : null,
+    rule_id: lead?.rule_id ?? null,
     tags: tags?.length ? tags : null,
   };
 }

@@ -25,8 +25,11 @@ in review until it's confirmed (`*`). Review is where it gets its category and i
   other) and is **paired** into one transfer in review. `read_transfers` lists them;
   `write_reject_transfer` undoes a wrong pairing.
 - **Rules** (`read_rules`, `write_add_rule`, …) are the user's own "if this, then that": all of
-  a rule's conditions must hold (the account imported into, the description's payee key, words
-  it contains, an amount range); the most specific matching rule wins. A rule gives the
+  a rule's conditions must hold (the account imported into, the payee as the bank gave it, words
+  its description contains, an amount range); the most specific matching rule wins. The payee
+  matches whole and the description anywhere, both ignoring case. Either may be a JavaScript
+  regular expression (`payee_regex`, `contains_regex`), found anywhere unless anchored, typed
+  as-is (`\s` is whitespace). A rule gives the
   category, optionally a clean payee and a fund (named on the category's split), and may confirm
   by itself. After adding or
   changing one, the answer says how many staged transactions it covers: offer

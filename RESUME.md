@@ -1,10 +1,82 @@
 Where We Left Off
 ==================================================================================================
 
-_Updated 2026-12-18._ Keep this current: every finalized change set updates it (see
+_Updated 2026-12-21._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-18): receipt capture as a batch with a prompt, through a queue
+## Latest (2026-12-21): Attach invoice on demand; a two-week Amazon sweep; regex rules; an order's link; View the rule; sharper photos; Attach one on the card
+
+Kael's asks from the live book (an Amazon order with an eligible medicine, in review with no
+invoice; and rules), then their push on the first build:
+
+- **Why it had no invoice:** Amazon didn't mark the medicine FSA or HSA eligible (the order was
+  "Arriving tomorrow"; every earlier eligible one was marked), so `shops` kept none; the tag was
+  the categorizers'. A first build had `shops` ask `app` at each sync which invoices it wanted;
+  Kael preferred on demand, `shops` never calling `app` (design.md, "An invoice on demand where
+  the book says eligible and Amazon didn't"). **Attach invoice** (`components/InvoiceButton.tsx`)
+  is on the review card ("without a receipt", as soon as the tag's added there) and the
+  transaction page, for one from an Amazon order (`amazonOrders`) with an eligible split and no
+  file. It's a background job in `app` (`server/invoices.ts`; `POST
+…/transactions/:id/invoice`, `GET …/invoice-fetches`; app migration 32's `invoice_fetch`):
+  "Fetching invoice…" across a reload, resumed after a restart, the error shown and the button
+  back if it fails. `app` calls `shops`' new `POST …/amazon/orders/:number/invoice`
+  (`fetch_invoice`: the kept one, else logged in under the sign-in's lock, read, printed, kept;
+  `logged_in` lifted out of `sync`). Kael can use it on that transaction once Emmer has this.
+- **A two-week daily sweep** (design.md, "It reads gently"): `BACK_READ_DAYS` 15 → 14 (still from
+  the last sync, so missed days aren't lost); including or excluding a card no longer clears
+  `read_back_to` (that's what reached back months on 2026-12-18); a new sign-in or a changed
+  `sync_from` still does. The two re-dated duplicates were within the short
+  window, so this doesn't touch `redated`.
+- **An order's link:** the transaction had its `order-url:` all along, but no page showed it.
+  `OrderNote` (beside `ReceiptNote`) says "Order: Amazon 112-…", linked, on the review card and
+  the transaction page.
+- **View the rule:** a rule's proposal keeps its rule (`proposal.rule_id`, app migration 31;
+  `ProposalSummary.rule_id`, only while the rule exists); a review card whose category is still
+  the rule's says "View the rule" (its editor) in place of "Remember as a rule…".
+- **Rules match the payee and the description, with regular expressions** (design.md, the
+  `rules` categorizer): Kael found "Has the payee key" confusing (it was the *description* made
+  plain, `payeeKey`), so it's gone: "Its payee is" (the bank's payee, whole) and "Its description
+  contains" (anywhere), each with "Interpret … as a regular expression" (`payee_regex`,
+  `contains_regex`; `textMatches`, `patternProblem`, `keyPattern` in `shared/rules.ts`). App
+  migration 33 turned each live rule's key into a description pattern of its words
+  (all but one of the live rules). "Remember as a rule…" fills in the payee, or with none the
+  description's words as a pattern; the rule's own payee is "Give it the payee". The tools' rule
+  schema and the review skill say so.
+- **Sharper photos** (design.md, "A photo is the camera's most"): the camera asked for no
+  resolution, so browsers gave 640×480 video and a photo was a frame of it. Now it asks for the
+  camera's most, takes a still (`ImageCapture`) where it can, and shrinks to the **Photo size**
+  chosen over the live view: High (4,000 px, the default) or Standard (2,000), kept per device.
+  The server (`images.ts`) keeps up to 4,000 px, stepping down to 3,000 and 2,000 only to stay
+  under 5 MB.
+- **Attach one on the card** (Kael: the tap "enters the transaction editor without triggering
+  the action"): it wasn't the card. "Attach one" on an HSA card's "without a receipt" note was a
+  link to the transaction's page. It's now `AddAttachment` with a label (Open camera or Upload),
+  attaching from the card (`useAttach` refreshes the queue too); the camera is portalled to
+  `body` with its pointer events stopped, so the swiped card neither holds nor drags it.
+- **A rule needs a real condition:** `specificity` counted a left-out `payee` (`undefined`) as a
+  condition, so a rule sent with no conditions but no `payee` field was saved, matching
+  everything (the API suite's old `key` bodies found it). Fixed and tested.
+- **Fidelity (no code):** reviewed a fund's long-term capital gain distribution and its
+  reinvestment (2026-12-17) for Kael; both right. Kael categorized the gain.
+- **Tests:** shops `test_logins.py` (an invoice on demand: kept, a writer's, the book's own
+  orders; cards don't reset the window), `test_lines.py` (two weeks); app `invoices.test.ts`
+  (fetching then attached and gone, failed with why then tried again, a restart), `categorize.test.ts`
+  (a rule's proposal names it, until it's deleted; regular expressions and literal text;
+  migration 33; a left-out payee isn't a condition), `images.test.ts` (4,000 px kept; stepped down to fit 5 MB);
+  browser `m4.spec.ts` (View the rule; a regex rule), `camera.spec.ts` (Chromium's fake
+  camera, a canvas's stream faked in, since the stack's origin isn't a secure one and
+  Chromium's flags didn't make it one: asked for 4096×3072, kept 3,000 px; Standard chosen,
+  kept across a reload, 2,000), API tests' rule bodies (`payee`, not `key`),
+  `hsa.spec.ts` (the order's link; Attach one uploads from the card, which stays in review;
+  tagged in review, Attach invoice there: "Fetching invoice…"
+  across a reload, then the real failure, as the stack runs no `shops`). `pnpm test` passed; `pnpm e2e`:
+  API and the command passed, browser 178 of 180: the known "going to a date", and brokerage
+  under load (it, camera, hsa and m4 then passed 14 of 14 alone).
+
+**Next:** commit and release; Kael tries Attach invoice on the transaction that started it. Then, as
+before, Special Home Maintenance and Repair.
+
+## Before that (2026-12-18): receipt capture as a batch with a prompt, through a queue
 
 Kael's asks for capture, then their corrections to the first build ("we're doing too much with
 the reader"); built on top of the new-card change below, both released together as `v1.28.0`.
@@ -36,7 +108,7 @@ the reader"); built on top of the new-card change below, both released together 
   counted; a failure retried once at once, then `failed` in the sender's bell with Try again
   (from where it stopped) and Discard. Restarts resume queued batches. The capture route waits
   without `Prefer: respond-async` (Lu), 502 with the batch's ID on failure; `POST
-  …/receipts/batches/:id/retry`, `DELETE …/receipts/batches/:id`.
+…/receipts/batches/:id/retry`, `DELETE …/receipts/batches/:id`.
 - The fake provider reads by file name ("two", "split", "continued", "blank", "fails-N",
   "fails"), and remakes a transaction told "only". Lu's `write_capture_receipt` takes `files`
   and `prompt`. A zero amount reads "Paid from".

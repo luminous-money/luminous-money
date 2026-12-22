@@ -52,3 +52,11 @@ export type StoredCharge = OrderCharge & {
 /** Whether a shop's order was read into the transaction (`order-read:`, the day it was). */
 export const hasOrder = (meta: Record<string, unknown> | null | undefined) =>
   typeof meta?.["order-read"] === "string";
+
+/** The Amazon orders a transaction was read from (`order: Amazon 111-… 112-…`), for their
+ * invoices; none for another shop's, or none at all. */
+export const amazonOrders = (meta: Record<string, unknown> | null | undefined): string[] => {
+  const order = meta?.order;
+  if (typeof order !== "string" || !order.startsWith("Amazon ")) return [];
+  return order.slice("Amazon ".length).split(/\s+/).filter(Boolean);
+};

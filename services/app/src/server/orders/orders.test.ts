@@ -289,6 +289,7 @@ describe("the morning's shop sync, and Amazon wanting a person", () => {
         },
       sync: async (book) => void synced.push(book),
       invoice: async () => null,
+      fetchInvoice: async () => Promise.reject(new Error("not in these tests")),
       forgetUser: async () => {},
     };
     return { port, synced };
@@ -482,6 +483,7 @@ describe("HSA tracking: a line the shop marks HSA or FSA eligible", () => {
       deps.shopsFor = () => ({
         amazon: async () => null,
         sync: async () => undefined,
+        fetchInvoice: async () => Promise.reject(new Error("not in these tests")),
         forgetUser: async () => undefined,
         invoice: async (_book, _shop, order) => {
           asked.push(order);

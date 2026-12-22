@@ -30,7 +30,7 @@ describe("renaming a fund", () => {
     const db = fresh();
     const rule = db.addRule("b", {
       name: "Kroger",
-      conditions: { account: null, key: null, contains: "kroger", min: null, max: null },
+      conditions: { account: null, payee: null, contains: "kroger", min: null, max: null },
       account: "Expenses:Groceries",
       payee: null,
       fund: "Household",
@@ -81,7 +81,7 @@ describe("deleting a fund", () => {
     const db = fresh();
     const rule = db.addRule("b", {
       name: "Roofer",
-      conditions: { account: null, key: null, contains: "roof", min: null, max: null },
+      conditions: { account: null, payee: null, contains: "roof", min: null, max: null },
       account: "Expenses:Home:Repairs",
       payee: null,
       fund: "Roof",

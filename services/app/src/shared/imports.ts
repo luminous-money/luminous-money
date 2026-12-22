@@ -64,6 +64,8 @@ export type ProposalSummary = {
   payee: string | null;
   confidence: number | null;
   reason: string | null;
+  /** The rule its category came from, if one did (review links to it). */
+  rule_id?: string;
   /** The tags it put on splits, and who proposed each (HSA tracking; Tags, more). */
   tags?: TagSource[];
 };

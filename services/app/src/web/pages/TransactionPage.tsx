@@ -5,7 +5,8 @@ import { TransactionHistory } from "../components/Attribution.js";
 import { Link, useLocation } from "wouter";
 
 import { Attachments, type Pending } from "../components/Attachments.js";
-import { BrokerageNote, ReceiptNote } from "../components/ReceiptNote.js";
+import { invoiceOffered } from "../components/InvoiceButton.js";
+import { BrokerageNote, OrderNote, ReceiptNote } from "../components/ReceiptNote.js";
 import { More, moreSummary } from "../components/More.js";
 import { Overflow } from "../components/Overflow.js";
 import { FundsReadout } from "../components/Funds.js";
@@ -307,6 +308,7 @@ function Editor({
         funds={{ book, date }}
       />
       <ReceiptNote meta={t.meta} />
+      <OrderNote meta={t.meta} />
       <BrokerageNote meta={t.meta} />
 
       <Attachments
@@ -315,6 +317,7 @@ function Editor({
         canWrite={canWrite}
         pending={pending}
         onPending={setPending}
+        invoice={invoiceOffered(t)}
       />
 
       {/* Used now and then: folded away, saying what's named (Kael, 2026-11-14: funds were too

@@ -285,7 +285,7 @@ describe("Budgets and goals", () => {
     const rule = (await ok(
       await app("/rules", "POST", {
         name: "Plumber",
-        conditions: { account: PNC, key: null, contains: "plumb", min: null, max: null },
+        conditions: { account: PNC, payee: null, contains: "plumb", min: null, max: null },
         account: "Expenses:Home:Maintenance",
         payee: "Plumber",
         fund: "Emergency",

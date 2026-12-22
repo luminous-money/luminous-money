@@ -122,7 +122,7 @@ describe("categorization", () => {
     await add("TEA HOUSE", "*", "Expenses:Food:Coffee"); // history would say coffee
     const created = await json("POST", "/rules", {
       name: "Tea",
-      conditions: { account: CHECKING, key: null, contains: "tea", min: null, max: null },
+      conditions: { account: CHECKING, payee: null, contains: "tea", min: null, max: null },
       account: "Expenses:Food:Tea",
       payee: "Tea House",
       auto_confirm: true,
@@ -152,7 +152,7 @@ describe("categorization", () => {
     const rule = (await (
       await json("POST", "/rules", {
         name: "Tea",
-        conditions: { account: null, key: "tea house", contains: null, min: null, max: null },
+        conditions: { account: null, payee: null, contains: "tea house", min: null, max: null },
         account: "Expenses:Food:Tea",
         payee: null,
         auto_confirm: false,
@@ -171,7 +171,7 @@ describe("categorization", () => {
     const { book, json } = await setUp();
     const bare = await json("POST", "/rules", {
       name: "Nothing",
-      conditions: { account: null, key: null, contains: null, min: null, max: null },
+      conditions: { account: null, payee: null, contains: null, min: null, max: null },
       account: "Expenses:Food:Tea",
       payee: null,
       auto_confirm: false,

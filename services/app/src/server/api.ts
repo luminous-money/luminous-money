@@ -7,8 +7,10 @@ import { Hono, type Context, type Next } from "hono";
 
 import { addCost, NO_COST, type AiCost } from "@luminous-money/ai-api";
 import type { CsvProfile } from "@luminous-money/csv-import";
+import type { Transaction } from "@luminous-money/ledger-client";
 
-import type { AppDb, Invite } from "./db.js";
+import type { AppDb, InvoiceFetch, Invite } from "./db.js";
+import { invoiceProblem, resumeInvoiceFetches, startInvoiceFetch } from "./invoices.js";
 import { ImportProblem, importFile } from "./imports.js";
 import { fetchPrices } from "./prices.js";
 import { assignRow, confirmRow, MatchProblem, proposedMatches } from "./matches.js";
@@ -100,6 +102,13 @@ function errorBody(error: Error): { detail: string; code?: "stale" } {
     ((error instanceof LoanProblem || error instanceof ReconcileProblem) && error.status === 409);
   return stale ? { detail: error.message, code: "stale" } : { detail: error.message };
 }
+
+/** An invoice fetch as the PWA sees it. */
+const invoiceFetchView = (f: InvoiceFetch) => ({
+  transaction_id: f.transaction_id,
+  state: f.state,
+  detail: f.detail,
+});
 
 export function createApi({
   db,
@@ -417,6 +426,31 @@ export function createApi({
     }
   });
 
+  /** Attach invoice (HSA tracking): fetch the transaction's Amazon order's invoice and attach
+   * it, in the background (202, the fetch as `GET …/invoice-fetches` says it). invoices.ts. */
+  api.post("/books/:book/transactions/:id/invoice", async (c) => {
+    const { book, id } = c.req.param();
+    const user = c.get("user");
+    let t: Transaction;
+    try {
+      t = await ledgerFor(user).transaction(book, id);
+    } catch (error) {
+      return c.json(...ledgerStatus(error));
+    }
+    const found = invoiceProblem(invoiceDeps, t.meta, t.attachments ?? 0);
+    if ("problem" in found) return c.json({ detail: `No invoice to fetch: ${found.problem}` }, 409);
+    startInvoiceFetch(invoiceDeps, book, id, user, found.orders);
+    const fetch = db.invoiceFetches(book).find((f) => f.transaction_id === id);
+    return c.json(fetch ? invoiceFetchView(fetch) : { transaction_id: id, state: "fetching" }, 202);
+  });
+
+  /** The book's invoice fetches: each transaction's still fetching, or failed with why. */
+  api.get("/books/:book/invoice-fetches", async (c) => {
+    const { book } = c.req.param();
+    if (!(await owned(c.get("user"), book))) return c.json({ detail: "not found" }, 404);
+    return c.json(db.invoiceFetches(book).map(invoiceFetchView));
+  });
+
   /** Read a receipt into a transaction (M16, its page's Read receipt): multipart, with `file` (a
    * new one, attached too) or `attachment` (the ID of one it holds), and `itemize` (yes/no; the
    * book's setting without). It's back in review after. */
@@ -523,6 +557,8 @@ export function createApi({
     describe: (error) => failureOf(error).detail,
   });
   receiptQueue.resume();
+  const invoiceDeps = { db, ledgerFor, shopsFor };
+  resumeInvoiceFetches(invoiceDeps);
 
   /** A batch's outcome as an answer: what it made, or why it stopped (it waits in its sender's
    * bell to be tried again). */

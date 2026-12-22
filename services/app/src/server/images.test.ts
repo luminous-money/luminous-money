@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { createApi } from "./api.js";
 import { createApp } from "./app.js";
 import { AppDb } from "./db.js";
-import { isHeif, MAX_SIDE, normalized, UPLOAD_LIMIT } from "./images.js";
+import { isHeif, KEPT_LIMIT, MAX_SIDE, normalized, UPLOAD_LIMIT } from "./images.js";
 import { FakeLedger } from "./testing.js";
 
 // A synthetic HEIC (HEVC-coded, as an iPhone's are), made with libheif's heif-enc.
@@ -44,7 +44,17 @@ describe("files as they're kept", () => {
     expect(noise.length).toBeGreaterThan(5 * 1024 * 1024);
     const kept = await normalized({ name: "scan.png", type: "image/png", bytes: noise });
     expect(kept.type).toBe("image/jpeg");
-    expect((await sharp(kept.bytes).metadata()).width).toBe(MAX_SIDE);
+    expect((await sharp(kept.bytes).metadata()).width).toBeLessThanOrEqual(2600);
+    expect(kept.bytes.length).toBeLessThanOrEqual(KEPT_LIMIT);
+
+    // A big photo keeps the camera's High size, 4,000 px a side.
+    const big = await sharp({
+      create: { width: 5000, height: 2500, channels: 3, background: "#e0e0e0" },
+    })
+      .tiff()
+      .toBuffer();
+    const photo = await normalized({ name: "big.tiff", type: "image/tiff", bytes: big });
+    expect((await sharp(photo.bytes).metadata()).width).toBe(MAX_SIDE);
 
     const small = { name: "a.jpg", type: "image/jpeg", bytes: new Uint8Array([0xff, 0xd8, 1]) };
     expect(await normalized(small)).toBe(small);
@@ -53,7 +63,25 @@ describe("files as they're kept", () => {
     // An image it can't decode is kept as it is, to attach (a receipt refuses it).
     const broken = { name: "x.heic", type: "image/heic", bytes: new Uint8Array([1, 2, 3]) };
     expect(await normalized(broken)).toBe(broken);
-  });
+  }, 30_000);
+
+  it("step a photo too detailed for 5 MB at 4,000 px down until it fits", async () => {
+    const busy = await sharp({
+      create: {
+        width: 4000,
+        height: 3000,
+        channels: 3,
+        background: "#808080",
+        noise: { type: "gaussian", mean: 128, sigma: 60 },
+      },
+    })
+      .jpeg({ quality: 100 })
+      .toBuffer();
+    expect(busy.length).toBeGreaterThan(KEPT_LIMIT);
+    const fitted = await normalized({ name: "busy.jpg", type: "image/jpeg", bytes: busy });
+    expect((await sharp(fitted.bytes).metadata()).width).toBeLessThan(MAX_SIDE);
+    expect(fitted.bytes.length).toBeLessThanOrEqual(KEPT_LIMIT);
+  }, 60_000);
 });
 
 describe("attaching a file through the app", () => {

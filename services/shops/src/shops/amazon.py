@@ -37,10 +37,11 @@ log = logging.getLogger("shops.amazon")
 RECENT_DAYS = 14
 # Between one order's page and the next: a person's pace, not a crawler's.
 ORDER_PAUSE_SECONDS = 1.0
-# After the first sync reads back to `sync_from`, each reads back this far before the last (Kael:
-# "it's not the end of the world if we miss one or two Amazon orders"), so each morning's is a
-# few pages, not every charge since the start.
-BACK_READ_DAYS = 15
+# After the first sweep reads back to `sync_from`, each sync reads back two weeks before the last
+# (Kael, 2026-12-21: "the daily sweep should only go back two weeks"; and before: "it's not the
+# end of the world if we miss one or two Amazon orders"), so each morning's is a few pages, not
+# every charge since the start. From the last sync, not today, so days it didn't run aren't lost.
+BACK_READ_DAYS = 14
 # How far a charge's date may move between syncs and still be the same charge. Seen on Emmer
 # (2026-11-21): a charge read the day Amazon makes it is dated a day later from the next sync on.
 REDATED_DAYS = 3
@@ -449,8 +450,8 @@ def _keep_page(session: Session, page: Any, name: str) -> None:
 
 def read_window(connection: dict[str, Any], today: datetime.date) -> tuple[datetime.date, datetime.date]:
     """Where a sync starts (`sync_from`, else 30 days ago) and how far back it reads: back to the
-    start once (the first sync, or when what it keeps changed), after that only `BACK_READ_DAYS`
-    before the last sync."""
+    start once (the first sweep: a new sign-in, or `sync_from` changed), after that only
+    `BACK_READ_DAYS` before the last sync."""
     start = datetime.date.fromisoformat(connection["sync_from"]) if connection["sync_from"] else today - datetime.timedelta(days=30)
     if not (connection.get("read_back_to") and connection.get("last_sync_at")):
         return start, start
@@ -693,16 +694,13 @@ def move_session(data_dir: str, book: str, login_id: str) -> None:
             os.replace(os.path.join(source, name), os.path.join(target, name))
 
 
-def sync(db: Db, data_dir: str, book: str, step: Callable[[str], None], login: dict[str, Any] | None) -> dict[str, Any]:
-    """Log in as `login` (the sign-in the book uses), read the charges since `sync_from` and the
-    orders behind them, and keep them for the book. Returns counts; raises NeedsPerson,
-    AmazonOrdersAuthError (Amazon refused the login) or AmazonOrdersError."""
-    connection = db.connection(book)
-    if not connection or not login or not login["email"] or not login["password"]:
-        raise AmazonOrdersAuthError("Set the Amazon account's email and password first.")
+def logged_in(data_dir: str, book: str, login: dict[str, Any], step: Callable[[str], None]) -> Session:
+    """An Amazon session as `login` (the sign-in the book uses): its kept one if Amazon still takes
+    it, else logged in again. Raises NeedsPerson or AmazonOrdersAuthError."""
     directory = session_dir(data_dir, login, book)
     config = _config(directory)
     session = Session(
+
         login["email"],
         seal.unseal(login["password"]),
         otp_secret_key=seal.unseal(login["otp_secret"]) if login["otp_secret"] else None,
@@ -723,6 +721,36 @@ def sync(db: Db, data_dir: str, book: str, step: Callable[[str], None], login: d
             session.logout()
     session.login()
     log.info("book %s: logged in to Amazon", book)
+
+    return session
+
+
+def fetch_invoice(db: Db, data_dir: str, book: str, login: dict[str, Any] | None, number: str) -> str:
+    """An order's invoice, on demand (Kael, 2026-12-21: "an attach invoice button that gets the
+    invoice on-demand"): the one kept if there is one, else read from Amazon now, kept and
+    returned (its path). Only the book's own orders. Raises LookupError for an order the book
+    doesn't have or whose invoice Amazon didn't show, and as `logged_in` does."""
+    path = invoice_path(data_dir, book, number)
+    if path is None or number not in db.order_numbers(book):
+        raise LookupError("that isn't one of this book's Amazon orders")
+    if os.path.exists(path):
+        return path
+    if not login or not login["email"] or not login["password"]:
+        raise AmazonOrdersAuthError("Set the Amazon account's email and password first.")
+    session = logged_in(data_dir, book, login, lambda _text: None)
+    if not save_invoices(session, data_dir, book, [number], lambda _text: None):
+        raise LookupError("Amazon didn't show that order's invoice; try again later")
+    return path
+
+
+def sync(db: Db, data_dir: str, book: str, step: Callable[[str], None], login: dict[str, Any] | None) -> dict[str, Any]:
+    """Log in as `login` (the sign-in the book uses), read the charges since `sync_from` and the
+    orders behind them, and keep them for the book. Returns counts; raises NeedsPerson,
+    AmazonOrdersAuthError (Amazon refused the login) or AmazonOrdersError."""
+    connection = db.connection(book)
+    if not connection or not login or not login["email"] or not login["password"]:
+        raise AmazonOrdersAuthError("Set the Amazon account's email and password first.")
+    session = logged_in(data_dir, book, login, step)
 
     today = datetime.date.today()
     start, since = read_window(connection, today)

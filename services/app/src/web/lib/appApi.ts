@@ -215,6 +215,13 @@ export type ChartUpload = {
   choices?: Record<string, ChartChoice>;
 };
 
+/** An invoice being fetched for a transaction (Attach invoice), or one that failed and why. */
+export type InvoiceFetch = {
+  transaction_id: string;
+  state: "fetching" | "failed";
+  detail: string | null;
+};
+
 const base = (book: string) => `/api/app/v1/books/${encodeURIComponent(book)}`;
 
 const post = (body: unknown, method = "POST"): RequestInit => ({
@@ -1030,6 +1037,14 @@ export const appApi = {
 
   applyRule: async (book: string, id: string): Promise<{ applied: number }> =>
     json(await apiFetch(`${base(book)}/rules/${id}/apply`, { method: "POST" })),
+
+  /** Attach invoice (HSA tracking): fetch a transaction's Amazon order's invoice and attach it,
+   * in the background; `invoiceFetches` says how it's going. */
+  fetchInvoice: async (book: string, transaction: string): Promise<InvoiceFetch> =>
+    json(await apiFetch(`${base(book)}/transactions/${transaction}/invoice`, { method: "POST" })),
+  /** The book's invoice fetches: each still fetching, or failed with why. */
+  invoiceFetches: async (book: string): Promise<InvoiceFetch[]> =>
+    json(await apiFetch(`${base(book)}/invoice-fetches`)),
 
   /** Transaction ID to what categorization proposed, for transactions still waiting. */
   proposals: async (book: string): Promise<Record<string, ProposalSummary>> =>
