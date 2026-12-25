@@ -92,10 +92,13 @@ http:
           img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self';
           worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self';
           form-action 'self'; frame-ancestors 'none'
+    # A path, not a URL: Traefik writes a URL's scheme from its own connection, so behind a proxy
+    # that ends TLS (Emmer's nginx) it sent https://… to http://…/ui/, which a first visit,
+    # before HSTS, follows to a port that may be closed. The browser keeps the scheme and host.
     to-ui:
       redirectRegex:
-        regex: ^(https?://[^/]+)/$
-        replacement: ${1}/ui/
+        regex: ^https?://[^/]+/$
+        replacement: /ui/
   services:
     auth:
       loadBalancer:

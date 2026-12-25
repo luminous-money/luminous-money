@@ -55,7 +55,8 @@ describe("routing through Traefik", () => {
       const response = await fetch(`${BASE_URL}/`, { redirect: "manual" });
 
       assert.ok([301, 302, 307, 308].includes(response.status), `got ${response.status}`);
-      assert.equal(new URL(response.headers.get("location") ?? "", BASE_URL).pathname, "/ui/");
+      // Only the path: behind a proxy that ends TLS, a URL would name the gateway's http.
+      assert.equal(response.headers.get("location"), "/ui/");
     });
 
     it("serves the PWA shell with its manifest and service worker", async () => {

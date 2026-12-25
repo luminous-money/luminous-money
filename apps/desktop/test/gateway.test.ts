@@ -157,7 +157,7 @@ describe("the gateway", () => {
   it("sends / to the PWA, says 404 for no route, and 502 for a service that isn't there", async () => {
     const root = await get("/");
     expect(root.status).toBe(302);
-    expect(root.headers.get("location")).toBe(`${base}/ui/`);
+    expect(root.headers.get("location")).toBe("/ui/"); // a path, as Traefik sends it
     expect((await get("/elsewhere")).status).toBe(404);
     const port = (down.address() as AddressInfo).port;
     const gone = await fetch(`http://127.0.0.1:${port}/ui/`);

@@ -454,6 +454,11 @@ to be told to leave it alone.
     HSTS for a year over HTTPS only (TLS at the gateway, or a trusted proxy's
     `X-Forwarded-Proto: https`; Traefik doesn't count the header without `sslProxyHeaders`).
     No `includeSubDomains` or `preload`: an operator's other hosts are theirs to decide.
+  - **Redirects name a path, never a URL** (2026-12-24): `/` → `/ui/` was Traefik's
+    `redirectRegex` to `${1}/ui/`, whose scheme is the gateway's own connection's, so behind
+    Emmer's nginx (TLS ended there) `https://luminous.money/` went to `http://…/ui/`. Port 80
+    is closed there, so a first visit, before HSTS, timed out. A path keeps the browser's scheme
+    and host; app's own (`/ui` → `/ui/`) already did.
   - `/ui`: a Content Security Policy keeping the PWA to its own origin (`script-src 'self'`,
     `connect-src 'self'`, `frame-ancestors 'none'`). Styles may be inline (charts' tooltips
     write them into their markup), images `data:` and `blob:` (a receipt's preview). The APIs

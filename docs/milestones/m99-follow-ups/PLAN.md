@@ -93,6 +93,10 @@ are in [its plan](../tags-more/PLAN.md#decisions-to-review).
 
 ## Bugs
 
+- [x] **`https://…/` redirected to `http://…/ui/`** (another agent's report, 2026-12-24): the
+      gateway's `/` → `/ui/` named a URL with its own connection's scheme, plain HTTP behind
+      Emmer's nginx, where port 80 is closed; a first visit, before HSTS, timed out. It's a
+      path now (design.md, "Redirects name a path, never a URL").
 - **A lot of no shares crashes the book's engine** (found in a live book, 2026-11-06): a posting
   like `0.00 VTI {0 # 0 USD, 2026-01-02}` makes Beancount's booking divide 0 by 0, so the
   ledger's `/problems` and `/query` answer 500 for the whole book (the PWA uses neither today).

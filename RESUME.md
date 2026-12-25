@@ -1,10 +1,25 @@
 Where We Left Off
 ==================================================================================================
 
-_Updated 2026-12-21._ Keep this current: every finalized change set updates it (see
+_Updated 2026-12-24._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-21): Attach invoice on demand; a two-week Amazon sweep; regex rules; an order's link; View the rule; sharper photos; Attach one on the card
+## Latest (2026-12-24): the bare origin's redirect keeps HTTPS
+
+Another agent reported that `https://luminous.money` redirected to plain `http://luminous.money/ui/`,
+and Emmer's port 80 is closed, so a first visit (before HSTS) could time out. It was the
+gateway, not `app`: Traefik's `redirectRegex` (`to-ui`, `deploy/gateway/routes.yml`) wrote a
+URL with the scheme of its own connection, which is HTTP from nginx. It now redirects to the
+path `/ui/`, as `app`'s own redirects already did (design.md, "Redirects name a path, never a
+URL"). `routing.test.ts` now requires a `Location` of exactly `/ui/`. Checked against the built
+gateway with `X-Forwarded-Proto: https`: `302 /ui/`. The desktop app's gateway reads the same
+routes, so its test expects `/ui/` too. `pnpm test` passed; `pnpm e2e`: API and the command
+passed, browser 177 of 180 (the known "going to a date", brokerage, and m16's "several receipts
+at once"; brokerage and m16 then passed 14 of 14 on the same stack).
+
+**Not released yet.**
+
+## Before that (2026-12-21): Attach invoice on demand; a two-week Amazon sweep; regex rules; an order's link; View the rule; sharper photos; Attach one on the card
 
 Kael's asks from the live book (an Amazon order with an eligible medicine, in review with no
 invoice; and rules), then their push on the first build:
