@@ -166,7 +166,10 @@ test("a removed device is told so, and lands on the loader", async ({ page }) =>
 
   const device = (await control<Device[]>("GET", "/devices")).at(-1)!;
   await control("DELETE", `/devices/${device.id}`, { updated_at: device.updated_at });
-  await page.reload();
+  // The page may hear of it and go to the loader by itself first, which cuts this reload off.
+  await page.reload().catch((e: Error) => {
+    if (!/ERR_ABORTED/.test(e.message)) throw e;
+  });
   await expect(page.getByRole("heading", { name: "This browser isn't paired yet" })).toBeVisible();
 });
 

@@ -1187,10 +1187,17 @@ export function createApi({
   // but what the caller dismissed.
   const queueFor = async (user: string, book: string) => {
     const dismissed = db.dismissed(user, book);
+    const ledger = ledgerFor(user);
+    const listing = ledger.funds(book); // once, for both
+    const [found, covers, shops] = await Promise.all([
+      notifications(ledger, book, undefined, listing),
+      bookCovers(ledger, db, book, db.coversStart(), listing),
+      shopsFor ? shopNotifications(shopsFor(user), book) : [],
+    ]);
     const queue = [
-      ...(await notifications(ledgerFor(user), book)),
-      ...coversNotification(book, await bookCovers(ledgerFor(user), db, book)),
-      ...(shopsFor ? await shopNotifications(shopsFor(user), book) : []),
+      ...found,
+      ...coversNotification(book, covers),
+      ...shops,
       ...(simplefin ? bankNotifications(simplefin.store, book, user) : []),
       ...receiptNotifications(db.failedReceipts(book, user)),
     ];

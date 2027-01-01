@@ -4,7 +4,7 @@ import { coverKey, type BookCover } from "../shared/covers.js";
 import { add, formatMoney, isZero, sameDecimal } from "../shared/decimal.js";
 import type { Notification } from "../shared/notifications.js";
 import type { AppDb } from "./db.js";
-import type { LedgerPort } from "./ledger.js";
+import type { Funds, LedgerPort } from "./ledger.js";
 import { dayWords } from "./notifications.js";
 
 /** The book's covers, oldest first. */
@@ -12,9 +12,10 @@ export async function bookCovers(
   ledger: LedgerPort,
   db: AppDb,
   book: string,
-  since?: string
+  since?: string,
+  funds: Promise<Funds> = ledger.funds(book)
 ): Promise<BookCover[]> {
-  const [covers, listing] = await Promise.all([ledger.covers(book, since), ledger.funds(book)]);
+  const [covers, listing] = await Promise.all([ledger.covers(book, since), funds]);
   const muted = new Set(listing.funds.filter((f) => f.muted).map((f) => f.name));
   const start = db.coversStart();
   const confirmed = db.confirmedCovers(book);

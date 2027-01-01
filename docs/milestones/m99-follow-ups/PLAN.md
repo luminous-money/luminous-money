@@ -268,6 +268,10 @@ Mobile usability is [M20](../m20-design-polish/PLAN.md)'s.
   providers first (Google, Apple, GitHub, or any OIDC issuer); Luminous Money as an OIDC
   provider; scoped API tokens; CAPTCHA; terms and privacy pages for a public service.
 
+- **An MCP answer that never came** (CI, 2027-01-01, once): the e2e suite's "through OAuth" test
+  timed out after 60 s on a call to the MCP server. 40 runs of it locally under load passed, and
+  so did CI's next. If it comes back, look at the gateway's and `mcp`'s logs for that request.
+
 ### Lu, the in-app assistant
 
 Left over from [its milestone](../.archived/lu/PLAN.md) (2026-12-01):

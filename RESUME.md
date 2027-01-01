@@ -24,7 +24,10 @@ Three asks of Kael's:
   short); app `covers.test.ts` (what waits, the notification, migration 34); e2e
   `budgets-and-goals.test.ts`; browser `budgets.spec.ts` (the page end to end; dismissals
   answered out of order), `lu.spec.ts` (the keys). `migrate.spec.ts` expected
-  dates without a year, which the new year broke: either now passes. `pnpm test` passed; the
+  dates without a year, which the new year broke: either now passes. `m16.spec.ts`'s failing batch
+  failed 1 run in 20 (`fails-<uuid>` read as "fails-1" when the ID began with a lone 0 or 1):
+  renamed. `remote.spec.ts`'s removed device could go to the loader before the test's own
+  reload, cutting it off: allowed. `pnpm test` passed; the
   e2e suites passed whole: API 124, browser 182 (in three shards, each on its own stack, which
   took under 2 minutes with none of the known flakes), and the command.
 

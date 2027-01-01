@@ -551,7 +551,10 @@ test("a batch that fails waits in Notifications, kept, to try again or discard",
 
   // One that never reads is discarded, asked first.
   await page.goto(`/ui/books/${book.id}/receipt`);
-  await send(page, [`fails-${nonce}.jpg`]);
+  // (Not `fails-${nonce}`: one starting with a lone 0 or 1 reads as "fails-1", and is made.)
+  await send(page, [`fails-always-${nonce}.jpg`]);
+  // Sent, before waitForBell reloads: a reload part way would cancel the upload.
+  await expect(toasts(page)).toContainText("Receipt received");
   await waitForBell();
   await bell.click();
   page.once("dialog", (dialog) => void dialog.accept());

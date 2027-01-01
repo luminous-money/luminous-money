@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 
 import { formatMoney } from "../shared/decimal.js";
-import type { LedgerPort, Overspent, ShortTransaction } from "./ledger.js";
+import type { Funds, LedgerPort, Overspent, ShortTransaction } from "./ledger.js";
 import { concerns, explainError, isNotice } from "./simplefin/client.js";
 import { errorsIn, type SimplefinStore } from "./simplefin/store.js";
 import type { Notification } from "../shared/notifications.js";
@@ -73,7 +73,8 @@ export function overspent(o: Overspent): Notification {
 export async function notifications(
   ledger: LedgerPort,
   book: string,
-  today = new Date().toISOString().slice(0, 10)
+  today = new Date().toISOString().slice(0, 10),
+  funds: Promise<Funds> = ledger.funds(book)
 ): Promise<Notification[]> {
   const since = new Date(Date.parse(`${today}T00:00:00Z`) - OVERSPENT_DAYS * 864e5)
     .toISOString()
@@ -81,7 +82,7 @@ export async function notifications(
   const [short, overspends, listing] = await Promise.all([
     ledger.shortTransactions(book),
     ledger.overspent(book, since),
-    ledger.funds(book),
+    funds,
   ]);
   const muted = new Set(listing.funds.filter((f) => f.muted).map((f) => f.name));
   const found = [
