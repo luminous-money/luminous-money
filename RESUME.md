@@ -30,6 +30,7 @@ Three asks of Kael's:
   reload, cutting it off: allowed. `pnpm test` passed; the
   e2e suites passed whole: API 124, browser 182 (in three shards, each on its own stack, which
   took under 2 minutes with none of the known flakes), and the command.
+- **`v1.30.0` is released:** CI and the Release workflow passed. Emmer takes it nightly.
 
 **Next:** once Emmer has `v1.30.0` (nightly), Kael looks over the covers waiting in the live
 books. Then, as before, Attach invoice on the transaction that started it, a photo at High, and
