@@ -167,7 +167,8 @@ def test_overspending_is_covered_by_unallocated_that_day_and_a_move_can_take_its
     budget(book, "Groceries", "100")
     spend(book, D(2026, 10, 5), "130.00")
     [cover] = funds.covers(book, BOOK)
-    assert (cover.fund, cover.date, cover.amount.number) == ("Groceries", D(2026, 10, 5), "30.00")
+    assert (cover.fund, cover.date, cover.unallocated.number) == ("Groceries", D(2026, 10, 5), "30.00")
+    assert (cover.short.number, cover.moves) == ("30.00", [])
     assert lines(book)["Groceries"].covered.number == "30.00"
     assert lines(book)["Groceries"].left.number == "0.00"
     assert funds.covers(book, BOOK, since=D(2026, 10, 6)) == []
@@ -179,17 +180,52 @@ def test_overspending_is_covered_by_unallocated_that_day_and_a_move_can_take_its
             date=D(2026, 10, 1), from_fund="Unallocated", to_fund="Emergency", amount=models.Amount(number="500.00", currency="USD")
         ),
     )
-    funds.create_move(
+    move = funds.create_move(
         book,
         BOOK,
         models.FundMoveIn(
-            date=D(2026, 10, 5), from_fund="Emergency", to_fund="Groceries", amount=models.Amount(number="30.00", currency="USD")
+            date=D(2026, 10, 5), from_fund="Emergency", to_fund="Groceries", amount=models.Amount(number="10.00", currency="USD")
         ),
     )
-    assert funds.covers(book, BOOK) == []
-    # A goal owning an account isn't covered: it's what its accounts are worth.
+    # Some of it, and Unallocated covers the rest; then all of it. The cover's still there to see.
+    [cover] = funds.covers(book, BOOK)
+    assert (cover.short.number, cover.unallocated.number, [m.id for m in cover.moves]) == ("30.00", "20.00", [move.id])
+    move = funds.patch_move(
+        book,
+        BOOK,
+        move.id,
+        models.FundMovePatch(amount=models.Amount(number="30.00", currency="USD"), updated_at=move.updated_at),
+    )
+    [cover] = funds.covers(book, BOOK)
+    assert (cover.short.number, Decimal(cover.unallocated.number), cover.moves) == ("30.00", 0, [move])
+    assert lines(book)["Groceries"].covered.number == "0.00"
+    # The move deleted, Unallocated's cover is back.
+    funds.delete_move(book, BOOK, move.id, move.updated_at)
+    [cover] = funds.covers(book, BOOK)
+    assert (cover.unallocated.number, cover.moves) == ("30.00", [])
+    # A goal owning an account isn't covered: it's what its accounts are worth (and now it's the
+    # card's owner that the groceries were paid from).
     funds.create_link(book, BOOK, models.FundAccountIn(account="Liabilities:Card", fund="Emergency", date=D(2026, 10, 1)))
     assert funds.covers(book, BOOK) == []
+
+
+def test_moves_are_covers_only_where_it_would_have_been_short(book):
+    def move(day, from_fund, to_fund, number):
+        amount = models.Amount(number=number, currency="USD")
+        funds.create_move(book, BOOK, models.FundMoveIn(date=day, from_fund=from_fund, to_fund=to_fund, amount=amount))
+
+    budget(book, "Groceries", "100")
+    move(D(2026, 10, 2), "Unallocated", "Emergency", "500.00")
+    # Topped up with money left, and money passing through: nothing was short.
+    move(D(2026, 10, 3), "Emergency", "Groceries", "20.00")
+    spend(book, D(2026, 10, 4), "120.00")
+    move(D(2026, 10, 5), "Emergency", "Groceries", "50.00")
+    move(D(2026, 10, 5), "Groceries", "Emergency", "50.00")
+    assert funds.covers(book, BOOK) == []
+    # A move out that leaves it short is Unallocated's to cover.
+    move(D(2026, 10, 6), "Groceries", "Emergency", "15.00")
+    [cover] = funds.covers(book, BOOK)
+    assert (cover.date, cover.short.number, cover.unallocated.number, cover.moves) == (D(2026, 10, 6), "15.00", "15.00", [])
 
 
 def test_status_measures_each_period_with_refunds_unconfirmed_and_named_splits(book):

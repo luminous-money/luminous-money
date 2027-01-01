@@ -216,3 +216,24 @@ test("the AI page's Lu: on only with a key, its settings shown while on; its cha
   await expect(costs.getByRole("row", { name: /^Chats/ })).toHaveText(/Chats\s*1 chat\s*\$/);
   await expect(costs).toContainText("Lu (yours, in every book)");
 });
+
+test("Enter is a new line in a message; Ctrl+Enter sends it, as the button says on a desktop", async ({
+  page,
+}) => {
+  await wide(page);
+  const book = await withBook(page);
+  await luReady(page);
+  await page.goto(`/ui/books/${book}`);
+  await circle(page).click();
+  const panel = page.getByRole("complementary", { name: "Lu" });
+  await panel.getByRole("button", { name: "New chat" }).first().click();
+  const box = panel.getByLabel("Message Lu");
+  await box.fill("First line");
+  await box.press("Enter");
+  await box.pressSequentially("second line");
+  await expect(box).toHaveValue("First line\nsecond line");
+  await expect(panel.getByRole("button", { name: "Send", exact: true })).toContainText("Ctrl+↵");
+  await box.press("Control+Enter");
+  await expect(box).toHaveValue("");
+  await expect(panel.getByText("second line").first()).toBeVisible();
+});

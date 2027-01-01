@@ -1665,11 +1665,8 @@
         "type": "object"
       },
       "Cover": {
-        "description": "Unallocated putting into a budget what spending took it below zero by, at that day's end\n(or into a goal, for what it spent before it was created).",
+        "description": "A day a budget would have ended below zero (or a goal, for what it spent before it was\ncreated), and what covered it: Unallocated, unless moves into it that day did.",
         "properties": {
-          "amount": {
-            "$ref": "#/components/schemas/Amount"
-          },
           "date": {
             "format": "date",
             "title": "Date",
@@ -1678,12 +1675,30 @@
           "fund": {
             "title": "Fund",
             "type": "string"
+          },
+          "moves": {
+            "description": "The moves into it that day, in Unallocated's place.",
+            "items": {
+              "$ref": "#/components/schemas/FundMove"
+            },
+            "title": "Moves",
+            "type": "array"
+          },
+          "short": {
+            "$ref": "#/components/schemas/Amount",
+            "description": "How far below zero it would have been, covered by nothing."
+          },
+          "unallocated": {
+            "$ref": "#/components/schemas/Amount",
+            "description": "What Unallocated put in: 0 when moves covered it all."
           }
         },
         "required": [
           "fund",
           "date",
-          "amount"
+          "short",
+          "unallocated",
+          "moves"
         ],
         "title": "Cover",
         "type": "object"
@@ -8727,7 +8742,7 @@
     },
     "/api/ledger/v1/books/{book_id}/funds/covers": {
       "get": {
-        "description": "What Unallocated put into budgets that spending took below zero (and goals, for what\nthey spent before they were created), oldest first: what Notifications says, so a move\nfrom another fund can take its place.",
+        "description": "Each day a budget would have ended below zero (and goals, for what they spent before\nthey were created), and what covered it, oldest first: Unallocated, unless moves into it\nthat day did. Deleting such a move brings Unallocated's back.",
         "operationId": "fund_covers_api_ledger_v1_books__book_id__funds_covers_get",
         "parameters": [
           {

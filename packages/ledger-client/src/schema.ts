@@ -766,9 +766,9 @@ export interface paths {
     };
     /**
      * Fund Covers
-     * @description What Unallocated put into budgets that spending took below zero (and goals, for what
-     *     they spent before they were created), oldest first: what Notifications says, so a move
-     *     from another fund can take its place.
+     * @description Each day a budget would have ended below zero (and goals, for what they spent before
+     *     they were created), and what covered it, oldest first: Unallocated, unless moves into it
+     *     that day did. Deleting such a move brings Unallocated's back.
      */
     get: operations["fund_covers_api_ledger_v1_books__book_id__funds_covers_get"];
     put?: never;
@@ -1990,11 +1990,10 @@ export interface components {
     };
     /**
      * Cover
-     * @description Unallocated putting into a budget what spending took it below zero by, at that day's end
-     *     (or into a goal, for what it spent before it was created).
+     * @description A day a budget would have ended below zero (or a goal, for what it spent before it was
+     *     created), and what covered it: Unallocated, unless moves into it that day did.
      */
     Cover: {
-      amount: components["schemas"]["Amount"];
       /**
        * Date
        * Format: date
@@ -2002,6 +2001,15 @@ export interface components {
       date: string;
       /** Fund */
       fund: string;
+      /**
+       * Moves
+       * @description The moves into it that day, in Unallocated's place.
+       */
+      moves: components["schemas"]["FundMove"][];
+      /** @description How far below zero it would have been, covered by nothing. */
+      short: components["schemas"]["Amount"];
+      /** @description What Unallocated put in: 0 when moves covered it all. */
+      unallocated: components["schemas"]["Amount"];
     };
     /** DayBalance */
     DayBalance: {

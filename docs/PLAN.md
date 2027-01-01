@@ -628,3 +628,10 @@ Smaller improvements picked up between milestones. Those still open are in
 - [x] **Reports read faster** (Kael, 2026-12-15; design.md's "What reports read, kept per book
       version"): measured, the SQL was already indexed and a small part; `compact`'s fund
       reading and the account tree kept per book version, net worth's prices in one call.
+- [x] **Covers, a queue of their own** (Kael, 2027-01-01; design.md's "Covers are a queue of
+      their own"): the Covers page confirms Unallocated's covers or takes them from another fund,
+      and shows and changes past ones; one notification while any waits.
+- [x] **Notifications are independent** (Kael, 2027-01-01): each card dismisses on its own, with
+      a spinner, several at once.
+- [x] **Enter is a new line to Lu** (Kael, 2027-01-01): Ctrl+Enter or ⌘+Enter sends, as Send says
+      on a desktop.

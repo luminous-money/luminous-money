@@ -1,10 +1,38 @@
 Where We Left Off
 ==================================================================================================
 
-_Updated 2026-12-24._ Keep this current: every finalized change set updates it (see
+_Updated 2027-01-01._ Keep this current: every finalized change set updates it (see
 [CLAUDE.md](CLAUDE.md)).
 
-## Latest (2026-12-24): the bare origin's redirect keeps HTTPS
+## Latest (2027-01-01): Covers, a queue of their own; independent notifications; Enter to Lu
+
+Three asks of Kael's:
+
+- **Covers** (design.md, "Covers are a queue of their own"): a page beside Budgets and Goals
+  (`pages/Covers.tsx`, `/books/:book/covers`, its count in the menu): those to confirm (Confirm,
+  Confirm all, Take it from…), then every past one, its moves changed or deleted there. One
+  notification (`kind: "covers"`) while any waits, in place of one each. The ledger's
+  `/funds/covers` gives `short`, `unallocated` and the `moves` that took its place, worked out
+  (`Covering` in `fundbook.py`), so covers replaced long ago are there too. `app` keeps what's
+  confirmed (`server/covers.ts`, migration 34: dismissed ones come over as confirmed, and ones
+  over 45 days old don't wait); `GET …/covers`, `PUT …/covers/confirmed`. Tools: `read_covers`
+  (through `app` now) and `write_confirm_covers`.
+- **Notifications** each dismiss on their own, several at once, a spinner in the button
+  (`BusyButton` in `components/Loading.tsx`).
+- **Lu:** Enter is a new line; Ctrl+Enter or ⌘+Enter sends, said on the button on a desktop.
+- **Tests:** ledger `test_budgets.py` (covers by moves, in part, deleted; not where nothing was
+  short); app `covers.test.ts` (what waits, the notification, migration 34); e2e
+  `budgets-and-goals.test.ts`; browser `budgets.spec.ts` (the page end to end; dismissals
+  answered out of order), `lu.spec.ts` (the keys). `migrate.spec.ts` expected
+  dates without a year, which the new year broke: either now passes. `pnpm test` passed; the
+  e2e suites passed whole: API 124, browser 182 (in three shards, each on its own stack, which
+  took under 2 minutes with none of the known flakes), and the command.
+
+**Next:** once Emmer has `v1.30.0` (nightly), Kael looks over the covers waiting in the live
+books. Then, as before, Attach invoice on the transaction that started it, a photo at High, and
+Special Home Maintenance and Repair.
+
+## Before that (2026-12-24): the bare origin's redirect keeps HTTPS
 
 Another agent reported that `https://luminous.money` redirected to plain `http://luminous.money/ui/`,
 and Emmer's port 80 is closed, so a first visit (before HSTS) could time out. It was the
@@ -17,7 +45,7 @@ routes, so its test expects `/ui/` too. `pnpm test` passed; `pnpm e2e`: API and 
 passed, browser 177 of 180 (the known "going to a date", brokerage, and m16's "several receipts
 at once"; brokerage and m16 then passed 14 of 14 on the same stack).
 
-**Not released yet.**
+**Released in `v1.30.0`**, with the change above.
 
 ## Before that (2026-12-21): Attach invoice on demand; a two-week Amazon sweep; regex rules; an order's link; View the rule; sharper photos; Attach one on the card
 

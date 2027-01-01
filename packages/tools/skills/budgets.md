@@ -13,7 +13,7 @@
   turns amber. It's only shown. It's part of the version, so setting the budget again without it
   clears it: send the one read to keep it.
 - **Overspending:** when spending takes a budget below zero, Unallocated covers it that day
-  (`covered` in its status, and a notification); a move from another fund takes its place.
+  (`covered` in its status, and the Covers queue); a move from another fund takes its place.
 - **What counts** is what the budget paid for: its accounts' spending and splits naming it,
   refunds back. Unconfirmed transactions count, shown apart. When an account counts as spending
   (a loan's principal or escrow), spending is read as money out ("outflows").

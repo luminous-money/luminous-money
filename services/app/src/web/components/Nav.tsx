@@ -15,6 +15,7 @@ import {
   Search,
   Server,
   Share2,
+  ShieldCheck,
   ShoppingCart,
   Target,
   UserRound,
@@ -29,16 +30,28 @@ import { Link, useLocation, useSearch } from "wouter";
 import { bookHome, useSelectedBook } from "../lib/books.js";
 import { installedApp } from "../lib/installed.js";
 import { offerFind, openFind } from "./FindBar.js";
-import { useBooks, useLogOut, useMe, useReviewCount, useSystemAccess } from "../lib/queries.js";
+import {
+  useBooks,
+  useLogOut,
+  useMe,
+  useNotifications,
+  useReviewCount,
+  useSystemAccess,
+} from "../lib/queries.js";
 
-/** `count`: how many wait there (review's), shown as a badge when there are any. */
+/** `count`: how many wait there (review's, covers'), shown as a badge when there are any. */
 type Item = { href: string; label: string; icon: LucideIcon; count?: number };
 type Section = { title?: string; end?: boolean; items: Item[] };
 
 /** The app's places, grouped: the everyday ones first and always shown, then the rest in
  * sections that fold away, then the book's people, the books and you. One list for the phone's
  * menu and the wide screen's sidebar. */
-function sections(home: string | undefined, admin: boolean, review?: number): Section[] {
+function sections(
+  home: string | undefined,
+  admin: boolean,
+  review?: number,
+  covers?: number
+): Section[] {
   const inBook = (items: [string, string, LucideIcon, number?][]): Item[] =>
     home
       ? items.map(([path, label, icon, count]) => ({ href: `${home}${path}`, label, icon, count }))
@@ -57,6 +70,7 @@ function sections(home: string | undefined, admin: boolean, review?: number): Se
       items: inBook([
         ["/budgets", "Budgets", Target],
         ["/goals", "Goals", PiggyBank],
+        ["/covers", "Covers", ShieldCheck, covers],
         ["/schedules", "Schedules", CalendarClock],
       ]),
     },
@@ -159,6 +173,8 @@ export function Nav({ onNavigate }: { onNavigate?: () => void }) {
   const book = useSelectedBook(me.data?.id ?? "", books.data ?? []);
   const system = useSystemAccess(!!me.data);
   const review = useReviewCount(book?.id);
+  // The bell's queue says how many covers wait.
+  const covers = useNotifications(book?.id ?? "", !!book).data?.find((n) => n.kind === "covers");
   const logOut = useLogOut();
   const [location] = useLocation();
   const search = useSearch();
@@ -171,7 +187,7 @@ export function Nav({ onNavigate }: { onNavigate?: () => void }) {
       return next;
     });
 
-  const all = sections(home, !!system.data?.admin, review);
+  const all = sections(home, !!system.data?.admin, review, covers?.count);
   const here = currentOf(
     all.flatMap((s) => s.items),
     origin(location, search)

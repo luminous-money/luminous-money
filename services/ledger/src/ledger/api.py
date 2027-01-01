@@ -618,9 +618,9 @@ def create_app(ledger: Ledger) -> FastAPI:
         book_id: MemberBook,
         since: Annotated[datetime.date | None, Query(description="Only those on or after this day.")] = None,
     ) -> list[models.Cover]:
-        """What Unallocated put into budgets that spending took below zero (and goals, for what
-        they spent before they were created), oldest first: what Notifications says, so a move
-        from another fund can take its place."""
+        """Each day a budget would have ended below zero (and goals, for what they spent before
+        they were created), and what covered it, oldest first: Unallocated, unless moves into it
+        that day did. Deleting such a move brings Unallocated's back."""
         return funds.covers(ledger, book_id, since)
 
     @api.get("/books/{book_id}/funds/overspent")

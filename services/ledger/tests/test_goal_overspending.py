@@ -85,7 +85,7 @@ def test_a_goal_spending_dollars_it_holds_as_shares_spends_itself_not_unallocate
 def test_what_a_goal_spent_before_it_was_created_was_saved_for_first(ledger, book):
     ledger.create_transactions(book, [spend(D(2026, 10, 13), "14077.60")])
     [cover] = funds.covers(ledger, book)
-    assert (cover.fund, cover.date, cover.amount.number) == (REPAIRS, D(2026, 10, 13), "14077.60")
+    assert (cover.fund, cover.date, cover.unallocated.number) == (REPAIRS, D(2026, 10, 13), "14077.60")
     assert fund(ledger, book, D(2026, 11, 20)).value.number == "9000.00"
     assert funds.overspent(ledger, book) == []
 
@@ -93,7 +93,7 @@ def test_what_a_goal_spent_before_it_was_created_was_saved_for_first(ledger, boo
 def test_budgets_are_still_covered(ledger, book):
     ledger.create_transactions(book, [spend(D(2026, 11, 19), "30.00", fund="Groceries", account="Expenses:Food")])
     [cover] = funds.covers(ledger, book)
-    assert (cover.fund, cover.amount.number) == ("Groceries", "30.00")
+    assert (cover.fund, cover.unallocated.number) == ("Groceries", "30.00")
 
 
 def test_every_spend_leaving_a_goal_worth_less_than_nothing_that_day_overspent_it(ledger, book):

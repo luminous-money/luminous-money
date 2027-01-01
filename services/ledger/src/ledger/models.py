@@ -1140,12 +1140,14 @@ class ShortTransaction(Api):
 
 
 class Cover(Api):
-    """Unallocated putting into a budget what spending took it below zero by, at that day's end
-    (or into a goal, for what it spent before it was created)."""
+    """A day a budget would have ended below zero (or a goal, for what it spent before it was
+    created), and what covered it: Unallocated, unless moves into it that day did."""
 
     fund: str
     date: datetime.date
-    amount: Amount
+    short: Amount = Field(description="How far below zero it would have been, covered by nothing.")
+    unallocated: Amount = Field(description="What Unallocated put in: 0 when moves covered it all.")
+    moves: list[FundMove] = Field(description="The moves into it that day, in Unallocated's place.")
 
 
 class Overspent(Api):

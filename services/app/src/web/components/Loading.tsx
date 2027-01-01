@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 /** What's still on its way: a spinner and a word, said to screen readers too. It fades in after
  * a moment, so what loads quickly never flashes it. `page`: a whole page's, centered in the
@@ -9,6 +9,29 @@ export function Loading({ label = "Loading…", page = false }: { label?: string
       <span className="spinner" aria-hidden="true" />
       {label}
     </p>
+  );
+}
+
+/** A button that's off while what it does is on its way (`busy`), a spinner in place of its text
+ * at the same width. `label`: what it's doing, for screen readers. */
+export function BusyButton({
+  busy,
+  label,
+  disabled,
+  children,
+  ...rest
+}: { busy: boolean; label: string } & ComponentProps<"button">) {
+  return (
+    <button type="button" {...rest} disabled={busy || disabled} aria-busy={busy}>
+      {busy ? (
+        <span className="busy-button">
+          <span className="busy-text">{children}</span>
+          <span className="spinner" role="status" aria-label={label} />
+        </span>
+      ) : (
+        children
+      )}
+    </button>
   );
 }
 

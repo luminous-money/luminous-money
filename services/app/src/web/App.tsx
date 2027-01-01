@@ -38,6 +38,7 @@ import { NotificationsPage } from "./pages/Notifications.js";
 import { AddAccount } from "./pages/AddAccount.js";
 import { Books } from "./pages/Books.js";
 import { Budgets } from "./pages/Budgets.js";
+import { CoversPage } from "./pages/Covers.js";
 import { FundPage } from "./pages/FundPage.js";
 import { GoalsPage } from "./pages/Goals.js";
 import { Reports } from "./pages/Reports.js";
@@ -255,6 +256,9 @@ function SignedIn({
             </Route>
             <Route path="/books/:book/goals">
               {({ book: id }) => <GoalsPage key={id} book={id} />}
+            </Route>
+            <Route path="/books/:book/covers">
+              {({ book: id }) => <CoversPage key={id} book={id} />}
             </Route>
             <Route path="/books/:book/notifications">
               {({ book: id }) => <NotificationsPage key={id} book={id} />}

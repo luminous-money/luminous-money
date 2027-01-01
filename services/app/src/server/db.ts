@@ -28,6 +28,7 @@ import {
   type CategoryRuleIn,
   type RuleConditions,
 } from "../shared/rules.js";
+import type { CoverConfirmation } from "../shared/covers.js";
 import type { ReconcileDraft } from "../shared/reconcile.js";
 import type { Occurrence, Rule, TransactionTemplate } from "../shared/schedule.js";
 import type { Loan, LoanAccounts } from "../shared/loans.js";
@@ -593,6 +594,48 @@ export const MIGRATIONS: Migration[] = [
       }
     },
   ],
+  // 34: covers confirmed (2026-12-31): the book's say that Unallocated covering a fund on a day is
+  // right, with the amount it was then (a cover that comes to something else waits again). Each
+  // was its own notification, dismissed per person: those dismissed are confirmed. Ones from
+  // before the queue (`cover_start`, as far back as those notifications went: 45 days) don't wait.
+  [
+    createTable(
+      "cover_confirmation",
+      [
+        "book_id TEXT NOT NULL",
+        "fund TEXT NOT NULL",
+        "date TEXT NOT NULL",
+        "amount TEXT NOT NULL",
+        "user_id TEXT NOT NULL",
+      ],
+      ["PRIMARY KEY (book_id, fund, date)"]
+    ),
+    createTable("cover_start", ["date TEXT NOT NULL"]),
+    (db: DatabaseSync) => {
+      const stamp = now();
+      db.prepare("INSERT INTO cover_start (date, created_at, updated_at) VALUES (?, ?, ?)").run(
+        new Date(Date.now() - 45 * 864e5).toISOString().slice(0, 10),
+        stamp,
+        stamp
+      );
+      const dismissed = db
+        .prepare(
+          "SELECT user_id, book_id, notification_id FROM notification_dismissal WHERE notification_id LIKE 'cover:%' ORDER BY created_at"
+        )
+        .all() as { user_id: string; book_id: string; notification_id: string }[];
+      for (const d of dismissed) {
+        const [, fund, date, amount] =
+          /^cover:(.+):(\d{4}-\d\d-\d\d):([^:]+)$/.exec(d.notification_id) ?? [];
+        if (fund && date && amount)
+          db.prepare(
+            `INSERT INTO cover_confirmation (book_id, fund, date, amount, user_id, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT DO UPDATE SET amount = excluded.amount, user_id = excluded.user_id`
+          ).run(d.book_id, fund, date, amount, d.user_id, stamp, stamp);
+      }
+      db.exec("DELETE FROM notification_dismissal WHERE notification_id LIKE 'cover:%'");
+    },
+  ],
 ];
 
 /** An order's invoice being fetched for a transaction, or one that failed (and why). */
@@ -1066,6 +1109,32 @@ export class AppDb {
          VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`
       )
       .run(user, book, notification, stamp, stamp);
+  }
+
+  /** The first day whose covers wait to be confirmed: when the queue began. */
+  coversStart(): string {
+    return (this.db.prepare("SELECT date FROM cover_start").get() as { date: string }).date;
+  }
+
+  /** The book's confirmed covers: the amount each was confirmed at, by `fund:date`. */
+  confirmedCovers(book: string): Map<string, string> {
+    const rows = this.db
+      .prepare("SELECT fund, date, amount FROM cover_confirmation WHERE book_id = ?")
+      .all(book) as { fund: string; date: string; amount: string }[];
+    return new Map(rows.map((r) => [`${r.fund}:${r.date}`, r.amount]));
+  }
+
+  confirmCovers(user: string, book: string, covers: CoverConfirmation[]): void {
+    const stamp = now();
+    const put = this.db.prepare(
+      `INSERT INTO cover_confirmation (book_id, fund, date, amount, user_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT DO UPDATE SET amount = excluded.amount, user_id = excluded.user_id,
+         updated_at = excluded.updated_at`
+    );
+    transaction(this.db, () => {
+      for (const c of covers) put.run(book, c.fund, c.date, c.amount, user, stamp, stamp);
+    });
   }
 
   /** Which of `fingerprints` an earlier import into the account already brought in (staged or
@@ -1758,7 +1827,7 @@ export class AppDb {
 
   /**
    * Follow a fund renamed in the ledger: the rules that name it, the splits of schedules'
-   * templates that name it, and its stars. One transaction.
+   * templates that name it, its stars and its confirmed covers. One transaction.
    */
   renameFund(book: string, old: string, renamed: string): void {
     this.followFund(book, old, renamed);
@@ -1766,7 +1835,7 @@ export class AppDb {
 
   /**
    * Forget a fund deleted in the ledger: the rules that name it name none, schedules' templates'
-   * splits lose it, and its stars go. One transaction.
+   * splits lose it, and its stars and confirmed covers go. One transaction.
    */
   forgetFund(book: string, name: string): void {
     this.followFund(book, name, null);
@@ -1778,12 +1847,13 @@ export class AppDb {
       this.db
         .prepare("UPDATE category_rule SET fund = ?, updated_at = ? WHERE book_id = ? AND fund = ?")
         .run(renamed, stamp, book, old);
-      if (renamed === null)
-        this.db.prepare("DELETE FROM fund_star WHERE book_id = ? AND fund = ?").run(book, old);
-      else
-        this.db
-          .prepare("UPDATE fund_star SET fund = ?, updated_at = ? WHERE book_id = ? AND fund = ?")
-          .run(renamed, stamp, book, old);
+      for (const table of ["fund_star", "cover_confirmation"])
+        if (renamed === null)
+          this.db.prepare(`DELETE FROM ${table} WHERE book_id = ? AND fund = ?`).run(book, old);
+        else
+          this.db
+            .prepare(`UPDATE ${table} SET fund = ?, updated_at = ? WHERE book_id = ? AND fund = ?`)
+            .run(renamed, stamp, book, old);
       const rows = this.db
         .prepare("SELECT id, template FROM schedule WHERE book_id = ?")
         .all(book) as { id: string; template: string }[];
@@ -1981,6 +2051,7 @@ export class AppDb {
         "DELETE FROM star WHERE book_id = ?",
         "DELETE FROM fund_star WHERE book_id = ?",
         "DELETE FROM notification_dismissal WHERE book_id = ?",
+        "DELETE FROM cover_confirmation WHERE book_id = ?",
         "DELETE FROM schedule_occurrence WHERE schedule_id IN (SELECT id FROM schedule WHERE book_id = ?)",
         "DELETE FROM schedule WHERE book_id = ?",
         "DELETE FROM loan WHERE book_id = ?",

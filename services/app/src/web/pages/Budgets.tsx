@@ -111,9 +111,9 @@ export function Budgets({ book }: { book: string }) {
                 (Groceries pays for Expenses:Groceries) and any split that names it.
               </p>
               <p>
-                When spending takes one below zero, {UNALLOCATED} covers it that day; you&apos;re
-                told, and moving money from another fund takes its place. Starred budgets (☆) are on
-                your home page.
+                When spending takes one below zero, {UNALLOCATED} covers it that day. Each is in{" "}
+                <Link href={`/books/${book}/covers`}>Covers</Link>, to confirm or to take from
+                another fund instead. Starred budgets (☆) are on your home page.
               </p>
             </Info>
           </h1>

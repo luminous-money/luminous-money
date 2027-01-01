@@ -24,8 +24,9 @@ worth less every fund: worked out, never written, and the slush fund.
   effects (`funds`, Unallocated left out).
 - **Moves** (`write_move_funds`) shift money between funds, or to and from Unallocated, on a date.
 - **Covers:** when spending takes a budget below zero, Unallocated covers it at the day's end
-  (`read_covers`; the notifications list them). A move from another fund on that day takes the
-  cover's place. Goals aren't covered (but for what one spent before it was created: that was
+  (`read_covers`, past ones too). Each waits in the Covers queue (one notification for all of
+  them) until it's confirmed (`write_confirm_covers`) or a move from another fund on that day
+  takes its place; changing or deleting that move changes it back. Goals aren't covered (but for what one spent before it was created: that was
   saved for first).
 - **Overspending a goal:** a goal's dollars can go below zero while what else it holds (shares)
   is worth more: spending from it spends it, and that's normal. A transaction or move that

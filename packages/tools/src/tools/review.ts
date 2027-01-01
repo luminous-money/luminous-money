@@ -269,7 +269,7 @@ export const reviewTools: Tool[] = [
     name: "read_notifications",
     domain: "review",
     description:
-      "What needs attention in the book: a sale no fund was named for, a bank or Amazon " +
+      "What needs attention in the book: a sale no fund was named for, covers to confirm, a bank or Amazon " +
       "connection that needs signing in again, and the like.",
     input: { book: BOOK },
     required: ["book"],

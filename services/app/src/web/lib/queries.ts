@@ -57,6 +57,8 @@ import {
   type SchedulePatch,
 } from "./appApi.js";
 import { sentence, today } from "./format.js";
+import { coverKey, type BookCover } from "../../shared/covers.js";
+import type { Notification } from "../../shared/notifications.js";
 import type { BulkEdit } from "../../shared/bulk.js";
 import type { Migration } from "../../shared/migration.js";
 import type { LoanIn, LoanPatch, LoanRebaseIn, LoanView } from "../../shared/loans.js";
@@ -554,19 +556,58 @@ export const useShort = (book: string) =>
 
 /** The book's notifications (Funds B): the bell's queue. Under the book's key, so every edit
  * refreshes it; and again when the app comes back into view. */
-export const useNotifications = (book: string) =>
+export const useNotifications = (book: string, enabled = true) =>
   useQuery({
     queryKey: [...keys.book(book), "notifications"],
     queryFn: () => appApi.notifications(book),
+    enabled,
     refetchOnWindowFocus: true,
   });
 
-/** Dismiss a notification, for the caller (one that can be: a bank feed's problem). */
+/** Dismiss a notification, for the caller (one that can be: a bank feed's problem). Several can
+ * go at once: each takes only itself off the queue on screen (the answer to one may be from
+ * before another went), which is then read again. */
 export function useDismissNotification(book: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => appApi.dismissNotification(book, id),
-    onSuccess: (queue) => client.setQueryData([...keys.book(book), "notifications"], queue),
+    onSuccess: (_, id) => {
+      const key = [...keys.book(book), "notifications"];
+      client.setQueryData<Notification[]>(key, (queue) => queue?.filter((n) => n.id !== id));
+      void client.invalidateQueries({ queryKey: key });
+    },
+  });
+}
+
+/** The days a fund was covered, and by what, oldest first. Under the book's key, so every edit
+ * refreshes it. */
+export const useCovers = (book: string) =>
+  useQuery({
+    queryKey: [...keys.book(book), "covers"],
+    queryFn: () => appApi.covers(book),
+    refetchOnWindowFocus: true,
+  });
+
+/** Say Unallocated's covers are right. As with dismissing, several can go at once. */
+export function useConfirmCovers(book: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (covers: BookCover[]) =>
+      appApi.confirmCovers(
+        book,
+        covers.map((c) => ({ fund: c.fund, date: c.date, amount: c.unallocated.number }))
+      ),
+    onSuccess: (_, confirmed) => {
+      const key = [...keys.book(book), "covers"];
+      const done = new Set(confirmed.map(coverKey));
+      client.setQueryData<BookCover[]>(key, (covers) =>
+        covers?.map((c) => (done.has(coverKey(c)) ? { ...c, unconfirmed: false } : c))
+      );
+      void client.invalidateQueries({ queryKey: key });
+      void client.invalidateQueries({ queryKey: [...keys.book(book), "notifications"] });
+    },
+    // It changed since it was read: show what it is now.
+    onError: () => void client.invalidateQueries({ queryKey: [...keys.book(book), "covers"] }),
   });
 }
 
@@ -1073,6 +1114,7 @@ function remember(book: string, saved: Transaction) {
   void queryClient.invalidateQueries({ queryKey: ["book", book, "tree"] });
   void queryClient.invalidateQueries({ queryKey: ["book", book, "tags"] });
   void queryClient.invalidateQueries({ queryKey: ["book", book, "funds"] });
+  void queryClient.invalidateQueries({ queryKey: ["book", book, "covers"] });
   void queryClient.invalidateQueries({ queryKey: ["book", book, "notifications"] });
   void queryClient.invalidateQueries({ queryKey: ["book", book, "journal"] });
 }

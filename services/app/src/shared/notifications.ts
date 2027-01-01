@@ -8,9 +8,9 @@
  * batch of receipts that failed waits for its sender to try it again or discard it. A bank
  * feed's problem (a login its bank wants, say) can be dismissed, by each person for themselves: the accounts it's about say so on
  * their pages, and Bank connections on its connection, until it's fixed. So can a new bank
- * account on a connection shared with all its accounts, until it's linked. And so can a cover
- * (Budgets and goals): Unallocated topping up a budget spending took below zero, which goes once a
- * move from another fund takes its place; and an overspend (2026-12-14): a transaction or move
+ * account on a connection shared with all its accounts, until it's linked. Covers (Unallocated
+ * topping up budgets that spending took below zero) have their own queue, and one notification
+ * that leads there while any is unconfirmed. An overspend can be dismissed (2026-12-14): a transaction or move
  * that left a goal worth less than nothing (at that day's prices) while it still was at the day's
  * end, which goes once a move in that day brings it back. Prices alone never make one.
  */
@@ -19,8 +19,8 @@ export type Notification = {
   id: string;
   /** A sale needing a fund (Funds B), a shop's login needing a person (Amazon orders), a new
    * card on a shop to include or exclude, a batch of receipts that failed after it was sent, a
-   * bank feed's problem, a new bank account to link (shared connections), or a cover (Budgets and
-   * goals), or an overspent goal. */
+   * bank feed's problem, a new bank account to link (shared connections), covers to confirm (one for
+   * all of them), or an overspent goal. */
   kind:
     | "needs-fund"
     | "shop-login"
@@ -28,7 +28,7 @@ export type Notification = {
     | "receipt-failed"
     | "bank-feed"
     | "bank-account"
-    | "cover"
+    | "covers"
     | "overspent";
   /** When it was added (ISO 8601): the queue's order. */
   added: string;
@@ -46,9 +46,8 @@ export type Notification = {
   accounts?: string[];
   /** Where it's fixed outside the app (SimpleFIN Bridge, for a login a bank wants). */
   external?: { label: string; url: string };
-  /** A cover's fund and what Unallocated put in (on `date`): Take it from… moves it from
-   * another fund. */
-  cover?: { fund: string; amount: { number: string; currency: string } };
+  /** How many it stands for (covers to confirm). */
+  count?: number;
   /** An overspent goal, and what brings it back to zero (on `date`): Move money in… moves it
    * from another fund. */
   overspent?: { fund: string; short: { number: string; currency: string } };

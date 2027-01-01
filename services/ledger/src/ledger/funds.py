@@ -475,10 +475,21 @@ def short(ledger: Ledger, book_id: str) -> list[models.ShortTransaction]:
 
 
 def covers(ledger: Ledger, book_id: str, since: datetime.date | None = None) -> list[models.Cover]:
-    """What Unallocated put into budgets that spending took below zero (and goals, for what they
-    spent before they were created), oldest first."""
+    """Each day a budget (or a goal, before it was created) would have ended below zero, and what
+    covered it: Unallocated, moves in that day, or both. Oldest first."""
     found = timeline(ledger, book_id, datetime.date.today())
-    return [models.Cover(fund=e.fund, date=e.date, amount=_amount(e.number, e.currency)) for e in found.covers(since)]
+    op = found.book.operating
+    return [
+        models.Cover(
+            fund=c.fund,
+            date=c.date,
+            short=_amount(c.short, op),
+            unallocated=_amount(c.unallocated, op),
+            moves=[_move_model(*m) for m in c.moves],
+        )
+        for c in found.coverings
+        if since is None or c.date >= since
+    ]
 
 
 def overspent(ledger: Ledger, book_id: str, since: datetime.date | None = None) -> list[models.Overspent]:

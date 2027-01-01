@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 
 import { formatMoney } from "../shared/decimal.js";
-import type { Cover, LedgerPort, Overspent, ShortTransaction } from "./ledger.js";
+import type { LedgerPort, Overspent, ShortTransaction } from "./ledger.js";
 import { concerns, explainError, isNotice } from "./simplefin/client.js";
 import { errorsIn, type SimplefinStore } from "./simplefin/store.js";
 import type { Notification } from "../shared/notifications.js";
@@ -32,32 +32,16 @@ export function needsFund(t: ShortTransaction): Notification {
   };
 }
 
-/** How long a cover (or an overspend) stays in the queue (Budgets and goals' call 2): older ones
- * are in the fund's history only. */
-export const COVER_DAYS = 45;
+/** How long an overspend stays in the queue (Budgets and goals' call 2): older ones are in the
+ * fund's history only. */
+export const OVERSPENT_DAYS = 45;
 
-const dayWords = (date: string) =>
+export const dayWords = (date: string) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     timeZone: "UTC",
   });
-
-/** Unallocated covering a fund that spending took below zero, as the queue words it: a move
- * from another fund takes its place (Take it from…), and it goes. */
-export function covered(c: Cover): Notification {
-  const amount = formatMoney(c.amount.number, c.amount.currency);
-  return {
-    id: `cover:${c.fund}:${c.date}:${c.amount.number}`,
-    kind: "cover",
-    added: `${c.date}T23:59:59Z`,
-    dismissable: true,
-    title: `Unallocated covered ${c.fund}`,
-    detail: `${c.fund} went ${amount} below zero on ${dayWords(c.date)}, so Unallocated covered it. Take it from another fund instead, or dismiss this to leave it.`,
-    date: c.date,
-    cover: { fund: c.fund, amount: c.amount },
-  };
-}
 
 /** Something that left a goal worth less than nothing, as the queue words it: one for each,
  * though the goal was below zero already. A move in that day brings it back (Move money in…), and
@@ -84,26 +68,24 @@ export function overspent(o: Overspent): Notification {
   };
 }
 
-/** The book's queue, oldest first: what came in short of a share, and covers and overspends of
- * the last `COVER_DAYS` days but those of muted funds. */
+/** The book's queue, oldest first: what came in short of a share, and overspends of the last
+ * `OVERSPENT_DAYS` days but those of muted funds. */
 export async function notifications(
   ledger: LedgerPort,
   book: string,
   today = new Date().toISOString().slice(0, 10)
 ): Promise<Notification[]> {
-  const since = new Date(Date.parse(`${today}T00:00:00Z`) - COVER_DAYS * 864e5)
+  const since = new Date(Date.parse(`${today}T00:00:00Z`) - OVERSPENT_DAYS * 864e5)
     .toISOString()
     .slice(0, 10);
-  const [short, covers, overspends, listing] = await Promise.all([
+  const [short, overspends, listing] = await Promise.all([
     ledger.shortTransactions(book),
-    ledger.covers(book, since),
     ledger.overspent(book, since),
     ledger.funds(book),
   ]);
   const muted = new Set(listing.funds.filter((f) => f.muted).map((f) => f.name));
   const found = [
     ...short.map(needsFund),
-    ...covers.filter((c) => !muted.has(c.fund)).map(covered),
     ...overspends.filter((o) => !muted.has(o.fund)).map(overspent),
   ];
   return found.sort((a, b) => a.added.localeCompare(b.added));

@@ -1,6 +1,6 @@
 /** Budgets and goals: budgets on their page (New budget, the bar and its target, the monthly
- * total and Other), on home and an account's ledger, and a cover told in Notifications and
- * replaced by a move. */
+ * total and Other), on home and an account's ledger, and the Covers page: confirming,
+ * taking one from another fund, and changing past ones. */
 import { expect, type Page } from "@playwright/test";
 
 import { test } from "./fixtures.js";
@@ -149,7 +149,7 @@ test("rolling over, a budget can top up to its amount; the choice is only there 
   await expect(topUp).toBeChecked();
 });
 
-test("overspending is covered by Unallocated, told in Notifications, and a move takes its place", async ({
+test("covers wait on their page, told once in Notifications: confirmed, or taken from another fund, and changed later", async ({
   page,
 }) => {
   const { session, book, budget } = await withGroceries(page, "500.00");
@@ -176,14 +176,83 @@ test("overspending is covered by Unallocated, told in Notifications, and a move 
       .filter({ has: page.getByRole("meter", { name: "Groceries's budget" }) })
   ).toContainText("Unallocated covered $100.00");
 
+  // One notification, leading to Covers.
   await page.goto(`/ui/books/${book}/notifications`);
-  const notice = page.getByRole("listitem").filter({ hasText: "Unallocated covered Groceries" });
-  await expect(notice).toContainText("Groceries went $100.00 below zero");
-  await notice.getByRole("button", { name: "Take it from…" }).click();
+  const notice = page.getByRole("listitem").filter({ hasText: "A cover to confirm" });
+  await expect(notice).toContainText("Unallocated covered Groceries by $100.00");
+  await expect(notice.getByRole("button", { name: "Dismiss" })).toHaveCount(0);
+  await notice.getByRole("link", { name: /See the cover/ }).click();
+  await expect(page.getByRole("heading", { name: "Covers", level: 1 })).toBeVisible();
+
+  // Taken from Emergency instead: it's a past cover, by Emergency.
+  const waiting = page.getByRole("region", { name: "To confirm" });
+  const past = page.getByRole("region", { name: "Past covers" });
+  await expect(waiting).toContainText("Went $100.00 below zero");
+  await waiting.getByRole("button", { name: "Take it from…" }).click();
   const dialog = page.getByRole("dialog", { name: "Move money" });
   await expect(dialog.getByRole("combobox", { name: "From" })).toHaveValue("Emergency");
   await expect(dialog.getByRole("combobox", { name: "To" })).toHaveValue("Groceries");
-  await dialog.getByRole("button", { name: "Move" }).click();
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
   await expect(dialog).toBeHidden();
+  await expect(waiting).toContainText("Nothing to confirm.");
+  await expect(past).toContainText("From Emergency");
+
+  // Changed to cover some of it, Unallocated covers the rest, to be confirmed.
+  await past.getByRole("button", { name: "Change…" }).click();
+  const change = page.getByRole("dialog", { name: "Change the move" });
+  await change.getByRole("textbox", { name: /Amount|USD/ }).fill("60.00");
+  await change.getByRole("button", { name: "Save" }).click();
+  await expect(change).toBeHidden();
+  await expect(waiting).toContainText("From Unallocated");
+  await expect(waiting).toContainText("$40.00");
+  await waiting.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(waiting).toContainText("Nothing to confirm.");
+  // Kept, and still there to change; the bell has nothing.
+  await page.reload();
+  await expect(past).toContainText("From Unallocated");
+  await expect(past.getByRole("button", { name: "Take it from…" })).toBeEnabled();
+  await page.goto(`/ui/books/${book}/notifications`);
   await expect(page.getByText("Nothing needs you right now.")).toBeVisible();
+});
+
+test("notifications are dismissed each on its own, several at once", async ({ page }) => {
+  const { book } = await withGroceries(page, "5.00");
+  const note = (id: string) => ({
+    id,
+    kind: "bank-feed",
+    added: "2026-12-01T00:00:00Z",
+    dismissable: true,
+    title: `Bank ${id}`,
+    detail: "A problem",
+  });
+  // The server's queue, and dismissals that wait until they're let go, out of order.
+  let queue = ["one", "two", "three"].map(note);
+  const held = new Map<string, () => void>();
+  await page.route(`**/api/app/v1/books/${book}/notifications`, (route) =>
+    route.fulfill({ json: queue })
+  );
+  await page.route(`**/api/app/v1/books/${book}/notifications/*/dismissed`, async (route) => {
+    const id = route.request().url().split("/").at(-2)!;
+    // Answered with the queue as it was when asked, still holding the others being dismissed.
+    const stale = queue.filter((n) => n.id !== id);
+    await new Promise<void>((go) => held.set(id, go));
+    queue = queue.filter((n) => n.id !== id);
+    await route.fulfill({ json: stale });
+  });
+  await page.goto(`/ui/books/${book}/notifications`);
+  const card = (id: string) => page.getByRole("listitem").filter({ hasText: `Bank ${id}` });
+  await card("one").getByRole("button", { name: "Dismiss" }).click();
+  await expect(card("one").getByRole("button", { name: "Dismissing…" })).toBeDisabled();
+  await expect(card("one").getByText("Dismiss", { exact: true })).toBeHidden();
+  await expect(card("three").getByRole("button", { name: "Dismiss" })).toBeEnabled();
+  await card("two").getByRole("button", { name: "Dismiss" }).click();
+  await expect(card("two").getByRole("button", { name: "Dismissing…" })).toBeDisabled();
+  await expect.poll(() => held.size).toBe(2);
+  held.get("two")!();
+  await expect(card("two")).toHaveCount(0);
+  await expect(card("one").getByRole("button", { name: "Dismissing…" })).toBeDisabled();
+  held.get("one")!();
+  await expect(card("one")).toHaveCount(0);
+  await expect(card("two")).toHaveCount(0);
+  await expect(card("three").getByRole("button", { name: "Dismiss" })).toBeEnabled();
 });

@@ -976,6 +976,9 @@ function AskBlock({
   );
 }
 
+/** What sends, on this device's keyboard. */
+const SEND_KEYS = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘↵" : "Ctrl+↵";
+
 /** What you say: text, files, and (once) what Lu sees of the page. */
 function Composer({
   chat,
@@ -1088,7 +1091,8 @@ function Composer({
           aria-label="Message Lu"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
+            // Enter is a new line; with Ctrl or ⌘, it sends.
+            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
               e.preventDefault();
               void send();
             }
@@ -1103,8 +1107,12 @@ function Composer({
             type="submit"
             className="primary"
             disabled={busy || (!text.trim() && !files.length)}
+            aria-keyshortcuts="Control+Enter Meta+Enter"
           >
             Send
+            <kbd className="send-keys" aria-hidden="true">
+              {SEND_KEYS}
+            </kbd>
           </button>
         )}
       </div>

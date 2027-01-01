@@ -1,6 +1,6 @@
 /** Funds: budgets and goals, moves between them, accounts belonging to them, covers and
  * overspending. */
-import { BOOK, UPDATED_AT, bool, date, ledgerSchema, str } from "../schemas.js";
+import { BOOK, UPDATED_AT, bool, date, ledgerSchema, obj, str } from "../schemas.js";
 import { seg, without, type Tool } from "../tool.js";
 
 const FUND = str("The fund's name (a budget's or a goal's).");
@@ -33,13 +33,39 @@ export const fundTools: Tool[] = [
     name: "read_covers",
     domain: "funds",
     description:
-      "What Unallocated put into budgets that spending took below zero (and goals, for what " +
-      "they spent before they were created), oldest first. A move from another fund on that " +
-      "day takes a cover's place.",
+      "Each day a budget would have ended below zero (and goals, for what they spent before " +
+      "they were created), oldest first: how far (`short`), what Unallocated put in, and the " +
+      "`moves` into it that day, which take Unallocated's place. `unconfirmed`: Unallocated's " +
+      "waits in the Covers queue for the user to confirm, or to move money from another fund.",
     input: { book: BOOK, since: date("Only those on or after this day.") },
     required: ["book"],
     run: (ctx, { book, since }) =>
-      ctx.ledger.get(`${funds(book)}/covers`, { since: since as string | undefined }),
+      ctx.app.get(`/books/${seg(book)}/covers`, { since: since as string | undefined }),
+  },
+  {
+    name: "write_confirm_covers",
+    domain: "funds",
+    description:
+      "Confirm that Unallocated covering these was right, for the whole book: they leave the " +
+      "Covers queue. Refused if one's amount has changed since it was read.",
+    input: {
+      book: BOOK,
+      covers: {
+        type: "array",
+        minItems: 1,
+        description: "Each cover, as read_covers gives it.",
+        items: obj(
+          {
+            fund: FUND,
+            date: date("Its day."),
+            amount: str("What Unallocated put in (`unallocated.number`), as read."),
+          },
+          ["fund", "date", "amount"]
+        ),
+      },
+    },
+    required: ["book", "covers"],
+    run: (ctx, { book, covers }) => ctx.app.put(`/books/${seg(book)}/covers/confirmed`, { covers }),
   },
   {
     name: "read_overspent",

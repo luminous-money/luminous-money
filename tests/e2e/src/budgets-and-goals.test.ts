@@ -91,7 +91,7 @@ function as(user: User, book: string) {
     send(user, `${BASE_URL}/api/app/v1/books/${book}${path}`, method, body);
   const ok = async (response: Response, status = 200) => {
     assert.equal(response.status, status, await response.clone().text());
-    return response.json();
+    return response.status === 204 ? null : response.json();
   };
   const fund = async (name: string, more: object = {}) =>
     (await ok(await ledger("/funds", "POST", { name, ...more }), 201)) as Fund;
@@ -167,15 +167,33 @@ describe("Budgets and goals", () => {
       ["1000.00", "550.00", "600.00", "100.00"]
     );
 
-    // The cover is in the queue; a move from Emergency the same day takes its place.
-    const queue = (await ok(await app("/notifications"))) as {
-      kind: string;
-      cover?: { fund: string };
-    }[];
+    // The cover waits to be confirmed, told once; a move from Emergency the same day takes its
+    // place.
+    type Cover = {
+      fund: string;
+      date: string;
+      short: { number: string };
+      unallocated: { number: string };
+      moves: { id: string; from_fund: string; updated_at: string }[];
+      unconfirmed: boolean;
+    };
+    const covers = async () => (await ok(await app("/covers"))) as Cover[];
+    const told = async () =>
+      ((await ok(await app("/notifications"))) as { kind: string; count?: number }[])
+        .filter((n) => n.kind === "covers")
+        .map((n) => n.count);
+    const [cover] = await covers();
     assert.deepEqual(
-      queue.filter((n) => n.kind === "cover").map((n) => n.cover?.fund),
-      ["Groceries"]
+      [
+        cover!.fund,
+        cover!.date,
+        cover!.short.number,
+        cover!.unallocated.number,
+        cover!.unconfirmed,
+      ],
+      ["Groceries", FIRST, "50.00", "50.00", true]
     );
+    assert.deepEqual(await told(), [1]);
     await ok(
       await ledger("/fund-moves", "POST", {
         date: FIRST,
@@ -194,9 +212,38 @@ describe("Budgets and goals", () => {
       }),
       201
     );
-    const after = (await ok(await app("/notifications"))) as { kind: string }[];
-    assert.equal(after.filter((n) => n.kind === "cover").length, 0);
+    const [replaced] = await covers();
+    assert.deepEqual(
+      [
+        replaced!.short.number,
+        Number(replaced!.unallocated.number),
+        replaced!.moves.map((m) => m.from_fund),
+        replaced!.unconfirmed,
+      ],
+      ["50.00", 0, ["Emergency"], false]
+    );
+    assert.deepEqual(await told(), []);
     assert.deepEqual(await balances(), { Emergency: "450.00", Groceries: "0.00" });
+
+    // The move deleted, Unallocated's is back, and is confirmed at the amount it is.
+    const [move] = replaced!.moves;
+    await ok(
+      await ledger(
+        `/fund-moves/${move!.id}?updated_at=${encodeURIComponent(move!.updated_at)}`,
+        "DELETE"
+      ),
+      204
+    );
+    assert.deepEqual(await told(), [1]);
+    const say = (amount: string) =>
+      app("/covers/confirmed", "PUT", { covers: [{ fund: "Groceries", date: FIRST, amount }] });
+    await ok(await say("40.00"), 409);
+    await ok(await say("50.00"));
+    assert.deepEqual(
+      (await covers()).map((c) => c.unconfirmed),
+      [false]
+    );
+    assert.deepEqual(await told(), []);
   });
 
   it("goals own accounts and splits name funds: the sweep, a contribution, a named expense", async () => {

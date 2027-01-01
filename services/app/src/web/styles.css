@@ -4673,6 +4673,25 @@ select.fund-pick {
   animation: spin 0.8s linear infinite;
 }
 
+/* A button's spinner, over its text's room so the button keeps its size. */
+.busy-button {
+  display: inline-grid;
+  place-items: center;
+}
+
+.busy-button > * {
+  grid-area: 1 / 1;
+}
+
+.busy-text {
+  visibility: hidden;
+}
+
+.busy-button .spinner {
+  border-color: color-mix(in srgb, currentcolor 25%, transparent);
+  border-top-color: currentcolor;
+}
+
 /* Updating: what's shown, dimmed while what replaces it loads, the spinner over its top (a
    tall chart's middle can be off screen). Both after Loading's moment. */
 .updating {
@@ -6114,6 +6133,53 @@ body:has(.camera) .lu-circle {
   min-height: 2.5rem;
   max-height: 9rem;
   field-sizing: content;
+}
+
+/* The keys that send, where there's a keyboard to press and room to say so. */
+.send-keys {
+  display: none;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 40rem) {
+  .send-keys {
+    display: inline;
+  }
+}
+
+.past-covers {
+  margin-top: 1.5rem;
+}
+
+.cover p {
+  margin: 0.4rem 0 0;
+}
+
+.cover h2 {
+  font-size: 1.05rem;
+  margin: 0;
+}
+
+.cover-by {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.cover-by li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.6rem;
+}
+
+.cover-by .num {
+  margin-left: auto;
 }
 
 .lu-hello {

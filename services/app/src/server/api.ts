@@ -40,6 +40,7 @@ import { ReceiptQueue } from "./receipt-queue.js";
 import { Jobs, wantsAsync, type Failure } from "./jobs.js";
 import type { System } from "./system.js";
 import { pairAfterImport, pairedTransfers, rejectTransfer, TransferProblem } from "./transfers.js";
+import { bookCovers, coversNotification } from "./covers.js";
 import { bankNotifications, notifications, receiptNotifications } from "./notifications.js";
 import { UPCOMING_DAYS, type ScheduleIn, type SchedulePatch } from "../shared/schedule.js";
 import { StaleVersion } from "./db.js";
@@ -71,6 +72,8 @@ import { simplefinRoutes } from "./simplefin/routes.js";
 import { actingVia } from "./acting.js";
 import { recordActivity } from "./activity.js";
 import { stagedIds, type LuPort } from "./lu.js";
+import { coverKey, type CoverConfirmation } from "../shared/covers.js";
+import { isDecimal, sameDecimal } from "../shared/decimal.js";
 import type { ChangeView } from "../shared/attribution.js";
 import type { SimplefinDeps } from "./simplefin/sync.js";
 
@@ -1186,6 +1189,7 @@ export function createApi({
     const dismissed = db.dismissed(user, book);
     const queue = [
       ...(await notifications(ledgerFor(user), book)),
+      ...coversNotification(book, await bookCovers(ledgerFor(user), db, book)),
       ...(shopsFor ? await shopNotifications(shopsFor(user), book) : []),
       ...(simplefin ? bankNotifications(simplefin.store, book, user) : []),
       ...receiptNotifications(db.failedReceipts(book, user)),
@@ -1218,6 +1222,55 @@ export function createApi({
         return c.json({ detail: "this one goes once it's fixed: it can't be dismissed" }, 409);
       db.dismiss(user, book, id);
       return c.json(await queueFor(user, book));
+    } catch (error) {
+      return c.json(...ledgerStatus(error));
+    }
+  });
+
+  /** The book's covers, oldest first, with which wait to be confirmed (`?since=` a day). */
+  api.get("/books/:book/covers", async (c) => {
+    const { book } = c.req.param();
+    const user = c.get("user");
+    try {
+      if (!(await roleIn(user, book))) return c.json({ detail: "not found" }, 404);
+      return c.json(await bookCovers(ledgerFor(user), db, book, c.req.query("since")));
+    } catch (error) {
+      return c.json(...ledgerStatus(error));
+    }
+  });
+
+  /** Confirm covers, for the book: Unallocated's is right. Each says the amount it read, and
+   * one that's changed since is refused (all of them, or none). */
+  api.put("/books/:book/covers/confirmed", async (c) => {
+    const { book } = c.req.param();
+    const user = c.get("user");
+    const body = (await c.req.json().catch(() => null)) as { covers?: unknown } | null;
+    const asked = Array.isArray(body?.covers) ? (body.covers as CoverConfirmation[]) : [];
+    if (
+      !asked.length ||
+      !asked.every(
+        (a) =>
+          typeof a?.fund === "string" &&
+          typeof a.date === "string" &&
+          typeof a.amount === "string" &&
+          isDecimal(a.amount)
+      )
+    )
+      return c.json({ detail: "send `covers`: each one's fund, date and unallocated amount" }, 422);
+    try {
+      const covers = new Map(
+        (await bookCovers(ledgerFor(user), db, book)).map((x) => [coverKey(x), x])
+      );
+      for (const a of asked) {
+        const found = covers.get(coverKey(a));
+        if (!found || !sameDecimal(found.unallocated.number, a.amount))
+          return c.json(
+            { detail: `${a.fund}'s cover on ${a.date} has changed: look at it again` },
+            409
+          );
+      }
+      db.confirmCovers(user, book, asked);
+      return c.json(await bookCovers(ledgerFor(user), db, book));
     } catch (error) {
       return c.json(...ledgerStatus(error));
     }

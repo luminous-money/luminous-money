@@ -65,8 +65,11 @@ describe("renaming a fund", () => {
     db.starFund("u", "b", "Household");
     db.starFund("u", "b", "Emergency");
 
+    db.confirmCovers("u", "b", [{ fund: "Household", date: "2026-11-24", amount: "80.00" }]);
+
     db.renameFund("b", "Household", "Home and Family");
 
+    expect([...db.confirmedCovers("b")]).toEqual([["Home and Family:2026-11-24", "80.00"]]);
     expect(db.fundStars("u", "b")).toEqual(["Home and Family", "Emergency"]);
     expect(db.rule("b", rule)!.fund).toBe("Home and Family");
     expect(db.schedule("b", schedule)!.template.postings.map((p) => p.fund)).toEqual([

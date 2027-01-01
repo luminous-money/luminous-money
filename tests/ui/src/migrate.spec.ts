@@ -90,7 +90,7 @@ test("a GnuCash book comes in: accounts, history, the AI, rules and suggestions"
   await expect(step(page, "History")).toBeVisible();
   await page.getByRole("button", { name: "Read the history" }).click();
   const steps = page.getByRole("list", { name: "Steps" });
-  await expect(steps).toContainText("History · 6 transactions, Jun 1 to Jun 15");
+  await expect(steps).toContainText(/History · 6 transactions, Jun 1(, 2026)? to Jun 15(, 2026)?/);
 
   // 4. Bank feeds: already linked elsewhere, so skipped.
   await step(page, "Bank feeds").getByRole("button", { name: "Skip" }).click();

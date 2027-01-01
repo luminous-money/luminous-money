@@ -1969,6 +1969,23 @@ below as the record of what came before. Kael's calls, with their reasons:
   and deleting the move brings the cover back. The cost: a rule changed, as here, changes past
   covers on upgrade. If a budget should ever run below zero instead, that's a policy beside its
   period's end ("cover from Unallocated / leave it below zero"), not deletable covers.
+- **Covers are a queue of their own** (Kael, 2027-01-01: each cover was a notification, so a busy
+  month filled the bell, and one dismissed or 45 days old was gone for good). The Covers page
+  (`/covers`, beside Budgets and Goals) has those to confirm, then every past one; the bell has
+  **one** notification while any waits, which only leads there and can't be dismissed.
+  - **Still worked out, never written** (above). The ledger's `/funds/covers` now gives each day a
+    budget _would have_ ended below zero without that day's moves (`short`), what Unallocated put
+    in, and the moves in, so one another fund covered is still there to see and change, old
+    ones included. A move in that day with money left, or passing through, isn't a cover.
+  - **Confirming is the book's, not a person's** (`app`'s `cover_confirmation`), as confirming a
+    transaction is; dismissing was each person's. It's kept with the amount: a cover that comes to
+    something else later (a late transaction) waits again, and a confirm of an amount that's
+    changed is refused (409).
+  - **Editing one is editing its moves**: Take it from… on Unallocated's (confirmed or not),
+    Change… on a move, whose Delete brings Unallocated's back. Nothing else is stored to edit.
+  - **Nothing ages out.** So history doesn't flood the queue, covers from before it began (the
+    upgrade, less the 45 days notifications went back: `cover_start`) don't wait, and migration
+    34 confirms those already dismissed. Muted funds' are listed, and never wait.
 - **What goals pay for is off the bar and the budgets, and only that:** `budget: FALSE` goes.
   A roof paid from its goal is still an expense everywhere else; Reports' "Leave out what goals
   paid for" leaves it out there too.
@@ -2011,7 +2028,7 @@ Made while building it (each easy to change):
   said the money was for), and itemizing (the items take a fund the replaced split named alone).
 - **Reports' Funds mode** relabels each expense split by who paid it (`<Expenses>:<fund>`, muted
   ones as "Muted") and breaks that down a level deep; a slice opens its fund.
-- **Covers in the queue** are those of the last 45 days, but muted funds'; Take it from… opens
+- **Covers have their own queue** (below, "Covers are a queue of their own"); Take it from… opens
   Move money from another fund, the cover's amount and day filled in.
 - **A transaction's Funds section is a read-out inside More**, where funds were folded since
   2026-11-14; a share no fund has to give still blocks saving by hand.
@@ -2422,7 +2439,9 @@ and `holdings`, and errors either as coded `errlist` or as the older plain `erro
   ("SimpleFIN 1a2b3c4d needs attention"), one naming an account by its institution, each
   linking to its connection's card (`?connection=<id>` scrolls to it) and SimpleFIN Bridge.
   Dismissing it is the person's own (`app`'s `notification_dismissal`, migration 24); the
-  card, and a named account's page, go on saying it. Each error keeps `since`, the first sync
+  card, and a named account's page, go on saying it. Each card dismisses on its own, several at
+  once (Kael, 2027-01-01): a dismissal takes only itself off the queue on screen, since the
+  server's answer to one can be from before another went. Each error keeps `since`, the first sync
   in a row that reported it, and that is in the notification's ID: one that stops being
   reported goes, and one that comes back is new.
 
@@ -3119,6 +3138,12 @@ The main custom build: a mobile-first PWA. Features, in priority order:
 4. **Scheduled transactions:** define templates and see what's due.
 
 It also needs a book switcher (M6).
+
+### Enter is a new line to Lu (Kael, 2027-01-01)
+
+Messages to Lu are often several lines, and a phone's keyboard has no Shift+Enter, so Enter
+writes a new line and Ctrl+Enter or ⌘+Enter sends. Send says so where there's a mouse and room
+(a desktop); a phone has the button.
 
 ### Its look: the original Luminous Money's
 

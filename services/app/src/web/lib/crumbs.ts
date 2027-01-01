@@ -27,6 +27,7 @@ const SECTIONS: Record<string, string> = {
   accounts: "Accounts",
   budgets: "Budgets",
   goals: "Goals",
+  covers: "Covers",
   reports: "Reports",
   schedules: "Schedules",
   loans: "Loans",

@@ -590,6 +590,19 @@ class Overspend:
     by: list[tuple[Txn | tuple[str, engine.FundMove, str], dict[str, Decimal]]]
 
 
+@dataclass
+class Covering:
+    """A day a budget (or a goal, before it was created) went below zero in money but for what
+    covered it: how far, what Unallocated put in, and the moves into it that day, which covered
+    the rest."""
+
+    date: datetime.date
+    fund: str
+    short: Decimal
+    unallocated: Decimal
+    moves: list[tuple[str, engine.FundMove, str]]  # id, move, updated_at
+
+
 def covered(book: Book, fund: str, day: datetime.date) -> bool:
     """Whether Unallocated covers `fund` going below zero on `day`: a budget, or a goal before it
     was created (what it spent before it was tracked was saved for first)."""
@@ -612,6 +625,7 @@ class Timeline:
         self.shares: dict[str, list[Share]] = {}
         self.names: dict[str, str] = {}
         self.overspends: list[Overspend] = []
+        self.coverings: list[Covering] = []
         op = book.operating
         account_held: dict[tuple[str, str], Decimal] = defaultdict(Decimal)
 
@@ -672,6 +686,10 @@ class Timeline:
                     add(fund, op, refill, "refill", day, other=UNALLOCATED)
                     add(UNALLOCATED, op, -refill, "refill", day, other=fund)
             touched: set[str] = set()
+            # What moves did to each fund's money today, and those into it: what it would have been
+            # short without them is what they covered.
+            moved: dict[str, Decimal] = defaultdict(Decimal)
+            moved_in: dict[str, list[tuple[str, engine.FundMove, str]]] = defaultdict(list)
             # What only took from a goal today (spending, a move out; not a sale within it), by goal,
             # with what the goal held right after it.
             took: dict[str, list[tuple[Txn | tuple, dict[str, Decimal]]]] = defaultdict(list)
@@ -703,6 +721,10 @@ class Timeline:
                     add(book.name(m.from_fund), m.currency, -m.number, "move", day, move=item, other=book.name(m.to_fund))
                     add(book.name(m.to_fund), m.currency, m.number, "move", day, move=item, other=book.name(m.from_fund))
                     touched.update({book.name(m.from_fund), book.name(m.to_fund)})
+                    if m.currency == op:
+                        moved[book.name(m.from_fund)] -= m.number
+                        moved[book.name(m.to_fund)] += m.number
+                        moved_in[book.name(m.to_fund)].append(item)
                     taken(book.name(m.from_fund), item)
             for fund in sorted(touched | set(took)) if day <= until else ():
                 if fund == UNALLOCATED:
@@ -713,10 +735,13 @@ class Timeline:
                 if book.owns_accounts(fund, day):
                     continue
                 if covered(book, fund, day):
-                    short = self.balances[(fund.casefold(), op)]
-                    if short < 0:
-                        add(fund, op, -short, "cover", day, other=UNALLOCATED)
-                        add(UNALLOCATED, op, short, "cover", day, other=fund)
+                    left = self.balances[(fund.casefold(), op)]
+                    short = max(-left, moved[fund] - left)
+                    if short > 0:
+                        self.coverings.append(Covering(day, fund, short, max(-left, Decimal(0)), moved_in[fund]))
+                    if left < 0:
+                        add(fund, op, -left, "cover", day, other=UNALLOCATED)
+                        add(UNALLOCATED, op, left, "cover", day, other=fund)
                 elif took.get(fund):
                     held = self.held(fund)
                     if any(n < 0 for n in held.values()):
@@ -751,11 +776,6 @@ class Timeline:
     def of(self, fund: str) -> list[Entry]:
         key = fund.casefold()
         return [e for e in self.entries if e.fund.casefold() == key]
-
-    def covers(self, since: datetime.date | None = None) -> list[Entry]:
-        return [
-            e for e in self.entries if e.kind == "cover" and e.fund != UNALLOCATED and (since is None or e.date >= since)
-        ]
 
     def spent(
         self, fund: str, start: datetime.date, end: datetime.date, lens: str, *, unconfirmed: bool = False

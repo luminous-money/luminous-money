@@ -1,5 +1,6 @@
 /** The app API (imports and CSV profiles), at /api/app/v1 on the same origin. */
 import type { BulkEdit, BulkResult } from "../../shared/bulk.js";
+import type { BookCover, CoverConfirmation } from "../../shared/covers.js";
 import type { Notification } from "../../shared/notifications.js";
 import type { StoredCharge } from "../../shared/orders.js";
 import type { CsvProfile, ImportBatch, ImportResult, ProposedMatch } from "../../shared/imports.js";
@@ -614,6 +615,18 @@ export const appApi = {
     json(
       await apiFetch(`${base(book)}/notifications/${encodeURIComponent(id)}/dismissed`, {
         method: "PUT",
+      })
+    ),
+  /** The days a fund was covered, and by what, oldest first. */
+  covers: async (book: string): Promise<BookCover[]> =>
+    json(await apiFetch(`${base(book)}/covers`)),
+  /** Say Unallocated's covers are right, for the book: every cover, as it is now. */
+  confirmCovers: async (book: string, covers: CoverConfirmation[]): Promise<BookCover[]> =>
+    json(
+      await apiFetch(`${base(book)}/covers/confirmed`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ covers }),
       })
     ),
 

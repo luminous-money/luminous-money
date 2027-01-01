@@ -58,7 +58,6 @@ export type FundAccountPatch = Components["schemas"]["FundAccountPatch"];
 export type FundAccountPreview = Components["schemas"]["FundAccountPreview"];
 export type FundAccountEffect = Components["schemas"]["FundAccountEffect"];
 export type FundShare = Components["schemas"]["FundShare"];
-export type Cover = Components["schemas"]["Cover"];
 export type ShortTransaction = Components["schemas"]["ShortTransaction"];
 
 export type TransactionChanges = Omit<components["schemas"]["TransactionPatch"], "updated_at">;
@@ -381,14 +380,6 @@ export const api = {
     );
     if (!response.ok) throw new ApiError(response.status, describe(error) ?? "couldn't delete it");
   },
-
-  /** What Unallocated covered of funds that spending took below zero, oldest first. */
-  covers: (book_id: string, since?: string): Promise<Cover[]> =>
-    unwrap(
-      ledger.GET("/api/ledger/v1/books/{book_id}/funds/covers", {
-        params: { path: { book_id }, query: since ? { since } : {} },
-      })
-    ),
 
   patchMove: (book_id: string, move_id: string, body: FundMovePatch): Promise<FundMove> =>
     unwrap(
